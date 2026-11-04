@@ -10,8 +10,12 @@
 - **小米运动健康**（手环/手表睡眠分期与体能数据，包名 `com.mi.health`）
 - **超级小爱**（大模型语音助手与自然语言播报，包名 `com.miui.voiceassist`）
 - **小米澎湃 AI 引擎**（AI 认知中枢与 HyperMind 跨设备主动智能，包名 `com.xiaomi.aicr`）
+- **时钟**（晨间闹钟关闭、就寝作息感知，包名 `com.android.deskclock`）
+- **天气**（官方高精度实时气象、温差与空气质量，包名 `com.miui.weather2`）
+- **日历**（日程待办与差旅行程，包名 `com.android.calendar`）
+- **高德地图系统定制版**（上下班实时路况与通勤耗时测算，包名 `com.autonavi.minimap`）
 
-但由于系统功能分散在负一屏、米家 App、健康 App 及小爱浮窗中，缺乏一个类似三星 Now Brief 的**全局中心化、主动感知、端侧闭环的全屏晨/晚间简报中枢**。
+但由于系统功能分散在负一屏、独立 App 及各种快捷入口中，缺乏一个类似三星 Now Brief 的**全局中心化、主动感知、端侧闭环的全屏晨/晚间简报中枢**。
 
 ### 1.2 预期成果
 打造一个结合 **LSPosed 模块** 与 **独立伴生 App** 的一体化系统增强方案，深度桥接小米官方生态资产，实现：
@@ -186,6 +190,36 @@
 - **智能意图感知**：
   - Hook 目标：`com.xiaomi.aicr`（澎湃 AI 引擎）中的 `com.xiaomi.aicr.aireco.intergrator.IntentionContentProvider` 与 `InstructionActionProvider`；
   - 拦截用户的主动习惯推荐并向 Now Brief 界面转发。
+
+#### 模块六：系统时钟 18.31（`com.android.deskclock` - 黄金事件触发中枢）
+- **触发时机感知**：
+  - 监听广播 `action.alarm_cancel`（用户点击关闭晨间闹钟）、`action.snooze_cancel` 与 `android.intent.action.DISMISS_ALARM`；
+  - 一旦捕获关闭闹钟事件，模块立即在后台触发晨间简报生成流水线（拉取睡眠、抓取天气、拉取 HyperMind 建议、计算通勤），确保用户拿起手机解锁时，锁屏焦点通知与简报卡片已完全就绪。
+- **作息与就寝管理**：
+  - 访问 `com.android.deskclock.alarm.bedtime.BedtimeProvider`，获取用户设定的就寝目标时间，与健康实际入睡时间进行闭环对比，在晚间或晨报中提供规律作息评价。
+
+#### 模块七：系统天气 18.0（`com.miui.weather2` - 官方权威气象源）
+- **数据通道**：直接查询已导出的 `com.miui.weather2.providers.WeatherProvider`（`content://weather/weather`）；
+- **核心气象指标**：
+  - 实时温度与体感温度；
+  - 当天最高/最低温与温差变化（如“相比昨日降温 5℃，注意添衣”）；
+  - 天气现象（晴/多云/雨/雪）与恶劣天气降水预警；
+  - 空气质量指数（AQI）与紫外线强度，作为小爱语音播报的开头第一句。
+
+#### 模块八：系统日历 18.0（`com.android.calendar` - 会议与差旅待办）
+- **数据通道**：标准 `CalendarContract.Events` / `com.android.calendar` 数据提供者；
+- **提取逻辑**：
+  - 过滤当天 `00:00:00` 至 `23:59:59` 区间内的有效日程；
+  - 提取事件标题、开始结束时间戳、地点（Location）；
+  - 差旅场景感知：若日程包含机票/高铁信息，在简报中置顶展示差旅时间卡片。
+
+#### 模块九：高德地图 17.02 系统定制版（`com.autonavi.minimap` - 实时通勤测算）
+- **通勤数据通道**：
+  - 接入高德地图的小米桌面/负一屏通勤组件协议（`IRouteCommuteWidgetService` / `RouteCommuteWidgetProvider`）；
+  - 提取高德地图本地缓存的「家」与「公司」经纬度配置；
+- **通勤输出指标**：
+  - 晨间（家 ➔ 公司）或晚间（公司 ➔ 家）的实时预估驾车/公交耗时；
+  - 路况拥堵标签（畅通 / 缓行 / 严重拥堵）与建议出发时间（如“路况畅通，预计用时 24 分钟，建议 08:35 前出发”）。
 
 ---
 
