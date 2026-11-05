@@ -1,18 +1,19 @@
 [versions]
-agp = "8.7.3"
-kotlin = "2.1.0"
-compose-multiplatform = "1.7.3"
+agp = "8.13.2"
+kotlin = "2.3.20"
+compose-multiplatform = "1.10.3"
 core-ktx = "1.13.1"
 lifecycle-runtime-compose = "2.8.4"
 activity-compose = "1.9.1"
 coroutines = "1.8.1"
 junit = "4.13.2"
 mockk = "1.13.12"
-miuix = "0.3.3"
+miuix = "0.8.8"
 xposed = "82"
 
 [libraries]
 miuix-android = { module = "top.yukonga.miuix.kmp:miuix-android", version.ref = "miuix" }
+miuix-icons-android = { module = "top.yukonga.miuix.kmp:miuix-icons-android", version.ref = "miuix" }
 androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "core-ktx" }
 androidx-lifecycle-runtime-compose = { module = "androidx.lifecycle:lifecycle-runtime-compose", version.ref = "lifecycle-runtime-compose" }
 androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activity-compose" }
