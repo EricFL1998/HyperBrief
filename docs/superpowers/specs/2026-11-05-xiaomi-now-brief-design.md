@@ -129,6 +129,9 @@
   - 基于伴生 App 实现 `AppWidgetProvider`，适配 HyperOS 风格的 2×2 与 2×4 布局，展示即时健康得分与当前活跃推荐，点击展开全屏。
 
 #### 模块二：全屏沉浸简报界面（`BriefingActivity`）与官方 1:1 小组件设计
+- **大标题栏与设置入口（Header & Settings）**：
+  - **移除手动刷新按钮**：全系统数据均依托后台预排流水线与时效加权中枢毫秒级静默就绪，无需任何手动介入，界面保持纯粹；
+  - **右上角官方原生设置入口（⚙️）**：右上角常驻单个设置圆钮，点击呼出 Miuix 柔光设置抽屉（`SettingsSheet` / `SettingsActivity`），配置闹钟联动推送、分时段推送时间（晨间/下班/睡前）、小爱音色选择及卡片显示开关。
 - **设计材质规范（HyperMaterial 澎湃材质 · 柔光玻璃 Soft Glass）**：
   - 采用 HyperOS 官方高斯材质标准：`backdrop-filter: blur(50px) saturate(210%)`；
   - 边缘高光微描边：`box-shadow: inset 0 1px 1px 0 rgba(255, 255, 255, 0.35)`；
