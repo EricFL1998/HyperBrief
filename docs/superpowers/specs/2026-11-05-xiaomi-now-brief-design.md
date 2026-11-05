@@ -129,6 +129,15 @@
   - 基于伴生 App 实现 `AppWidgetProvider`，适配 HyperOS 风格的 2×2 与 2×4 布局，展示即时健康得分与当前活跃推荐，点击展开全屏。
 
 #### 模块二：全屏沉浸简报界面（`BriefingActivity`）与官方 1:1 小组件设计
+- **UI 开发框架技术选型：Compose Miuix UI**：
+  - **核心依赖**：采用官方 Jetpack Compose 移植框架 `top.yukonga.miuix.kmp:miuix-android` 与 `top.yukonga.miuix.kmp:miuix-icons-android`，100% 原生还原 HyperOS 系统组件与动效；
+  - **主题引擎**：使用 `MiuixTheme` 配合 `ThemeController(ColorSchemeMode.System)`，完美支持 HyperOS 官方深色、浅色以及 Monet 动态取色；
+  - **组件体系映射**：
+    - 顶层脚手架：使用 Miuix `Scaffold`，托管底部抽屉、弹窗与浮窗；
+    - 标题栏：采用 Miuix `LargeTopAppBar` 大标题应用栏，右上角挂载设置齿轮；
+    - 卡片基础：采用 Miuix `Card` 与 `SuperCard`，天然具备 26dp 官方连续圆角（Squircle）、高斯毛玻璃与微光内描边；
+    - 操作按钮：采用 Miuix `Button` 配置官方翠绿色（`#32b567`）与原装触控阻尼微缩动效；
+    - 列表流排版：采用 Compose `LazyColumn` 结合 `Modifier.animateItemPlacement()`，实现时效权重重排时卡片的平滑物理飞升动效。
 - **大标题栏与设置入口（Header & Settings）**：
   - **移除手动刷新按钮**：全系统数据均依托后台预排流水线与时效加权中枢毫秒级静默就绪，无需任何手动介入，界面保持纯粹；
   - **右上角官方原生设置入口（⚙️）**：右上角常驻单个设置圆钮，点击呼出 Miuix 柔光设置抽屉（`SettingsSheet` / `SettingsActivity`），配置闹钟联动推送、分时段推送时间（晨间/下班/睡前）、小爱音色选择及卡片显示开关。

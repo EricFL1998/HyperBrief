@@ -358,3 +358,63 @@ context.sendBroadcast(syncIntent)
    │
    └─► 直接直连米家 MiuiService.setDeviceOn() 关掉电脑插座，操作完成闭环！
 ```
+
+---
+
+## 13. 客户端控件开发框架规范 (Compose Miuix UI)
+
+全屏沉浸简报界面全面采用社区主流的 [Compose Miuix UI](https://compose-miuix-ui.github.io/miuix/zh_CN/guide/getting-started) 框架开发，以保证在 HyperOS 上获得 100% 原生系统控件质感、触控阻尼与深色/浅色自适应。
+
+### 13.1 Gradle 依赖配置
+在伴生 App 模块的 `build.gradle.kts` 中添加：
+```kotlin
+dependencies {
+    // Compose Miuix UI 核心库
+    implementation("top.yukonga.miuix.kmp:miuix-android:0.3.3")
+    // Miuix 官方原生图标扩展
+    implementation("top.yukonga.miuix.kmp:miuix-icons-android:0.3.3")
+}
+```
+
+### 13.2 顶层主题与组件使用示范
+```kotlin
+@Composable
+fun NowBriefApp() {
+    val themeController = remember { ThemeController(ColorSchemeMode.System) }
+    MiuixTheme(controller = themeController) {
+        Scaffold(
+            topBar = {
+                LargeTopAppBar(
+                    title = "Now Brief",
+                    actions = {
+                        IconButton(onClick = { /* 打开设置抽屉 */ }) {
+                            Icon(MiuixIcons.Settings, contentDescription = "设置")
+                        }
+                    }
+                )
+            }
+        ) { paddingValues ->
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(paddingValues)
+                    .padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                // 动态卡片列表流，支持时效贴近度重排时的物理平滑动效
+                items(sortedCardList, key = { it.id }) { card ->
+                    Modifier.animateItemPlacement()
+                    when (card.type) {
+                        CardType.TRAIN -> TrainTicketCard(card)
+                        CardType.WEATHER -> WeatherCard(card)
+                        CardType.SLEEP -> Sleep1x2Card(card)
+                        CardType.RAINBOW -> RainbowRingsCard(card)
+                        CardType.HYPERMIND -> HyperMindDeviceCard(card)
+                    }
+                }
+            }
+        }
+    }
+}
+```
+
