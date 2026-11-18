@@ -112,4 +112,78 @@ class WidgetComponentTest {
         assertEquals("畅通", commute.condition)
         assertTrue(commute.suggestion.contains("08:35"))
     }
+
+    @Test
+    fun `差旅出行卡片应同时支持高铁与航班数据模型`() {
+        val trainCard = com.xiaomi.nowbrief.data.model.TrainCard(
+            id = "train_1",
+            trainNo = "G1234",
+            depTime = 1700000000000L,
+            fromStation = "北京南",
+            toStation = "上海虹桥",
+            checkInGate = "14B"
+        )
+        assertEquals("G1234", trainCard.trainNo)
+        assertEquals("14B", trainCard.checkInGate)
+        assertEquals("北京南", trainCard.fromStation)
+        assertEquals("上海虹桥", trainCard.toStation)
+
+        val flightCard = com.xiaomi.nowbrief.data.model.FlightCard(
+            id = "flight_1",
+            flightNo = "CA1234",
+            depTime = 1700000000000L,
+            depAirport = "首都 T3",
+            arrAirport = "虹桥 T2",
+            boardingGate = "B26"
+        )
+        assertEquals("CA1234", flightCard.flightNo)
+        assertEquals("B26", flightCard.boardingGate)
+
+        val ticketData = com.xiaomi.nowbrief.data.model.TravelTicketData(
+            ticketType = "TRAIN",
+            code = "G1234",
+            depTime = 1700000000000L,
+            gate = "14B"
+        )
+        assertEquals("TRAIN", ticketData.ticketType)
+        assertEquals("14B", ticketData.gate)
+    }
+
+    @Test
+    fun `米家建议卡片数据与执行状态应符合规范`() {
+        val actionData = com.xiaomi.nowbrief.data.model.MijiaActionData(
+            deviceId = "living_room_pc",
+            deviceName = "客厅电脑",
+            actionName = "关闭客厅电脑",
+            suggestionText = "关闭客厅电脑",
+            isExecutable = true
+        )
+        assertEquals("客厅电脑", actionData.deviceName)
+        assertEquals("关闭客厅电脑", actionData.actionName)
+        assertTrue(actionData.isExecutable)
+    }
+
+    @Test
+    fun `音乐与要闻数据模型正确解构`() {
+        val musicData = com.xiaomi.nowbrief.data.model.MusicRecommendData(
+            songTitle = "Morning Sunlight",
+            artist = "轻快木吉他",
+            tag = "晨间唤醒 · 元气开启"
+        )
+        assertEquals("Morning Sunlight", musicData.songTitle)
+        assertEquals("轻快木吉他", musicData.artist)
+        assertEquals("晨间唤醒 · 元气开启", musicData.tag)
+
+        val newsData = com.xiaomi.nowbrief.data.model.NewsDigestData(
+            headlines = listOf(
+                "澎湃 AI 认知引擎完成新一代端侧优化",
+                "京沪高铁复兴号列车全面升级 5G 智能车厢",
+                "早间健康贴士：晨起适量饮水唤醒新陈代谢"
+            )
+        )
+        assertEquals(3, newsData.headlines.size)
+        assertTrue(newsData.headlines[0].contains("澎湃 AI"))
+        assertTrue(newsData.headlines[1].contains("京沪高铁"))
+        assertTrue(newsData.headlines[2].contains("健康贴士"))
+    }
 }

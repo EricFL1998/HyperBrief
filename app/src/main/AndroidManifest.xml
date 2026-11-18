@@ -16,6 +16,16 @@
                 <action android:name="android.intent.action.DISMISS_ALARM" />
             </intent-filter>
         </receiver>
+
+        <activity
+            android:name=".ui.BriefingActivity"
+            android:exported="true"
+            android:theme="@android:style/Theme.NoTitleBar">
+            <intent-filter>
+                <action android:name="com.xiaomi.nowbrief.action.OPEN_BRIEFING" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
     </application>
 
 </manifest>
