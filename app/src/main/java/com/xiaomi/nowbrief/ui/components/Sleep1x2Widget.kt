@@ -172,7 +172,7 @@ fun Sleep1x2Widget(
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Text(
-                            text = "❤️ 静息心率 58 bpm",
+                            text = "❤️ 静息心率 ${if (data.restingHeartRate > 0) data.restingHeartRate else 58} bpm",
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Medium,
                             color = NowBriefColors.TextSecondary

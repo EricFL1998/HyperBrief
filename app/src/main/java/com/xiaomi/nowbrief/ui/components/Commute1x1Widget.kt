@@ -71,7 +71,13 @@ fun Commute1x1Widget(
                 }
             }
 
-            // 大字翡翠绿用时与路线路况
+            val conditionColor = when {
+                condition.contains("拥堵") || condition.contains("堵") -> androidx.compose.ui.graphics.Color(0xFFE53935)
+                condition.contains("缓行") -> androidx.compose.ui.graphics.Color(0xFFFB8C00)
+                else -> NowBriefColors.EmeraldGreen
+            }
+
+            // 大字路况用时与路线路况（颜色依路况拥堵度动态联动）
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -81,14 +87,14 @@ fun Commute1x1Widget(
                     text = "预计 $duration 分钟",
                     fontSize = 24.sp,
                     fontWeight = FontWeight.Bold,
-                    color = NowBriefColors.EmeraldGreen
+                    color = conditionColor
                 )
 
                 Text(
                     text = "$route · $condition",
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = NowBriefColors.TextSecondary
+                    color = conditionColor
                 )
             }
 
@@ -96,7 +102,7 @@ fun Commute1x1Widget(
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(10.dp),
-                color = NowBriefColors.EmeraldGreen.copy(alpha = 0.08f)
+                color = conditionColor.copy(alpha = 0.08f)
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),

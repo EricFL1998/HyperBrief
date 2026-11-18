@@ -67,7 +67,7 @@ fun Weather1x1Widget(
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Text(
-                        text = "海淀区 📍",
+                        text = "${data.city.ifBlank { "海淀区" }} 📍",
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 15.sp,
                         color = NowBriefColors.TextPrimary
@@ -79,7 +79,7 @@ fun Weather1x1Widget(
                     color = NowBriefColors.EmeraldGreen.copy(alpha = 0.12f)
                 ) {
                     Text(
-                        text = "空气 28 · 优",
+                        text = "空气 ${if (data.aqi > 0) data.aqi else 28} · ${data.aqiText.ifBlank { "优" }}",
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,

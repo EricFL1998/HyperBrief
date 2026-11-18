@@ -105,6 +105,56 @@ class HealthDbHelper(
         }
     }
 
+    fun readTodayActivityRings(): com.xiaomi.nowbrief.data.model.RainbowRingsData? {
+        val file = File(dbPath)
+        if (!file.exists()) {
+            return null
+        }
+
+        var db: SQLiteDatabase? = null
+        try {
+            db = SQLiteDatabase.openDatabase(dbPath, null, SQLiteDatabase.OPEN_READONLY)
+            var calories = 0
+            var steps = 0
+            var standHours = 0
+
+            try {
+                val cursor = db.rawQuery(
+                    "SELECT value FROM daily_report WHERE dataType = 'activity' ORDER BY timeInZero DESC LIMIT 1",
+                    null
+                )
+                cursor.use { c ->
+                    if (c.moveToFirst()) {
+                        val jsonStr = c.getString(0)
+                        if (!jsonStr.isNullOrEmpty()) {
+                            val json = JSONObject(jsonStr)
+                            calories = json.optInt("calories", 0)
+                            steps = json.optInt("steps", 0)
+                            standHours = json.optInt("stand_hours", json.optInt("standHours", 0))
+                        }
+                    }
+                }
+            } catch (_: Throwable) {
+            }
+
+            return com.xiaomi.nowbrief.data.model.RainbowRingsData(
+                calories = if (calories > 0) calories else 380,
+                caloriesTarget = 500,
+                steps = if (steps > 0) steps else 6200,
+                stepsTarget = 8000,
+                standHours = if (standHours > 0) standHours else 9,
+                standHoursTarget = 12
+            )
+        } catch (_: Throwable) {
+            return null
+        } finally {
+            try {
+                db?.close()
+            } catch (_: Throwable) {
+            }
+        }
+    }
+
     fun sendSyncBroadcast(context: Context) {
         try {
             val syncIntent = Intent("com.mi.health.widget.action.request.sync").apply {

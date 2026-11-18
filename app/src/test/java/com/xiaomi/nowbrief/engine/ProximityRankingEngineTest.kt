@@ -6,6 +6,7 @@ import com.xiaomi.nowbrief.data.model.MeetingCard
 import com.xiaomi.nowbrief.data.model.TrainCard
 import com.xiaomi.nowbrief.data.model.WeatherCard
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ProximityRankingEngineTest {
@@ -106,5 +107,47 @@ class ProximityRankingEngineTest {
         val ranked2 = engine.rankCards(listOf(w2, w1), now)
         assertEquals("w2", ranked2[0].id)
         assertEquals("w1", ranked2[1].id)
+    }
+
+    @Test
+    fun `远隔数天的远期日程衰减至当日通勤与天气之下`() {
+        val now = 1000000000000L
+        val farMeeting = MeetingCard(id = "far", title = "三天后的评审会", startTime = now + 72 * 60 * 60 * 1000L)
+        val commute = CommuteCard(id = "commute")
+        val weather = WeatherCard(id = "weather")
+
+        val ranked = engine.rankCards(listOf(farMeeting, commute, weather), now)
+        assertEquals("commute", ranked[0].id)
+        assertEquals("weather", ranked[1].id)
+        assertEquals("far", ranked[2].id)
+    }
+
+    @Test
+    fun `会议虽已开始但未结束时应保持高优先级而非被判为过期`() {
+        val now = 1000000000000L
+        // 09:00 开始，10:30 结束；当前时间为 09:35（已开始 35 分钟但仍在进行中）
+        val ongoingMeeting = MeetingCard(
+            id = "m_running",
+            title = "进行中的长会",
+            startTime = now - 35 * 60 * 1000L,
+            endTime = now + 55 * 60 * 1000L
+        )
+        val weather = WeatherCard(id = "weather")
+
+        val ranked = engine.rankCards(listOf(weather, ongoingMeeting), now)
+        assertEquals("进行中的会议必须保持置前", "m_running", ranked[0].id)
+        assertTrue(engine.calculateScore(ongoingMeeting, now) > 900.0)
+    }
+
+    @Test
+    fun `事件开始的瞬间得分应平滑过渡不存在断崖突变`() {
+        val now = 1000000000000L
+        val atStart = MeetingCard(id = "m0", title = "刚开始的会议", startTime = now, endTime = now + 60 * 60 * 1000L)
+        val justBefore = MeetingCard(id = "m1", title = "即将开始的会议", startTime = now + 60 * 1000L, endTime = now + 61 * 60 * 1000L)
+
+        val scoreAtStart = engine.calculateScore(atStart, now)
+        val scoreJustBefore = engine.calculateScore(justBefore, now)
+
+        assertTrue("开始前 1 分钟与刚开始的得分差应小于 60 分", Math.abs(scoreAtStart - scoreJustBefore) < 60.0)
     }
 }

@@ -9,8 +9,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -18,16 +20,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.xiaomi.nowbrief.data.model.*
 import com.xiaomi.nowbrief.data.source.MijiaServiceClient
-import com.xiaomi.nowbrief.ui.components.Commute1x1Widget
-import com.xiaomi.nowbrief.ui.components.MijiaCompactCard
-import com.xiaomi.nowbrief.ui.components.MusicRecommendCard
-import com.xiaomi.nowbrief.ui.components.NewsDigestCard
-import com.xiaomi.nowbrief.ui.components.RainbowRingsWidget
-import com.xiaomi.nowbrief.ui.components.Sleep1x2Widget
-import com.xiaomi.nowbrief.ui.components.TravelTicketWidget
-import com.xiaomi.nowbrief.ui.components.Weather1x1Widget
-import com.xiaomi.nowbrief.ui.components.XiaoAiCapsuleBar
+import com.xiaomi.nowbrief.ui.components.*
 import com.xiaomi.nowbrief.ui.settings.SettingsBottomSheet
 import com.xiaomi.nowbrief.ui.theme.NowBriefTheme
 import top.yukonga.miuix.kmp.basic.Icon
@@ -41,7 +37,8 @@ import top.yukonga.miuix.kmp.icon.extended.Settings
  * 官方 1:1 全屏沉浸式今日简报主界面 (BriefingActivity)
  * - 继承 ComponentActivity，采用 Miuix Theme
  * - 顶部 TopAppBar 呈现「今日简报」与右上角设置齿轮按钮 (无多余手动刷新按钮)
- * - LazyColumn 集合全量官方 1:1 小组件
+ * - LazyColumn 依据 ProximityRankingEngine 动态排序渲染官方 1:1 小组件
+ * - 0ms 闪电预排缓存直出 + 偏好开关实时响应
  * - 包含 SettingsBottomSheet 设置抽屉
  */
 class BriefingActivity : ComponentActivity() {
@@ -57,9 +54,12 @@ class BriefingActivity : ComponentActivity() {
 }
 
 @Composable
-fun BriefingScreen() {
+fun BriefingScreen(
+    viewModel: BriefingViewModel = viewModel()
+) {
     val context = LocalContext.current
     val mijiaClient = remember { MijiaServiceClient(context) }
+    val uiState by viewModel.uiState.collectAsState()
 
     DisposableEffect(Unit) {
         mijiaClient.bindService()
@@ -97,52 +97,32 @@ fun BriefingScreen() {
             item { Spacer(modifier = Modifier.height(4.dp)) }
 
             // 1. 小爱静音胶囊
-            item {
-                XiaoAiCapsuleBar()
+            item(key = "xiaoai_capsule") {
+                XiaoAiCapsuleBar(speechText = uiState.speechText)
             }
 
-            // 2. 活力三环
-            item {
-                RainbowRingsWidget()
-            }
-
-            // 3. 昨夜睡眠
-            item {
-                Sleep1x2Widget()
-            }
-
-            // 4. 早间天气
-            item {
-                Weather1x1Widget()
-            }
-
-            // 5. 通勤路况
-            item {
-                Commute1x1Widget()
-            }
-
-            // 6. 差旅出行 (高铁 14B / 航班 B26)
-            item {
-                TravelTicketWidget()
-            }
-
-            // 7. 米家快捷建议卡片
-            item {
-                MijiaCompactCard(
-                    onExecute = {
-                        mijiaClient.setDeviceOn("living_room_pc", false)
-                    }
-                )
-            }
-
-            // 8. 晨间心境音乐
-            item {
-                MusicRecommendCard()
-            }
-
-            // 9. 早间要闻精选
-            item {
-                NewsDigestCard()
+            // 2. 依据 ProximityRankingEngine 排序结果渲染全量卡片
+            items(
+                items = uiState.cards,
+                key = { it.id }
+            ) { card ->
+                when (card) {
+                    is RainbowCard -> RainbowRingsWidget(data = card.data)
+                    is SleepCard -> Sleep1x2Widget(data = card.data)
+                    is WeatherCard -> Weather1x1Widget(data = card.data)
+                    is CommuteCard -> Commute1x1Widget(data = card.data)
+                    is TrainCard -> TravelTicketWidget(card = card)
+                    is FlightCard -> TravelTicketWidget(card = card)
+                    is MijiaCard -> MijiaCompactCard(
+                        data = card.data,
+                        onExecute = {
+                            mijiaClient.setDeviceOn(card.data.deviceId, card.data.targetState)
+                        }
+                    )
+                    is MusicCard -> MusicRecommendCard(data = card.data)
+                    is NewsCard -> NewsDigestCard(card = card)
+                    else -> Unit
+                }
             }
 
             item { Spacer(modifier = Modifier.height(32.dp)) }
@@ -151,7 +131,10 @@ fun BriefingScreen() {
         // 偏好设置抽屉
         SettingsBottomSheet(
             visible = showSettings,
-            onDismissRequest = { showSettings = false }
+            onDismissRequest = { showSettings = false },
+            onCardVisibilityChanged = { cardType, visible ->
+                viewModel.toggleCardVisibility(cardType, visible)
+            }
         )
     }
 }

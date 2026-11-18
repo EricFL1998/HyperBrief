@@ -22,6 +22,10 @@
             android:exported="true"
             android:theme="@android:style/Theme.NoTitleBar">
             <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <intent-filter>
                 <action android:name="com.xiaomi.nowbrief.action.OPEN_BRIEFING" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>

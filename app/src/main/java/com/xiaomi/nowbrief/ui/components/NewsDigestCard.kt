@@ -27,19 +27,18 @@ import top.yukonga.miuix.kmp.basic.Text
  */
 @Composable
 fun NewsDigestCard(
-    data: NewsDigestData = NewsDigestData(
-        headlines = listOf(
-            "澎湃 AI 认知引擎完成新一代端侧优化",
+    data: NewsDigestData = NewsDigestData(),
+    card: com.xiaomi.nowbrief.data.model.NewsCard? = null,
+    modifier: Modifier = Modifier
+) {
+    val items = when {
+        card != null && card.data.title.isNotBlank() -> listOf(
+            card.data.title,
             "京沪高铁复兴号列车全面升级 5G 智能车厢",
             "早间健康贴士：晨起适量饮水唤醒新陈代谢"
         )
-    ),
-    modifier: Modifier = Modifier
-) {
-    val items = if (data.headlines.isNotEmpty()) {
-        data.headlines
-    } else {
-        listOf(
+        data.headlines.isNotEmpty() -> data.headlines
+        else -> listOf(
             "澎湃 AI 认知引擎完成新一代端侧优化",
             "京沪高铁复兴号列车全面升级 5G 智能车厢",
             "早间健康贴士：晨起适量饮水唤醒新陈代谢"

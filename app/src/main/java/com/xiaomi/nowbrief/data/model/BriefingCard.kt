@@ -59,7 +59,7 @@ data class MusicCard(
 
 data class NewsCard(
     override val id: String = "news",
-    val data: NewsDigestData = NewsDigestData()
+    val data: NewsItemData = NewsItemData()
 ) : BriefingCard
 
 data class CommuteCard(
@@ -72,7 +72,8 @@ data class SleepRecord(
     val durationMinutes: Int = 0,
     val deepSleepMinutes: Int = 0,
     val remSleepMinutes: Int = 0,
-    val lightSleepMinutes: Int = 0
+    val lightSleepMinutes: Int = 0,
+    val restingHeartRate: Int = 58
 )
 
 data class RainbowRingsData(
@@ -90,7 +91,10 @@ data class WeatherData(
     val feelTemp: Int = 0,
     val wind: String = "",
     val tempMin: Int = 0,
-    val tempMax: Int = 0
+    val tempMax: Int = 0,
+    val city: String = "海淀区",
+    val aqi: Int = 28,
+    val aqiText: String = "优"
 )
 
 data class CommuteData(
@@ -98,30 +102,52 @@ data class CommuteData(
     val routeName: String = "",
     val condition: String = "",
     val suggestion: String = ""
-)
+) {
+    val routeSummary: String get() = routeName
+    val trafficCondition: String get() = condition
+    val avoidCongestionSuggestion: String get() = suggestion
+}
 
 data class TravelTicketData(
     val ticketType: String = "",
     val code: String = "",
     val depTime: Long = 0L,
-    val gate: String = ""
-)
+    val gate: String = "",
+    val fromStation: String = "",
+    val toStation: String = ""
+) {
+    val isFlight: Boolean get() = ticketType.equals("FLIGHT", ignoreCase = true)
+    val number: String get() = code
+    val seatOrGate: String get() = gate
+}
 
 data class MijiaActionData(
-    val deviceId: String = "",
-    val deviceName: String = "",
-    val actionName: String = "",
+    val deviceId: String = "living_room_pc",
+    val deviceName: String = "客厅电脑",
+    val actionName: String = "关闭客厅电脑",
     val suggestionText: String = "",
-    val isExecutable: Boolean = true
-)
+    val isExecutable: Boolean = true,
+    val targetState: Boolean = false
+) {
+    val title: String get() = actionName
+    val summary: String get() = suggestionText.ifBlank { "💻 $deviceName · 当前已运行 2.5 小时" }
+}
 
 data class MusicRecommendData(
     val songTitle: String = "",
     val artist: String = "",
     val coverUrl: String = "",
     val tag: String = ""
-)
+) {
+    val curatorNote: String get() = tag
+}
 
 data class NewsDigestData(
     val headlines: List<String> = emptyList()
+)
+
+data class NewsItemData(
+    val title: String = "",
+    val source: String = "",
+    val publishTimeAgo: String = ""
 )

@@ -161,4 +161,45 @@ class XiaoAiSpeechGeneratorTest {
         assertTrue(speech.contains("小米汽车交付破新高"))
         assertFalse("严禁置顶", speech.contains("置顶"))
     }
+
+    @Test
+    fun `零度气温真实播报不丢失且整点睡眠不输出零分钟`() {
+        val zeroDegreeSpeech = generator.generateMorningSpeech(
+            userName = "轩晨",
+            sleepScore = 90,
+            sleepHours = 7,
+            sleepMinutes = 0,
+            temperature = 0,
+            tempCondition = "小雪"
+        )
+
+        assertTrue("0℃ 必须作为真实气温正常播报", zeroDegreeSpeech.contains("0℃"))
+        assertFalse("整点睡眠不应输出 0 分钟", zeroDegreeSpeech.contains("0 分钟"))
+        assertTrue("应输出 7 小时", zeroDegreeSpeech.contains("7 小时"))
+    }
+
+    @Test
+    fun `米家设备提示已含建议前缀时不应重复叠加建议二字`() {
+        val speech = generator.generateMorningSpeech(
+            userName = "轩晨",
+            temperature = 18,
+            tempCondition = "晴",
+            deviceNotice = "建议出门前关闭客厅空调"
+        )
+
+        assertFalse("不应出现建议建议", speech.contains("建议建议"))
+        assertTrue("设备提醒内容保留", speech.contains("关闭客厅空调"))
+    }
+
+    @Test
+    fun `小数版本号不应被列表序号清洗规则误删`() {
+        val speech = generator.generateMorningSpeech(
+            userName = "轩晨",
+            temperature = 18,
+            tempCondition = "晴",
+            newsHighlight = "澎湃OS 2.0 正式发布"
+        )
+
+        assertTrue("小数版本号必须完整保留", speech.contains("2.0"))
+    }
 }

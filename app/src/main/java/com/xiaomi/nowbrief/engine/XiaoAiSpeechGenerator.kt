@@ -3,55 +3,83 @@ package com.xiaomi.nowbrief.engine
 import com.xiaomi.nowbrief.data.model.BriefingContext
 import com.xiaomi.nowbrief.data.model.TimeSlot
 
+/**
+ * 小爱自然生活播报文案生成器 (XiaoAiSpeechGenerator)
+ *
+ * 核心设计准则：
+ * 1. 采用自然生活化口吻，彻底去除一切排版符号（*、#、【】、序号等）
+ * 2. 严禁包含任何“置顶”字样（若上游意外传入，自动替换为“重点关注”保证零事故）
+ * 3. 睡眠时长整点分钟自然表达（0分钟自动略去）
+ * 4. 气象温度支持 0℃ 等真值精准播报，避免缺省歧义
+ * 5. 米家设备智能关怀避免“建议建议…”前缀词重叠
+ */
 class XiaoAiSpeechGenerator {
 
     companion object {
-        private val FORBIDDEN_WORDS = listOf("为您置顶", "已置顶", "置顶")
-
-        private fun sanitize(input: String): String {
-            var result = input
-            for (forbidden in FORBIDDEN_WORDS) {
-                result = result.replace(forbidden, "重点关注")
-            }
-            return result
-        }
+        private val UNWANTED_SYMBOLS_REGEX = Regex("[*#_`~【】\\[\\]{}（）()<>|▲▼►■●★☆]+")
+        private val MULTIPLE_SPACES_REGEX = Regex("\\s+")
+        // 仅清理列表序号（如 “1. xxx”），且排除 2.0 这类小数
+        private val LIST_NUMBERS_REGEX = Regex("(^|\\s)\\d{1,2}[.、)）](?!\\d)\\s*")
     }
 
+    /**
+     * 强行过滤清洗一切 Markdown 符号、控制符号与列表序号
+     */
+    fun sanitize(rawText: String): String {
+        var text = rawText
+        text = text.replace(LIST_NUMBERS_REGEX, " ")
+        text = text.replace(UNWANTED_SYMBOLS_REGEX, "")
+        text = text.replace(MULTIPLE_SPACES_REGEX, " ")
+        return text.trim()
+    }
+
+    /**
+     * 全量上下文播报入口（供上层直接传入 BriefingContext）
+     */
+    fun generateHolisticSpeech(context: BriefingContext): String = generate(context)
+
+    /**
+     * 晨间播报便捷入口：以具名参数快速构造晨报上下文
+     */
     fun generateMorningSpeech(
         userName: String = "",
         sleepScore: Int = 0,
         sleepHours: Int = 0,
         sleepMinutes: Int = 0,
-        temperature: Int = 0,
+        temperature: Int? = null,
         tempCondition: String = "",
         firstEventTitle: String? = null,
         firstEventTime: String? = null,
         trainNo: String? = null,
+        flightNo: String? = null,
         songTitle: String? = null,
         deviceNotice: String? = null,
-        flightNo: String? = null,
         newsHighlight: String? = null
     ): String {
-        val context = BriefingContext(
-            timeSlot = TimeSlot.MORNING,
-            userName = userName,
-            sleepScore = sleepScore,
-            sleepHours = sleepHours,
-            sleepMinutes = sleepMinutes,
-            temperature = temperature,
-            tempCondition = tempCondition,
-            firstEventTitle = firstEventTitle,
-            firstEventTime = firstEventTime,
-            trainNo = trainNo,
-            flightNo = flightNo,
-            songTitle = songTitle,
-            deviceNotice = deviceNotice,
-            newsHighlight = newsHighlight
+        return generate(
+            BriefingContext(
+                timeSlot = TimeSlot.MORNING,
+                userName = userName,
+                sleepScore = sleepScore,
+                sleepHours = sleepHours,
+                sleepMinutes = sleepMinutes,
+                temperature = temperature,
+                tempCondition = tempCondition,
+                firstEventTitle = firstEventTitle,
+                firstEventTime = firstEventTime,
+                trainNo = trainNo,
+                flightNo = flightNo,
+                songTitle = songTitle,
+                deviceNotice = deviceNotice,
+                newsHighlight = newsHighlight
+            )
         )
-        return generateHolisticSpeech(context)
     }
 
-    fun generateHolisticSpeech(context: BriefingContext): String {
+    /**
+     * 全时段自然晨报/午后/晚安播报词聚合
+     */
+    fun generate(context: BriefingContext): String {
         val pieces = mutableListOf<String>()
 
         when (context.timeSlot) {
@@ -63,15 +91,19 @@ class XiaoAiSpeechGenerator {
                     pieces.add("早上好。")
                 }
 
-                // 2. 睡眠健康状况
+                // 2. 睡眠健康状况（口语化表达整点时长）
                 if (context.sleepScore > 0 || context.sleepHours > 0 || context.sleepMinutes > 0) {
-                    val sleepDuration = if (context.sleepHours > 0 || context.sleepMinutes > 0) {
-                        "昨晚您休息了 ${context.sleepHours} 小时 ${context.sleepMinutes} 分钟，"
-                    } else {
-                        "昨晚"
+                    val durationText = when {
+                        context.sleepHours > 0 && context.sleepMinutes > 0 ->
+                            "昨晚您休息了 ${context.sleepHours} 小时 ${context.sleepMinutes} 分钟，"
+                        context.sleepHours > 0 && context.sleepMinutes == 0 ->
+                            "昨晚您休息了 ${context.sleepHours} 小时，"
+                        context.sleepMinutes > 0 ->
+                            "昨晚您休息了 ${context.sleepMinutes} 分钟，"
+                        else -> "昨晚"
                     }
                     val scoreText = if (context.sleepScore > 0) "睡眠得分 ${context.sleepScore} 分，" else ""
-                    pieces.add("${sleepDuration}${scoreText}精神状态很不错。")
+                    pieces.add("${durationText}${scoreText}精神状态很不错。")
                 }
 
                 // 3. 天气与温度
@@ -102,9 +134,15 @@ class XiaoAiSpeechGenerator {
                     pieces.add("今日焦点要闻：${context.newsHighlight}。")
                 }
 
-                // 7. 米家设备智能关怀
+                // 7. 米家设备智能关怀（避免建议前缀重叠）
                 if (!context.deviceNotice.isNullOrBlank()) {
-                    pieces.add("米家生活管家提醒您：建议${context.deviceNotice}。")
+                    val notice = context.deviceNotice.trim()
+                    val formattedNotice = if (notice.startsWith("建议") || notice.startsWith("已")) {
+                        notice
+                    } else {
+                        "建议$notice"
+                    }
+                    pieces.add("米家生活管家提醒您：$formattedNotice。")
                 }
 
                 // 8. 音乐唤醒
@@ -211,13 +249,12 @@ class XiaoAiSpeechGenerator {
         return sanitized
     }
 
-    private fun buildWeatherText(condition: String, temp: Int): String {
-        return if (condition.isNotBlank()) {
-            "当前天气${condition}，气温 ${temp}℃。"
-        } else if (temp != 0) {
-            "当前气温 ${temp}℃。"
-        } else {
-            ""
+    private fun buildWeatherText(condition: String, temp: Int?): String {
+        return when {
+            condition.isNotBlank() && temp != null -> "当前天气${condition}，气温 ${temp}℃。"
+            condition.isNotBlank() -> "当前天气${condition}。"
+            temp != null -> "当前气温 ${temp}℃。"
+            else -> ""
         }
     }
 }

@@ -6,7 +6,7 @@ data class BriefingContext(
     val sleepScore: Int = 0,
     val sleepHours: Int = 0,
     val sleepMinutes: Int = 0,
-    val temperature: Int = 0,
+    val temperature: Int? = null,
     val tempCondition: String = "",
     val firstEventTitle: String? = null,
     val firstEventTime: String? = null,
