@@ -8,7 +8,9 @@ import android.os.IBinder
 import com.xiaomi.miot.service.IMiuiService
 
 class MijiaServiceClient(private val context: Context) {
+    @Volatile
     private var miuiService: IMiuiService? = null
+    @Volatile
     private var isBound = false
     private var connectionCallback: ((IMiuiService) -> Unit)? = null
 
@@ -26,6 +28,10 @@ class MijiaServiceClient(private val context: Context) {
     }
 
     fun bindService(onConnected: ((IMiuiService) -> Unit)? = null): Boolean {
+        if (isBound && miuiService != null) {
+            onConnected?.invoke(miuiService!!)
+            return true
+        }
         connectionCallback = onConnected
         return try {
             val intent = Intent().apply {

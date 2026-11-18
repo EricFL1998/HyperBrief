@@ -63,7 +63,7 @@ class HealthDbHelper(
 
                         if (endTime > startTime) {
                             val diff = endTime - startTime
-                            durationMinutes = if (diff > 100_000_000L) {
+                            durationMinutes = if (diff > 100_000L) {
                                 (diff / 60_000L).toInt()
                             } else {
                                 (diff / 60L).toInt()
