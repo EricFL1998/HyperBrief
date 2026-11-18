@@ -41,4 +41,7 @@ android {
 
 dependencies {
     compileOnly(libs.xposed.api)
+    testImplementation(libs.xposed.api)
+    testImplementation(libs.junit)
+    testImplementation(libs.mockk)
 }
