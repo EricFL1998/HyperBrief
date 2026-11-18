@@ -6,6 +6,16 @@
         android:label="@string/app_name"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
+
+        <receiver
+            android:name=".data.source.AlarmTriggerReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="action.alarm_cancel" />
+                <action android:name="action.snooze_cancel" />
+                <action android:name="android.intent.action.DISMISS_ALARM" />
+            </intent-filter>
+        </receiver>
     </application>
 
 </manifest>

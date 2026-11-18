@@ -44,6 +44,11 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
+        aidl = true
+    }
+
+    testOptions {
+        unitTests.isReturnDefaultValues = true
     }
 
     packaging {
