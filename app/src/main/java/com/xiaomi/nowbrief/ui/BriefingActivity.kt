@@ -51,7 +51,7 @@ import top.yukonga.miuix.kmp.icon.extended.Settings
  * - 顶部 TopAppBar：标题 + 右上角设置齿轮（无刷新按钮）
  * - 小爱胶囊：静音键 + 点击播报（系统 TTS，LSPosed 可接管小爱音色）
  * - LazyColumn 按 ProximityRankingEngine 的排序结果渲染
- * - 示例数据会在标题下方明确标注，避免把演示值当实时事实
+ * - 无系统数据时呈现优雅空状态引导，不虚构任何展示值
  */
 class BriefingActivity : ComponentActivity() {
 

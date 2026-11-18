@@ -114,9 +114,10 @@ object MusicSuggestionParser {
 class SuggestionInbox(context: Context) {
 
     private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    private val lock = Any()
 
-    fun put(entry: SuggestionEntry) {
-        val entries = readAll().toMutableList()
+    fun put(entry: SuggestionEntry) = synchronized(lock) {
+        val entries = readAllLocked().toMutableList()
         entries.removeAll { it.category == entry.category && it.title == entry.title && it.body == entry.body }
         entries.add(0, entry)
         val trimmed = entries.take(MAX_ENTRIES)
@@ -149,13 +150,17 @@ class SuggestionInbox(context: Context) {
         )
     }
 
-    fun latest(category: SuggestionCategory, maxAgeMillis: Long = DEFAULT_MAX_AGE, nowMillis: Long = System.currentTimeMillis()): SuggestionEntry? {
-        return readAll()
+    fun latest(category: SuggestionCategory, maxAgeMillis: Long = DEFAULT_MAX_AGE, nowMillis: Long = System.currentTimeMillis()): SuggestionEntry? = synchronized(lock) {
+        return readAllLocked()
             .filter { it.category == category && nowMillis - it.timestamp <= maxAgeMillis }
             .maxByOrNull { it.timestamp }
     }
 
-    fun readAll(): List<SuggestionEntry> {
+    fun readAll(): List<SuggestionEntry> = synchronized(lock) {
+        readAllLocked()
+    }
+
+    private fun readAllLocked(): List<SuggestionEntry> {
         val raw = prefs.getString(KEY_ENTRIES, null) ?: return emptyList()
         return try {
             val array = JSONArray(raw)
@@ -176,7 +181,7 @@ class SuggestionInbox(context: Context) {
         }
     }
 
-    fun clear() {
+    fun clear() = synchronized(lock) {
         prefs.edit().remove(KEY_ENTRIES).apply()
     }
 

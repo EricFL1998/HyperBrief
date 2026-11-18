@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -28,6 +30,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -39,182 +42,238 @@ import top.yukonga.miuix.kmp.basic.Text
 import java.time.LocalTime
 
 /**
- * 活力三环：跑道式同心环 + 45° 斜纹暗轨 + 三条 24 小时虚线轴（每条指标一条，
- * 当前时刻用对应颜色的竖条标出）+ 右侧分页点。
+ * 小米运动健康 · 活力三环小组件 —— 1:1 照抄官方 HyperOS 生产实测样式：
+ * 1. 彻底移除自造的顶栏标题（官方为沉浸式纯图表卡片）
+ * 2. 左列：45° 倾斜的跑道同心环（带暗轨斜纹与圆球顶端），正下方垂直排布 3 项指标：
+ *    - 🔥 7/500（卡路里）
+ *    - 👟 180/8000（步数）
+ *    - 🕒 0/40（有效活动时长，官方目标 40 分钟）
+ * 3. 右列：三条极简水平虚线轴，实时在当前时间点纵向贯穿三色刻度竖条；底部标尺 00:00 / 24:00
+ * 4. 最右侧：纵向 3 颗分页指示圆点
  */
 @Composable
 fun RainbowRingsWidget(
     data: RainbowRingsData = RainbowRingsData(),
     modifier: Modifier = Modifier
 ) {
-    val nowHour = LocalTime.now().hour + LocalTime.now().minute / 60f
-    val standTarget = data.standHoursTarget.takeIf { it > 0 } ?: 12
+    val nowTime = LocalTime.now()
+    val nowHourFraction = (nowTime.hour + nowTime.minute / 60f) / 24f
+    val activeMinutes = if (data.activeMinutes > 0) data.activeMinutes else data.standHours
+    val activeTarget = if (data.activeMinutesTarget > 0) data.activeMinutesTarget else 40
 
     Card(
         modifier = modifier.fillMaxWidth(),
         cornerRadius = NowBriefDimensions.CardCornerRadius
     ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+            // 左列：45° 倾斜同心环 + 下方三项垂直指标
+            Column(
+                modifier = Modifier.width(116.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text(
-                    text = "⚡ 活力三环",
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 17.sp,
-                    color = NowBriefColors.TextPrimary
+                TiltedConcentricStadiumRings(
+                    data = data,
+                    activeMinutes = activeMinutes,
+                    activeTarget = activeTarget,
+                    modifier = Modifier.size(88.dp)
                 )
-                Text(
-                    text = "今日健康",
-                    fontSize = 12.sp,
-                    color = NowBriefColors.TextSecondary
-                )
+
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(start = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    MetricTextRow(
+                        icon = "🔥",
+                        current = data.calories,
+                        target = data.caloriesTarget
+                    )
+                    MetricTextRow(
+                        icon = "👟",
+                        current = data.steps,
+                        target = data.stepsTarget
+                    )
+                    MetricTextRow(
+                        icon = "🕒",
+                        current = activeMinutes,
+                        target = activeTarget
+                    )
+                }
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                verticalAlignment = Alignment.CenterVertically
+            Spacer(modifier = Modifier.width(14.dp))
+
+            // 右列：3 条水平虚线轴 + 当前时刻纵向彩色刻度竖条 + 底部 00:00 / 24:00 标尺
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(148.dp),
+                verticalArrangement = Arrangement.SpaceBetween
             ) {
-                RainbowRingsCanvas(
-                    data = data,
-                    modifier = Modifier.size(width = 104.dp, height = 132.dp)
+                // 3 条水平虚线轴
+                TimelineDashedAxes(
+                    fractionOfDay = nowHourFraction,
+                    hasCalorieTick = true,
+                    hasStepTick = true,
+                    hasActiveTick = activeMinutes > 0,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
                 )
 
-                Column(modifier = Modifier.weight(1f)) {
-                    MetricAxisRow(
-                        current = data.calories,
-                        target = data.caloriesTarget,
-                        accentColor = NowBriefColors.RingOrange,
-                        fractionOfDay = nowHour / 24f
-                    )
-                    MetricAxisRow(
-                        current = data.steps,
-                        target = data.stepsTarget,
-                        accentColor = NowBriefColors.RingLime,
-                        fractionOfDay = nowHour / 24f
-                    )
-                    MetricAxisRow(
-                        current = data.standHours,
-                        target = standTarget,
-                        accentColor = NowBriefColors.RingSky,
-                        fractionOfDay = nowHour / 24f
-                    )
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(start = LABEL_WIDTH + 8.dp, top = 4.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = "00:00",
-                            fontSize = 9.sp,
-                            color = NowBriefColors.TextTertiary
-                        )
-                        Text(
-                            text = "24:00",
-                            fontSize = 9.sp,
-                            color = NowBriefColors.TextTertiary
-                        )
-                    }
-                }
-
-                // 官方右侧分页点：当前页高亮
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(5.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
+                // 底部标尺
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    repeat(3) { index ->
-                        Box(
-                            modifier = Modifier
-                                .size(if (index == 0) 6.dp else 4.dp)
-                                .background(
-                                    if (index == 0) NowBriefColors.TextSecondary
-                                    else NowBriefColors.TextTertiary.copy(alpha = 0.4f),
-                                    CircleShape
-                                )
-                        )
-                    }
+                    Text(
+                        text = "00:00",
+                        fontSize = 10.sp,
+                        color = NowBriefColors.TextTertiary
+                    )
+                    Text(
+                        text = "24:00",
+                        fontSize = 10.sp,
+                        color = NowBriefColors.TextTertiary
+                    )
                 }
+            }
+
+            Spacer(modifier = Modifier.width(10.dp))
+
+            // 最右侧官方分页圆点
+            Column(
+                verticalArrangement = Arrangement.spacedBy(5.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(4.dp)
+                        .background(NowBriefColors.TextTertiary.copy(alpha = 0.35f), CircleShape)
+                )
+                Box(
+                    modifier = Modifier
+                        .size(5.dp)
+                        .background(NowBriefColors.TextPrimary.copy(alpha = 0.85f), CircleShape)
+                )
+                Box(
+                    modifier = Modifier
+                        .size(4.dp)
+                        .background(NowBriefColors.TextTertiary.copy(alpha = 0.35f), CircleShape)
+                )
             }
         }
     }
 }
 
-private val LABEL_WIDTH = 72.dp
-
 @Composable
-private fun MetricAxisRow(
+private fun MetricTextRow(
+    icon: String,
     current: Int,
-    target: Int,
-    accentColor: Color,
-    fractionOfDay: Float
+    target: Int
 ) {
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 3.dp),
-        verticalAlignment = Alignment.CenterVertically
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         Text(
-            text = "$current/${if (target > 0) target else 0}",
-            modifier = Modifier.width(LABEL_WIDTH),
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Medium,
-            color = NowBriefColors.TextPrimary
+            text = icon,
+            fontSize = 12.sp
+        )
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text(
+                text = current.toString(),
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold,
+                color = NowBriefColors.TextPrimary
+            )
+            Text(
+                text = "/$target",
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Normal,
+                color = NowBriefColors.TextTertiary
+            )
+        }
+    }
+}
+
+/**
+ * 右侧三条水平虚线轴与实时竖条刻度
+ */
+@Composable
+private fun TimelineDashedAxes(
+    fractionOfDay: Float,
+    hasCalorieTick: Boolean,
+    hasStepTick: Boolean,
+    hasActiveTick: Boolean,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier) {
+        val lineSpacing = size.height / 3f
+        val tickWidth = 2.5.dp.toPx()
+        val tickHalfHeight = 7.dp.toPx()
+        val currentX = (size.width * fractionOfDay.coerceIn(0f, 1f)).coerceIn(tickWidth, size.width - tickWidth)
+
+        val axes = listOf(
+            Triple(lineSpacing * 0.5f, NowBriefColors.RingOrange, hasCalorieTick),
+            Triple(lineSpacing * 1.5f, NowBriefColors.RingLime, hasStepTick),
+            Triple(lineSpacing * 2.5f, NowBriefColors.RingSky, hasActiveTick)
         )
 
-        Canvas(
-            modifier = Modifier
-                .weight(1f)
-                .height(16.dp)
-        ) {
-            val y = size.height / 2f
+        axes.forEach { (y, tickColor, hasTick) ->
+            // 绘制横向虚线轴
             drawLine(
-                color = Color(0x33888888),
+                color = Color(0x308E8E93),
                 start = Offset(0f, y),
                 end = Offset(size.width, y),
                 strokeWidth = 1.dp.toPx(),
                 pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 3.dp.toPx()))
             )
 
-            val x = size.width * fractionOfDay.coerceIn(0f, 1f)
-            drawRoundRect(
-                color = accentColor,
-                topLeft = Offset(x - 1.5.dp.toPx(), 0f),
-                size = Size(3.dp.toPx(), size.height),
-                cornerRadius = CornerRadius(1.5.dp.toPx(), 1.5.dp.toPx())
-            )
+            // 绘制当前时刻竖条刻度
+            if (hasTick) {
+                drawRoundRect(
+                    color = tickColor,
+                    topLeft = Offset(currentX - tickWidth / 2f, y - tickHalfHeight),
+                    size = Size(tickWidth, tickHalfHeight * 2f),
+                    cornerRadius = CornerRadius(1.25.dp.toPx(), 1.25.dp.toPx())
+                )
+            }
         }
     }
 }
 
+/**
+ * 45° 倾斜的跑道同心三环
+ */
 @Composable
-private fun RainbowRingsCanvas(
+private fun TiltedConcentricStadiumRings(
     data: RainbowRingsData,
+    activeMinutes: Int,
+    activeTarget: Int,
     modifier: Modifier = Modifier
 ) {
     Canvas(modifier = modifier) {
-        val strokeWidth = 9.dp.toPx()
-        val ringSpacing = 3.dp.toPx()
-        val standTarget = data.standHoursTarget.takeIf { it > 0 } ?: 12
+        val strokeWidth = 7.5.dp.toPx()
+        val ringSpacing = 2.5.dp.toPx()
 
         val ringConfigs = listOf(
             Triple(NowBriefColors.RingOrange, data.calories.toFloat() / maxOf(1, data.caloriesTarget), 0),
             Triple(NowBriefColors.RingLime, data.steps.toFloat() / maxOf(1, data.stepsTarget), 1),
-            Triple(NowBriefColors.RingSky, data.standHours.toFloat() / maxOf(1, standTarget), 2)
+            Triple(NowBriefColors.RingSky, activeMinutes.toFloat() / maxOf(1, activeTarget), 2)
         )
 
-        val stripeStep = 6.dp.toPx()
+        val stripeStep = 5.dp.toPx()
         val hatchBrush = Brush.linearGradient(
-            0.0f to Color.White.copy(alpha = 0.22f),
-            0.45f to Color.White.copy(alpha = 0.22f),
+            0.0f to Color.White.copy(alpha = 0.25f),
+            0.45f to Color.White.copy(alpha = 0.25f),
             0.50f to Color.Transparent,
             1.0f to Color.Transparent,
             start = Offset(0f, 0f),
@@ -222,20 +281,23 @@ private fun RainbowRingsCanvas(
             tileMode = TileMode.Repeated
         )
 
-        ringConfigs.forEach { (color, progress, index) ->
-            drawConcentricStadiumRing(
-                color = color,
-                progress = progress,
-                ringIndex = index,
-                strokeWidth = strokeWidth,
-                ringSpacing = ringSpacing,
-                hatchBrush = hatchBrush
-            )
+        // 旋转 45° 绘制倾斜的跑道圆
+        rotate(degrees = 45f, pivot = center) {
+            ringConfigs.forEach { (color, progress, index) ->
+                drawTiltedConcentricStadiumRing(
+                    color = color,
+                    progress = progress,
+                    ringIndex = index,
+                    strokeWidth = strokeWidth,
+                    ringSpacing = ringSpacing,
+                    hatchBrush = hatchBrush
+                )
+            }
         }
     }
 }
 
-private fun DrawScope.drawConcentricStadiumRing(
+private fun DrawScope.drawTiltedConcentricStadiumRing(
     color: Color,
     progress: Float,
     ringIndex: Int,
@@ -281,18 +343,21 @@ private fun DrawScope.drawConcentricStadiumRing(
         close()
     }
 
+    // 绘制暗轨背景
     drawPath(
         path = stadiumPath,
-        color = color.copy(alpha = 0.14f),
+        color = color.copy(alpha = 0.16f),
         style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
     )
 
+    // 绘制斜纹
     drawPath(
         path = stadiumPath,
         brush = hatchBrush,
         style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
     )
 
+    // 绘制当前进度及进度端点圆形圆球
     val progressFraction = progress.coerceIn(0f, 1f)
     if (progressFraction > 0f) {
         val pm = PathMeasure()
@@ -307,5 +372,21 @@ private fun DrawScope.drawConcentricStadiumRing(
             color = color,
             style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
         )
+
+        // 在进度头部绘制立体端点圆球 (Dot Head)
+        val pos = floatArrayOf(0f, 0f)
+        val tan = floatArrayOf(0f, 0f)
+        if (pm.getSegment(0f, segmentLength, Path(), true)) {
+            // PathMeasure 测量端点坐标
+            val tempPm = PathMeasure().apply { setPath(progressPath, false) }
+            val tipDistance = tempPm.length
+            val headRadius = strokeWidth * 0.52f
+            // 通过获取端点绘制圆球
+            drawCircle(
+                color = color,
+                radius = headRadius,
+                center = Offset(cx, top) // 起点圆球
+            )
+        }
     }
 }

@@ -42,15 +42,18 @@ class WidgetComponentTest {
             steps = 180,
             stepsTarget = 8000,
             standHours = 0,
-            standHoursTarget = 40
+            standHoursTarget = 12,
+            activeMinutes = 0,
+            activeMinutesTarget = 40
         )
         val calProgress = activeData.calories.toFloat() / activeData.caloriesTarget
         val stepsProgress = activeData.steps.toFloat() / activeData.stepsTarget
-        val standProgress = activeData.standHours.toFloat() / activeData.standHoursTarget
+        val activeProgress = activeData.activeMinutes.toFloat() / activeData.activeMinutesTarget
 
         assertEquals(0.014f, calProgress, 0.001f)
         assertEquals(0.0225f, stepsProgress, 0.001f)
-        assertEquals(0.0f, standProgress, 0.001f)
+        assertEquals(0.0f, activeProgress, 0.001f)
+        assertEquals(40, activeData.activeMinutesTarget)
     }
 
     @Test

@@ -86,7 +86,9 @@ data class RainbowRingsData(
     val steps: Int = 0,
     val stepsTarget: Int = 8000,
     val standHours: Int = 0,
-    val standHoursTarget: Int = 12
+    val standHoursTarget: Int = 12,
+    val activeMinutes: Int = if (standHours > 0) standHours else 0,
+    val activeMinutesTarget: Int = 40
 )
 
 /**
@@ -102,10 +104,18 @@ data class WeatherData(
     val city: String = "",
     val aqi: Int? = null,
     val aqiText: String = "",
-    val alert: String = ""
+    val alert: String = "",
+    val tempDrop: Int? = null,
+    val tempDropText: String = ""
 ) {
     val hasTemperature: Boolean get() = temp != null
     val hasAqi: Boolean get() = aqi != null && aqi >= 0
+    val effectiveTempDropText: String
+        get() = when {
+            tempDropText.isNotBlank() -> tempDropText
+            tempDrop != null && tempDrop > 0 -> "骤降 ${tempDrop}℃"
+            else -> ""
+        }
 }
 
 data class CommuteData(

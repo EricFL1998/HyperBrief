@@ -15,7 +15,7 @@ import java.util.Locale
  * 聚合官方数据源 → 动态排序 → 生成小爱播报 → 写预排缓存。
  *
  * 原则：任何一个数据源读不到，就不生成对应卡片，绝不用虚构数据填空。
- * 只有当所有数据源都不可用时，才回落到带「示例数据」标记的内置演示数据。
+ * 当没有任何数据源可用时直接返回空简报，并在 UI 侧呈现规范的空状态引导。
  */
 class BriefingRepository(
     private val context: Context,

@@ -37,8 +37,8 @@ class VoiceAssistHookTest {
 
     @Test
     fun hook_withMockClassLoader_doesNotThrowEvenWhenClassesNotFound() {
-        val mockClassLoader = mockk<ClassLoader>(relaxed = true)
-        voiceAssistHook.hook(mockClassLoader)
+        val testClassLoader = java.net.URLClassLoader(emptyArray(), java.lang.ClassLoader.getSystemClassLoader())
+        voiceAssistHook.hook(testClassLoader)
     }
 
     @Test

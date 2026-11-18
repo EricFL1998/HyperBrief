@@ -7,6 +7,7 @@ import com.xiaomi.nowbrief.data.source.VoiceStateProvider
 import de.robv.android.xposed.XC_MethodHook
 import de.robv.android.xposed.XposedBridge
 import de.robv.android.xposed.XposedHelpers
+import java.util.concurrent.Executors
 
 /**
  * 高德地图系统定制版（com.autonavi.minimap）通勤数据捕获。
@@ -40,6 +41,9 @@ internal object CommuteBridge {
 
     @Volatile
     private var lastPayload: String? = null
+    private val bridgeExecutor = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "NowBrief-CommuteBridge").apply { isDaemon = true }
+    }
 
     fun push(payload: String) {
         if (payload == lastPayload) return
@@ -49,15 +53,18 @@ internal object CommuteBridge {
         } catch (_: Throwable) {
             null
         } ?: return
-        try {
-            context.contentResolver.call(
-                VoiceStateProvider.CONTENT_URI,
-                VoiceStateProvider.METHOD_COMMUTE,
-                payload,
-                Bundle().apply { putBoolean("from_hook", true) }
-            )
-        } catch (t: Throwable) {
-            XposedBridge.log("[NowBrief-Hook] Commute push failed: ${t.message}")
+
+        bridgeExecutor.execute {
+            try {
+                context.contentResolver.call(
+                    VoiceStateProvider.CONTENT_URI,
+                    VoiceStateProvider.METHOD_COMMUTE,
+                    payload,
+                    Bundle().apply { putBoolean("from_hook", true) }
+                )
+            } catch (t: Throwable) {
+                XposedBridge.log("[NowBrief-Hook] Commute push failed: ${t.message}")
+            }
         }
     }
 }
@@ -96,12 +103,18 @@ open class AmapCommuteHook {
                 } catch (_: Throwable) {
                 }
             }
-            // 高德版本间方法名会变：兜底 hook 该组件的全部方法
+            // 高德版本间方法名会变：兜底仅 hook 接收 Context/Intent 或返回非空的业务方法，避免滥 hook 基础方法
             clazz.declaredMethods.forEach { method ->
                 if (TARGET_METHODS.none { it == method.name }) {
-                    try {
-                        XposedBridge.hookMethod(method, CommuteWidgetCallback())
-                    } catch (_: Throwable) {
+                    val takesContextOrIntent = method.parameterTypes.any { pt ->
+                        pt == Context::class.java || pt.name.contains("Intent")
+                    }
+                    val returnsNonVoid = method.returnType != Void.TYPE
+                    if (takesContextOrIntent || returnsNonVoid) {
+                        try {
+                            XposedBridge.hookMethod(method, CommuteWidgetCallback())
+                        } catch (_: Throwable) {
+                        }
                     }
                 }
             }

@@ -8,6 +8,7 @@ import com.xiaomi.nowbrief.data.source.VoiceStateProvider
 import de.robv.android.xposed.XC_MethodHook
 import de.robv.android.xposed.XposedBridge
 import de.robv.android.xposed.XposedHelpers
+import java.util.concurrent.Executors
 
 /**
  * 澎湃 AI 引擎（com.xiaomi.aicr）HyperMind 意图捕获。
@@ -119,6 +120,9 @@ internal object HyperMindBridge {
 
     @Volatile
     private var lastPayload: String? = null
+    private val bridgeExecutor = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "NowBrief-HyperMindBridge").apply { isDaemon = true }
+    }
 
     fun push(payload: String) {
         if (payload == lastPayload) return
@@ -129,16 +133,18 @@ internal object HyperMindBridge {
             null
         } ?: return
 
-        try {
-            val extras = Bundle().apply { putBoolean("from_hook", true) }
-            context.contentResolver.call(
-                VoiceStateProvider.CONTENT_URI,
-                VoiceStateProvider.METHOD_HYPERMIND,
-                payload,
-                extras
-            )
-        } catch (t: Throwable) {
-            XposedBridge.log("[NowBrief-Hook] HyperMind push failed: ${t.message}")
+        bridgeExecutor.execute {
+            try {
+                val extras = Bundle().apply { putBoolean("from_hook", true) }
+                context.contentResolver.call(
+                    VoiceStateProvider.CONTENT_URI,
+                    VoiceStateProvider.METHOD_HYPERMIND,
+                    payload,
+                    extras
+                )
+            } catch (t: Throwable) {
+                XposedBridge.log("[NowBrief-Hook] HyperMind push failed: ${t.message}")
+            }
         }
     }
 }

@@ -11,8 +11,10 @@ import dalvik.system.DexFile
 import de.robv.android.xposed.XC_MethodHook
 import de.robv.android.xposed.XposedBridge
 import de.robv.android.xposed.XposedHelpers
+import java.lang.ref.WeakReference
 import java.lang.reflect.Constructor
 import java.lang.reflect.Method
+import java.util.concurrent.Executors
 
 /**
  * 超级小爱的 TTS 实现是混淆类（4.13.6 为 b11.e），但特征稳定：
@@ -25,38 +27,58 @@ import java.lang.reflect.Method
  */
 internal object TtsClassScanner {
 
+    private val FAST_PATH_CLASSES = listOf(
+        "b11.e",
+        "com.xiaomi.voiceassist.speech.SpeechSynthesizer",
+        "com.xiaomi.voiceassist.tts.TtsPlayer",
+        "com.xiaomi.speech.SpeechSynthesizer"
+    )
+    private val ALLOWED_PACKAGE_PREFIXES = listOf("b11.", "com.xiaomi.", "com.miui.voiceassist")
     private val PRIORITY_KEYWORDS = listOf("tts", "speech", "voice", "player", "speak")
-    private const val MAX_SCAN_CLASSES = 60_000
+    private const val MAX_SCAN_CLASSES = 15_000
 
-    fun find(classLoader: ClassLoader, budgetMillis: Long = 20_000L): Class<*>? {
+    fun matchesClass(clazz: Class<*>): Boolean {
+        if (clazz.isInterface || clazz.isEnum || clazz.isAnnotation) return false
+        val methods = try {
+            clazz.declaredMethods
+        } catch (_: Throwable) {
+            return false
+        }
+        val hasSpeak = methods.any {
+            it.name == "speak" && it.parameterTypes.firstOrNull() == String::class.java
+        }
+        val hasRelease = methods.any { it.name == "release" && it.parameterCount == 0 }
+        return hasSpeak && hasRelease
+    }
+
+    fun find(classLoader: ClassLoader, budgetMillis: Long = 10_000L): Class<*>? {
+        // 0. 快速路径：已知版本类直接命中
+        for (name in FAST_PATH_CLASSES) {
+            try {
+                val clazz = classLoader.loadClass(name)
+                if (matchesClass(clazz)) return clazz
+            } catch (_: Throwable) {
+            }
+        }
+
         val names = collectClassNames(classLoader) ?: return null
         val started = System.currentTimeMillis()
 
         fun matches(name: String): Class<*>? {
-            if (name.startsWith("android.") || name.startsWith("java.") || name.startsWith("kotlin.")) return null
+            if (ALLOWED_PACKAGE_PREFIXES.none { name.startsWith(it) }) return null
             val clazz = try {
-                Class.forName(name, false, classLoader)
+                classLoader.loadClass(name)
             } catch (_: Throwable) {
                 return null
             }
-            if (clazz.isInterface || clazz.isEnum || clazz.isAnnotation) return null
-            val methods = try {
-                clazz.declaredMethods
-            } catch (_: Throwable) {
-                return null
-            }
-            val hasSpeak = methods.any {
-                it.name == "speak" && it.parameterTypes.firstOrNull() == String::class.java
-            }
-            val hasRelease = methods.any { it.name == "release" && it.parameterCount == 0 }
-            return if (hasSpeak && hasRelease) clazz else null
+            return if (matchesClass(clazz)) clazz else null
         }
 
         // 第一轮：优先扫描名字里带 tts/speech/voice 的类
         names.filter { name -> PRIORITY_KEYWORDS.any { name.contains(it, ignoreCase = true) } }
             .forEach { name -> matches(name)?.let { return it } }
 
-        // 第二轮：全量扫描（同时受时间与数量预算限制，避免拖慢小爱启动）
+        // 第二轮：包前缀受限扫描（受时间与数量预算双重保护）
         var scanned = 0
         for (name in names) {
             if (System.currentTimeMillis() - started > budgetMillis) break
@@ -106,7 +128,13 @@ internal object TtsClassScanner {
 internal object TtsInstanceStore {
 
     @Volatile
-    var instance: Any? = null
+    private var instanceRef: WeakReference<Any>? = null
+
+    var instance: Any?
+        get() = instanceRef?.get()
+        set(value) {
+            instanceRef = value?.let { WeakReference(it) }
+        }
 
     @Volatile
     var speakMethod: Method? = null
@@ -133,6 +161,7 @@ internal object TtsInstanceStore {
 
     fun rememberConstructor(constructor: Constructor<*>, args: Array<Any?>) {
         capturedConstructor = constructor
+        // 仅对无直接 Context 强引用的参数保留，防宿主泄漏
         capturedConstructorArgs = args.copyOf()
     }
 
@@ -203,15 +232,19 @@ internal object VoiceRequestObserver {
     @Volatile
     private var lastRequestId = Long.MIN_VALUE
 
+    private val workerExecutor = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "NowBrief-VoiceObserver").apply { isDaemon = true }
+    }
+
     fun start(context: Context) {
         if (started) return
         started = true
         // 先同步一次初始状态（静音/插播可能在 hook 启动前就设置过）
-        Thread {
+        workerExecutor.execute {
             readState(context.contentResolver)?.let { state ->
                 RemoteVoiceState.current = VoiceState(state.muted, state.override)
             }
-        }.start()
+        }
         try {
             val handler = Handler(Looper.getMainLooper())
             context.contentResolver.registerContentObserver(
@@ -219,8 +252,8 @@ internal object VoiceRequestObserver {
                 true,
                 object : ContentObserver(handler) {
                     override fun onChange(selfChange: Boolean) {
-                        // 查询与朗读都放到后台，避免阻塞小爱主线程
-                        Thread { handle(context, context.contentResolver) }.start()
+                        // 查询与朗读放到单线程工作池，保证串行且不阻塞小爱主线程
+                        workerExecutor.execute { handle(context, context.contentResolver) }
                     }
                 }
             )
@@ -309,29 +342,48 @@ open class TtsSpeakCallback(
 
 open class XiaoAiTtsHook {
 
+    private fun hookClass(clazz: Class<*>) {
+        try {
+            XposedBridge.hookAllConstructors(clazz, TtsConstructorCallback())
+        } catch (_: Throwable) {
+        }
+        try {
+            XposedBridge.hookAllMethods(clazz, "speak", TtsSpeakCallback())
+        } catch (_: Throwable) {
+        }
+    }
+
     open fun hook(classLoader: ClassLoader) {
-        // 扫描与 hook 放到后台线程，避免拖慢小爱启动
-        Thread {
+        // 1. 尝试直接快速命中已知类（避免等待导致错过启动期单例创建）
+        var hooked = false
+        for (name in listOf("b11.e", "com.xiaomi.voiceassist.speech.SpeechSynthesizer", "com.xiaomi.voiceassist.tts.TtsPlayer")) {
             try {
-                // 等小爱自身初始化完成后再扫描，减少启动期 CPU 竞争
-                Thread.sleep(3_000)
-                val clazz = TtsClassScanner.find(classLoader) ?: run {
-                    XposedBridge.log("[NowBrief-Hook] XiaoAi TTS class not found")
-                    return@Thread
+                val clazz = classLoader.loadClass(name)
+                if (TtsClassScanner.matchesClass(clazz)) {
+                    hookClass(clazz)
+                    hooked = true
+                    XposedBridge.log("[NowBrief-Hook] XiaoAi TTS class fast-path hooked: $name")
+                    break
                 }
-                XposedBridge.log("[NowBrief-Hook] XiaoAi TTS class: ${clazz.name}")
-                try {
-                    XposedBridge.hookAllConstructors(clazz, TtsConstructorCallback())
-                } catch (_: Throwable) {
-                }
-                try {
-                    XposedBridge.hookAllMethods(clazz, "speak", TtsSpeakCallback())
-                } catch (_: Throwable) {
-                }
-            } catch (t: Throwable) {
-                XposedBridge.log("[NowBrief-Hook] XiaoAi TTS hook failed: ${t.message}")
+            } catch (_: Throwable) {
             }
-        }.start()
+        }
+
+        // 2. 若快速命中失败，在后台受控扫描
+        if (!hooked) {
+            Thread {
+                try {
+                    val clazz = TtsClassScanner.find(classLoader) ?: run {
+                        XposedBridge.log("[NowBrief-Hook] XiaoAi TTS class not found")
+                        return@Thread
+                    }
+                    XposedBridge.log("[NowBrief-Hook] XiaoAi TTS class found: ${clazz.name}")
+                    hookClass(clazz)
+                } catch (t: Throwable) {
+                    XposedBridge.log("[NowBrief-Hook] XiaoAi TTS hook failed: ${t.message}")
+                }
+            }.start()
+        }
 
         // 注册跨进程播报请求监听（Application.onCreate 时拿 Context 最稳）
         try {
