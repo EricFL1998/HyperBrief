@@ -9,6 +9,8 @@ import io.mockk.mockkStatic
 import io.mockk.runs
 import io.mockk.unmockkStatic
 import org.junit.After
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
@@ -34,7 +36,19 @@ class SystemUiHookTest {
     @Test
     fun hook_withMockClassLoader_doesNotThrowEvenWhenClassesNotFound() {
         val mockClassLoader = mockk<ClassLoader>(relaxed = true)
-        // Should catch any ClassNotFound / Stub errors defensively without throwing
         systemUiHook.hook(mockClassLoader)
+    }
+
+    @Test
+    fun focusNotificationHandler_whitelistsNowBriefPackage() {
+        val handler = FocusNotificationHandler()
+        assertTrue(handler.isWhitelisted("com.xiaomi.nowbrief"))
+    }
+
+    @Test
+    fun focusNotificationHandler_doesNotWhitelistOtherPackages() {
+        val handler = FocusNotificationHandler()
+        assertFalse(handler.isWhitelisted("com.example.otherapp"))
+        assertFalse(handler.isWhitelisted(null))
     }
 }
