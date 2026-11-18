@@ -29,15 +29,23 @@ import top.yukonga.miuix.kmp.basic.Text
  */
 @Composable
 fun Weather1x1Widget(
-    data: WeatherData = WeatherData(),
+    data: WeatherData = WeatherData(
+        temp = 18,
+        condition = "晴转多云 ⛅",
+        feelTemp = 17,
+        wind = "东北风 2级",
+        tempMin = 12,
+        tempMax = 20
+    ),
     modifier: Modifier = Modifier
 ) {
-    val displayTemp = if (data.temp != 0) data.temp else 18
-    val displayFeel = if (data.feelTemp != 0) data.feelTemp else 17
+    val hasExplicitData = data.condition.isNotBlank() || data.wind.isNotBlank() || data.tempMin != 0 || data.tempMax != 0
+    val displayTemp = if (hasExplicitData) data.temp else 18
+    val displayFeel = if (hasExplicitData) data.feelTemp else 17
     val displayWind = if (data.wind.isNotBlank()) data.wind else "东北风 2级"
     val displayCondition = if (data.condition.isNotBlank()) data.condition else "晴转多云 ⛅"
-    val displayMin = if (data.tempMin != 0 || data.tempMax != 0) data.tempMin else 12
-    val displayMax = if (data.tempMin != 0 || data.tempMax != 0) data.tempMax else 20
+    val displayMin = if (hasExplicitData) data.tempMin else 12
+    val displayMax = if (hasExplicitData) data.tempMax else 20
 
     Card(
         modifier = modifier.fillMaxWidth(),

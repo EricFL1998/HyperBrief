@@ -1,5 +1,6 @@
 package com.xiaomi.nowbrief.ui.theme
 
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -31,10 +32,18 @@ object NowBriefColors {
     val NestedBoxBackground = Color(0x0A000000)
     val NestedBoxBackgroundDark = Color(0x1AFFFFFF)
 
-    // Text colors
-    val TextPrimary = Color(0xE6000000)
-    val TextSecondary = Color(0x99000000)
-    val TextTertiary = Color(0x66000000)
+    // Adaptive Text colors
+    val TextPrimary: Color
+        @Composable
+        get() = if (isSystemInDarkTheme()) Color(0xF2FFFFFF) else Color(0xE6000000)
+
+    val TextSecondary: Color
+        @Composable
+        get() = if (isSystemInDarkTheme()) Color(0xB3FFFFFF) else Color(0x99000000)
+
+    val TextTertiary: Color
+        @Composable
+        get() = if (isSystemInDarkTheme()) Color(0x80FFFFFF) else Color(0x66000000)
 }
 
 object NowBriefDimensions {
