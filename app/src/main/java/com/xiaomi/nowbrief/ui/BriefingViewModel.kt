@@ -16,10 +16,16 @@ data class BriefingUiState(
     val timeSlot: TimeSlot = TimeSlot.MORNING,
     val cards: List<BriefingCard> = emptyList(),
     val speechText: String = "",
-    val cardVisibility: Map<String, Boolean> = emptyMap()
+    val cardVisibility: Map<String, Boolean> = emptyMap(),
+    val isSampleData: Boolean = false,
+    val voiceMuted: Boolean = false
 )
 
-class BriefingViewModel(
+/**
+ * 使用 @JvmOverloads：默认的 ViewModel 工厂只认 `(Application)` 构造器，
+ * 缺了它会在 Activity 启动时抛 `Cannot create an instance of class BriefingViewModel`。
+ */
+class BriefingViewModel @JvmOverloads constructor(
     application: Application,
     private val repository: BriefingRepository = BriefingRepository(application),
     private val preferences: BriefingPreferences = BriefingPreferences(application)
@@ -28,21 +34,25 @@ class BriefingViewModel(
     private val _uiState = MutableStateFlow(loadInitialState())
     val uiState: StateFlow<BriefingUiState> = _uiState.asStateFlow()
 
+    /** 缓存里的全量卡片，开关切换时只在本地过滤，不再回读缓存。 */
+    private var allCards: List<BriefingCard> = _uiState.value.cards
+
     init {
-        // 后台静默刷新，确保展示最新鲜的数据
         refresh()
     }
 
     private fun loadInitialState(): BriefingUiState {
-        // 0ms 首帧冷启动：同步从 PreRenderCache 读取已就绪的最新排版数据
         val cached = repository.getCachedBriefing()
         val visibility = loadVisibility()
+        allCards = cached.cards
         return BriefingUiState(
             isLoading = false,
             timeSlot = cached.timeSlot,
             cards = filterVisibleCards(cached.cards, visibility),
             speechText = cached.speechText,
-            cardVisibility = visibility
+            cardVisibility = visibility,
+            isSampleData = cached.isSampleData,
+            voiceMuted = preferences.voiceMuted
         )
     }
 
@@ -70,7 +80,7 @@ class BriefingViewModel(
                 is MijiaCard -> visibility[BriefingPreferences.CARD_MIJIA] != false
                 is MusicCard -> visibility[BriefingPreferences.CARD_MUSIC] != false
                 is NewsCard -> visibility[BriefingPreferences.CARD_NEWS] != false
-                else -> true
+                is MeetingCard -> true
             }
         }
     }
@@ -80,12 +90,14 @@ class BriefingViewModel(
             _uiState.value = _uiState.value.copy(isLoading = true)
             val updated = repository.refreshBriefing()
             val visibility = loadVisibility()
-            _uiState.value = BriefingUiState(
+            allCards = updated.cards
+            _uiState.value = _uiState.value.copy(
                 isLoading = false,
                 timeSlot = updated.timeSlot,
                 cards = filterVisibleCards(updated.cards, visibility),
                 speechText = updated.speechText,
-                cardVisibility = visibility
+                cardVisibility = visibility,
+                isSampleData = updated.isSampleData
             )
         }
     }
@@ -93,10 +105,16 @@ class BriefingViewModel(
     fun toggleCardVisibility(cardType: String, visible: Boolean) {
         preferences.setCardVisible(cardType, visible)
         val visibility = loadVisibility()
-        val allCached = repository.getCachedBriefing()
         _uiState.value = _uiState.value.copy(
             cardVisibility = visibility,
-            cards = filterVisibleCards(allCached.cards, visibility)
+            cards = filterVisibleCards(allCards, visibility)
         )
     }
+
+    fun setVoiceMuted(muted: Boolean) {
+        preferences.voiceMuted = muted
+        _uiState.value = _uiState.value.copy(voiceMuted = muted)
+    }
+
+    fun voice(): String = preferences.voice
 }

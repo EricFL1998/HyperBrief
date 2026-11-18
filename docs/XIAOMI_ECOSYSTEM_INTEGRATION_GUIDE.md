@@ -418,3 +418,140 @@ fun NowBriefApp() {
 }
 ```
 
+
+---
+
+# 十二、实施修订 v1.1（2026-11-18）：单一模块 + 真实接入点
+
+本节记录对根目录 9 个官方 APK 的实际反查结果，以及代码中已经落地的接入方式。
+与上文早期“推测类名/URI”的描述冲突时，**以本节为准**。
+
+## 12.1 工程结构：App 与 LSPosed 模块合一
+
+- 只保留 `:app` 一个 Gradle 模块；`hook/` 的源码、测试、`assets/xposed_init` 全部并入 `app/`。
+- `app/src/main/assets/xposed_init` 内容：`com.xiaomi.nowbrief.hook.MainHook`。
+- `app/src/main/AndroidManifest.xml` 内声明：`xposedmodule=true`、`xposeddescription`、`xposedminversion=82`、`xposedscope=@array/xposed_scope`。
+- hook 作用域（`res/values/xposed_scope.xml`）：`com.android.systemui`、`com.miui.voiceassist`、`com.android.deskclock`。
+- 产物：`app/build/outputs/apk/debug/app-debug.apk`，安装一次即可作为普通 App 启动，也可在 LSPosed 中勾选作用域。
+
+## 12.2 官方包名（aapt2 实测）
+
+| 应用 | 包名 |
+|---|---|
+| 智能助理 / 小爱建议 | `com.miui.personalassistant` |
+| 天气 | `com.miui.weather2`（authorities：`weather;weatherinfo`） |
+| 时钟 | `com.android.deskclock` |
+| 澎湃 AI 引擎 | `com.xiaomi.aicr` |
+| 超级小爱 | `com.miui.voiceassist` |
+| 小米运动健康 | `com.mi.health` |
+| 米家 | `com.xiaomi.smarthome` |
+
+## 12.3 行程：`travel_table_crgt` 真实列
+
+从智能助理 25.41.85 的 DDL 反查：
+
+```
+travelType INTEGER, trainNo TEXT, depStation TEXT, arrStation TEXT,
+depTime TEXT, arrTime TEXT, waitingRoom TEXT, platform TEXT,
+gate TEXT, seatNumber TEXT
+```
+
+- `depTime` 是 **TEXT**，可能为 epoch 毫秒、epoch 秒、`yyyy-MM-dd HH:mm[:ss]`、`yyyyMMddHHmm`。
+  统一由 `TravelTimeParser` 解析，无法解析的行程直接跳过。
+- `travelType == 2` 为航班，其余为火车/高铁。
+- 不要读 `fromStation/toStation`（不存在）；`waitingRoom` 是候车厅，不能当检票口用。
+- 智能助理虽有 `TravelExternalProvider`（`content://com.miui.personalassistant.travel`），
+  但它只暴露 `/external/enabled` 开关并校验调用方包名，拿不到行程数据，因此走 DB 只读。
+
+## 12.4 天气：列类型安全读取
+
+- URI：`content://weather/weather`。
+- 同一列在不同 ROM 可能是 INTEGER 或 TEXT（如 `18℃`），必须按 `Cursor.getType()` 读取，
+  再用 `WeatherRowMapper` 做纯函数映射（可单测）。
+- 温度、体感、极值全部可空：`null` = 数据源未提供，`0` = 真实 0℃。
+- 城市、AQI、AQI 文案、气象预警均从真实列读取；缺失时界面不显示对应胶囊。
+
+## 12.5 健康：只读 `fitness.db`
+
+- 路径：`/data/data/com.mi.health/databases/fitness.db`，`OPEN_READONLY`。
+- `daily_report.dataType='sleep'` 取评分与静息心率，`sleep_segment` 取时长与分期。
+- 读不到一律返回 `null`，上层不生成卡片；**不再用 380kcal / 6200 步等虚构值兜底**。
+- 生成前会发 `com.mi.health.widget.action.request.sync` 定向广播，请求健康 App 刷新缓存。
+
+## 12.6 小爱建议 / 米家 / 音乐 / 新闻：通知收件箱
+
+这些应用没有公开的读接口，但都会发通知。实现方式：
+
+1. `SuggestionListenerService`（`NotificationListenerService`）读取通知标题与正文。
+2. `SuggestionClassifier` 按包名 + 关键词分类为 DEVICE / COMMUTE / MUSIC / NEWS。
+3. `SuggestionInbox` 落 SharedPreferences（最多 20 条，按类别取 6 小时内最新一条）。
+4. 另提供显式广播入口，供 LSPosed hook 或端侧 LLM 注入：
+
+```
+action: com.xiaomi.nowbrief.action.PUSH_SUGGESTION
+extras: category(DEVICE|COMMUTE|MUSIC|NEWS), title, body, source_package
+```
+
+5. 米家建议的设备名通过 `MijiaDeviceResolver` 在 `getDeviceList()` 的 JSON 中匹配 `did`；
+   匹配不到则标记 `isExecutable=false`，界面显示「暂不可执行」，绝不假装执行成功。
+
+用户需在「设置 → 通知与控制中心 → 通知使用权」中授权 NowBrief。
+
+## 12.7 系统 AI 能力：AppFunction
+
+`android-36` 已内置 `android.app.appfunctions`。天气与澎湃 AI 引擎都用
+`AppFunctionService` 暴露函数（天气为 `weather_get_city_weather` / `weather_get_city_alert`）。
+
+NowBrief 也注册自己的 `NowBriefAppFunctionService`：
+
+| 函数 ID | 作用 |
+|---|---|
+| `...NowBriefAppFunctionService#nowbrief_get_today` | 只读返回当前简报（时段、播报稿、排序后的卡片 JSON） |
+| `...NowBriefAppFunctionService#nowbrief_refresh` | 重新聚合并刷新简报，同时更新小组件与焦点通知 |
+
+声明方式：`android:permission="android.permission.BIND_APP_FUNCTION_SERVICE"` +
+`<property name="android.app.appfunctions" value="app_functions.xml">` +
+`<property name="android.app.appfunctions.v2" value="app_functions_v2.xml">`。
+
+> 说明：`android.permission.EXECUTE_APP_FUNCTIONS` 是系统权限，第三方 App 不能主动调用别人的
+> AppFunction；本节解决的是「让系统 AI 能调用 NowBrief」，调用方向与天气 App 一致。
+
+## 12.8 焦点通知
+
+- SystemUI 通过 `miui.focus.param.channeltype`、`miui.focus.param.custom`、`miui.focus.rv`
+  等 extras 识别焦点通知；`FocusNotificationPublisher` 按该约定发送，失败时降级为普通通知。
+- `SystemUiHook` 把 `com.xiaomi.nowbrief` 加入焦点通知白名单。写入 `param.result` 前
+  必须校验被 hook 方法返回 boolean/Boolean，否则会导致 SystemUI `ClassCastException`。
+
+## 12.9 闹钟联动
+
+- Android 8+ 隐式广播不会投递到清单接收器，`AlarmTriggerReceiver` 因此改为
+  `exported=false`，只接收定向广播。
+- `DeskClockHook` hook 时钟进程的 `ContextWrapper.sendBroadcast(Intent)`，识别
+  `action.alarm_cancel`、`action.alarm_dismiss`、`action.snooze_cancel` 等 action 后，
+  向 `com.xiaomi.nowbrief/.data.source.AlarmTriggerReceiver` 发送显式广播。
+- 兜底 hook：`com.android.deskclock.alarm.alert.AlarmService#stopAlarmKlaxon`。
+
+## 12.10 小爱 TTS 与静音（跨进程）
+
+- 主应用把 `voiceMuted` / `speechOverride` 写入 `BriefingPreferences`，
+  并通过只读 `VoiceStateProvider`（`content://com.xiaomi.nowbrief.voice/state`）暴露。
+- `VoiceAssistHook` 在 `com.miui.voiceassist` 进程内查询该 Provider：
+  `muted=true` 时拦截 `speak()`（`param.result=null`），有插播文本时替换 `param.args[0]`。
+- 主应用内另提供 `SpeechPlayer`（系统 TTS）用于「点击播报」，音色设置映射为语速/音高。
+  真正使用小爱音色需要由 hook 接管，属于真机验证项。
+
+## 12.11 定时预排
+
+- 设置里的晨间 / 下班 / 睡前时间会注册到 `AlarmManager`（`BriefingScheduler`），
+  触发 `BriefingTimeReceiver` 后刷新并自动续排下一次。
+- 晨间时间若仍是默认 `07:00`，会用 `BedtimeProvider` 根据最近醒来时间推导（醒来 +15 分钟）。
+- 开机 / 应用更新后由 `BootReceiver` 重新注册。
+
+## 12.12 仍需真机验证的点
+
+1. 目标 HyperOS 版本是否存在 `FocusNotificationController.isPackageWhitelisted` 同名方法。
+2. 时钟是否确实经 `ContextWrapper.sendBroadcast` 发出关闭广播（若为定向广播则 hook 依旧生效）。
+3. 天气 provider 在不同 ROM 的列名差异（已做多候选别名，仍可能需补充）。
+4. `com.miui.personalassistant` 的 `depTime` 实际格式分布。
+5. AppFunction 的 `app_functions.xml` 是否被系统 OSBot 正确索引。

@@ -7,27 +7,36 @@ import android.util.Log
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 
+/**
+ * 闹钟关闭联动：LSPosed 的 DeskClockHook 会把时钟的隐式广播转成定向广播发到这里，
+ * 收到后立即预排今日简报。开关受设置里的「闹钟联动触发」控制。
+ */
 open class AlarmTriggerReceiver : BroadcastReceiver() {
+
     companion object {
         const val TAG = "AlarmTriggerReceiver"
+        const val ACTION_ALARM_DISMISSED = "com.xiaomi.nowbrief.action.ALARM_DISMISSED"
         const val ACTION_ALARM_CANCEL = "action.alarm_cancel"
         const val ACTION_SNOOZE_CANCEL = "action.snooze_cancel"
         const val ACTION_DISMISS_ALARM = "android.intent.action.DISMISS_ALARM"
-    }
 
-    private val receiverScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val HANDLED_ACTIONS = setOf(
+            ACTION_ALARM_DISMISSED,
+            ACTION_ALARM_CANCEL,
+            ACTION_SNOOZE_CANCEL,
+            ACTION_DISMISS_ALARM
+        )
+    }
 
     override fun onReceive(context: Context?, intent: Intent?) {
         if (context == null || intent == null) return
         val action = intent.action ?: return
-        when (action) {
-            ACTION_ALARM_CANCEL, ACTION_SNOOZE_CANCEL, ACTION_DISMISS_ALARM -> {
-                Log.d(TAG, "Received alarm dismiss action: $action, triggering pipeline")
-                onAlarmDismissed(context, intent)
-            }
-        }
+        if (action !in HANDLED_ACTIONS) return
+        Log.d(TAG, "Received alarm dismiss action: $action, triggering pipeline")
+        onAlarmDismissed(context, intent)
     }
 
     protected open fun onAlarmDismissed(context: Context, intent: Intent) {
@@ -38,16 +47,16 @@ open class AlarmTriggerReceiver : BroadcastReceiver() {
         }
 
         val pendingResult = goAsync()
-        receiverScope.launch {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        scope.launch {
             try {
-                Log.d(TAG, "Executing background brief pre-rendering pipeline on alarm dismissal...")
-                val repository = BriefingRepository(context)
-                val briefingData = repository.refreshBriefing()
-                Log.d(TAG, "Pre-render pipeline complete! Generated speech: ${briefingData.speechText.take(30)}...")
-            } catch (e: Throwable) {
-                Log.e(TAG, "Failed to pre-render briefing data on alarm dismissal", e)
+                val briefingData = BriefingRepository(context).refreshBriefing()
+                Log.d(TAG, "Pre-render complete: ${briefingData.cards.size} cards")
+            } catch (t: Throwable) {
+                Log.e(TAG, "Failed to pre-render briefing data on alarm dismissal", t)
             } finally {
                 pendingResult.finish()
+                scope.cancel()
             }
         }
     }

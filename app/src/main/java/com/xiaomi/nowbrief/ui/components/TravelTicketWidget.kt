@@ -26,19 +26,13 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * 官方 1:1 差旅出行小组件 (TravelTicketWidget)
- * - 高铁模式: 🚄 今日行程 · 正点 🟢，候车厅 2F，天蓝高亮检票口 14B (NowBriefColors.RingSky)
- * - 航班模式: ✈️ 今日航班 · 正常 🟢，登机口 B26 橙色高亮 (NowBriefColors.RingOrange)，值机柜台 H12，座位 32A
- * - 26dp 圆角卡片，双重入参兼容 (TravelTicketData 或 BriefingCard)
+ * 差旅出行小组件：所有字段都来自智能助理 travel_table_crgt，读不到就不显示，
+ * 检票口（天蓝）/登机口（橙）只在官方真的给了 gate 时高亮。
  */
 @Composable
 fun TravelTicketWidget(
     ticket: TravelTicketData = TravelTicketData(),
-    card: BriefingCard = TrainCard(
-        id = "default_train",
-        trainNo = "G1234",
-        depTime = System.currentTimeMillis() + 3600000L
-    ),
+    card: BriefingCard? = null,
     modifier: Modifier = Modifier
 ) {
     val isFlight = when {
@@ -49,6 +43,51 @@ fun TravelTicketWidget(
         else -> false
     }
 
+    val number = ticket.code.ifEmpty {
+        when (card) {
+            is FlightCard -> card.flightNo
+            is TrainCard -> card.trainNo
+            else -> ""
+        }
+    }
+    val depTime = when {
+        ticket.depTime > 0 -> ticket.depTime
+        card is FlightCard -> card.depTime
+        card is TrainCard -> card.depTime
+        else -> 0L
+    }
+    val gate = ticket.gate.ifEmpty {
+        when (card) {
+            is FlightCard -> card.boardingGate
+            is TrainCard -> card.checkInGate
+            else -> ""
+        }
+    }
+    val from = ticket.fromStation.ifEmpty {
+        when (card) {
+            is FlightCard -> card.depAirport
+            is TrainCard -> card.fromStation
+            else -> ""
+        }
+    }
+    val to = ticket.toStation.ifEmpty {
+        when (card) {
+            is FlightCard -> card.arrAirport
+            is TrainCard -> card.toStation
+            else -> ""
+        }
+    }
+    val waitingRoom = ticket.waitingRoom.ifEmpty { (card as? TrainCard)?.waitingRoom.orEmpty() }
+    val seat = ticket.seat.ifEmpty {
+        when (card) {
+            is TrainCard -> card.seat
+            is FlightCard -> card.seat
+            else -> ""
+        }
+    }
+
+    if (number.isBlank()) return
+
     Card(
         modifier = modifier.fillMaxWidth(),
         cornerRadius = NowBriefDimensions.CardCornerRadius
@@ -57,335 +96,145 @@ fun TravelTicketWidget(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            if (isFlight) {
-                val flightNo = when {
-                    ticket.code.isNotBlank() -> ticket.code
-                    card is FlightCard && card.flightNo.isNotBlank() -> card.flightNo
-                    else -> "CA1234"
-                }
-                val depTime = when {
-                    ticket.depTime > 0 -> ticket.depTime
-                    card is FlightCard && card.depTime > 0 -> card.depTime
-                    else -> System.currentTimeMillis() + 5400000L
-                }
-                val gate = when {
-                    ticket.gate.isNotBlank() -> ticket.gate
-                    card is FlightCard && card.boardingGate.isNotBlank() -> card.boardingGate
-                    else -> "B26"
-                }
-                val depAirport = if (card is FlightCard && card.depAirport.isNotBlank()) card.depAirport else "首都 T3"
-                val arrAirport = if (card is FlightCard && card.arrAirport.isNotBlank()) card.arrAirport else "虹桥 T2"
-
-                FlightTicketContent(
-                    flightNo = flightNo,
-                    depTime = depTime,
-                    gate = gate,
-                    depAirport = depAirport,
-                    arrAirport = arrAirport
-                )
-            } else {
-                val trainNo = when {
-                    ticket.code.isNotBlank() -> ticket.code
-                    card is TrainCard && card.trainNo.isNotBlank() -> card.trainNo
-                    else -> "G1234"
-                }
-                val depTime = when {
-                    ticket.depTime > 0 -> ticket.depTime
-                    card is TrainCard && card.depTime > 0 -> card.depTime
-                    else -> System.currentTimeMillis() + 3600000L
-                }
-                val gate = when {
-                    ticket.gate.isNotBlank() -> ticket.gate
-                    card is TrainCard && card.checkInGate.isNotBlank() -> card.checkInGate
-                    else -> "14B"
-                }
-                val fromStation = if (card is TrainCard && card.fromStation.isNotBlank()) card.fromStation else "北京南"
-                val toStation = if (card is TrainCard && card.toStation.isNotBlank()) card.toStation else "上海虹桥"
-
-                TrainTicketContent(
-                    trainNo = trainNo,
-                    depTime = depTime,
-                    gate = gate,
-                    fromStation = fromStation,
-                    toStation = toStation
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun TrainTicketContent(
-    trainNo: String,
-    depTime: Long,
-    gate: String,
-    fromStation: String,
-    toStation: String
-) {
-    val timeStr = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(depTime))
-
-    // 顶部标题行: 🚄 今日行程 · 正点 🟢
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Text(
-                text = "🚄 今日行程",
-                fontWeight = FontWeight.Bold,
-                fontSize = 17.sp,
-                color = NowBriefColors.TextPrimary
-            )
-        }
-
-        Surface(
-            shape = RoundedCornerShape(8.dp),
-            color = NowBriefColors.EmeraldGreen.copy(alpha = 0.12f)
-        ) {
-            Text(
-                text = "正点 🟢",
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = NowBriefColors.EmeraldGreen
-            )
-        }
-    }
-
-    // 车次与起止站
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
-                text = trainNo,
-                fontSize = 26.sp,
-                fontWeight = FontWeight.Bold,
-                color = NowBriefColors.TextPrimary
-            )
-            Text(
-                text = "$timeStr 开车",
-                fontSize = 13.sp,
-                color = NowBriefColors.TextSecondary
-            )
-        }
-
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Text(
-                text = fromStation,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = NowBriefColors.TextPrimary
-            )
-            Text(
-                text = "➔",
-                fontSize = 14.sp,
-                color = NowBriefColors.TextSecondary
-            )
-            Text(
-                text = toStation,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = NowBriefColors.TextPrimary
-            )
-        }
-    }
-
-    // 重点信息卡片: 候车厅 2F，天蓝检票口 14B
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = NowBriefDimensions.NestedBoxShape,
-        color = NowBriefColors.NestedBoxBackground
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Text(
-                    text = "候车信息",
-                    fontSize = 11.sp,
-                    color = NowBriefColors.TextSecondary
-                )
-                Text(
-                    text = "候车厅 2F · 05车 12F",
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Medium,
+                    text = if (isFlight) "✈️ 今日航班" else "🚄 今日行程",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 17.sp,
                     color = NowBriefColors.TextPrimary
                 )
+
+                val timeText = if (depTime > 0) {
+                    SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(depTime))
+                } else ""
+                if (timeText.isNotBlank()) {
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = NowBriefColors.EmeraldGreen.copy(alpha = 0.12f)
+                    ) {
+                        Text(
+                            text = timeText,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = NowBriefColors.EmeraldGreen
+                        )
+                    }
+                }
             }
 
             Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = "检票口",
-                    fontSize = 12.sp,
-                    color = NowBriefColors.TextSecondary
-                )
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = NowBriefColors.RingSky.copy(alpha = 0.15f)
-                ) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
-                        text = gate,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                        fontSize = 18.sp,
+                        text = number,
+                        fontSize = 26.sp,
                         fontWeight = FontWeight.Bold,
-                        color = NowBriefColors.RingSky
+                        color = NowBriefColors.TextPrimary
                     )
+                    if (depTime > 0) {
+                        Text(
+                            text = if (isFlight) "起飞" else "开车",
+                            fontSize = 13.sp,
+                            color = NowBriefColors.TextSecondary
+                        )
+                    }
+                }
+
+                if (from.isNotBlank() || to.isNotBlank()) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        if (from.isNotBlank()) {
+                            Text(
+                                text = from,
+                                fontSize = if (isFlight) 15.sp else 16.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = NowBriefColors.TextPrimary
+                            )
+                        }
+                        Text(
+                            text = "➔",
+                            fontSize = 14.sp,
+                            color = NowBriefColors.TextSecondary
+                        )
+                        if (to.isNotBlank()) {
+                            Text(
+                                text = to,
+                                fontSize = if (isFlight) 15.sp else 16.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = NowBriefColors.TextPrimary
+                            )
+                        }
+                    }
                 }
             }
-        }
-    }
-}
 
-@Composable
-private fun FlightTicketContent(
-    flightNo: String,
-    depTime: Long,
-    gate: String,
-    depAirport: String,
-    arrAirport: String
-) {
-    val timeStr = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(depTime))
-
-    // 顶部标题行: ✈️ 今日航班 · 正常 🟢
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Text(
-                text = "✈️ 今日航班",
-                fontWeight = FontWeight.Bold,
-                fontSize = 17.sp,
-                color = NowBriefColors.TextPrimary
-            )
-        }
-
-        Surface(
-            shape = RoundedCornerShape(8.dp),
-            color = NowBriefColors.EmeraldGreen.copy(alpha = 0.12f)
-        ) {
-            Text(
-                text = "正常 🟢",
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = NowBriefColors.EmeraldGreen
-            )
-        }
-    }
-
-    // 航班号与起降机场
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
-                text = flightNo,
-                fontSize = 26.sp,
-                fontWeight = FontWeight.Bold,
-                color = NowBriefColors.TextPrimary
-            )
-            Text(
-                text = "$timeStr 起飞",
-                fontSize = 13.sp,
-                color = NowBriefColors.TextSecondary
-            )
-        }
-
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Text(
-                text = depAirport,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = NowBriefColors.TextPrimary
-            )
-            Text(
-                text = "➔",
-                fontSize = 14.sp,
-                color = NowBriefColors.TextSecondary
-            )
-            Text(
-                text = arrAirport,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = NowBriefColors.TextPrimary
-            )
-        }
-    }
-
-    // 重点信息卡片: 登机口 B26 燃动橙高亮，值机柜台 H12，座位 32A
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = NowBriefDimensions.NestedBoxShape,
-        color = NowBriefColors.NestedBoxBackground
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = "值机 / 座位",
-                    fontSize = 11.sp,
-                    color = NowBriefColors.TextSecondary
-                )
-                Text(
-                    text = "柜台 H12 · 座位 32A",
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = NowBriefColors.TextPrimary
-                )
-            }
-
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Text(
-                    text = "登机口",
-                    fontSize = 12.sp,
-                    color = NowBriefColors.TextSecondary
-                )
+            if (gate.isNotBlank() || waitingRoom.isNotBlank() || seat.isNotBlank()) {
                 Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = NowBriefColors.RingOrange.copy(alpha = 0.15f)
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = NowBriefDimensions.NestedBoxShape,
+                    color = NowBriefColors.NestedBoxBackground
                 ) {
-                    Text(
-                        text = gate,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = NowBriefColors.RingOrange
-                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        val detail = listOfNotNull(
+                            waitingRoom.takeIf { it.isNotBlank() }?.let { "候车厅 $it" },
+                            seat.takeIf { it.isNotBlank() }?.let { "座位 $it" }
+                        ).joinToString(" · ")
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = if (isFlight) "值机 / 座位" else "候车信息",
+                                fontSize = 11.sp,
+                                color = NowBriefColors.TextSecondary
+                            )
+                            Text(
+                                text = detail.ifBlank { "待公布" },
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = NowBriefColors.TextPrimary
+                            )
+                        }
+
+                        if (gate.isNotBlank()) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = if (isFlight) "登机口" else "检票口",
+                                    fontSize = 12.sp,
+                                    color = NowBriefColors.TextSecondary
+                                )
+                                val gateColor = if (isFlight) NowBriefColors.RingOrange else NowBriefColors.RingSky
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = gateColor.copy(alpha = 0.15f)
+                                ) {
+                                    Text(
+                                        text = gate,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                        fontSize = 18.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = gateColor
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }

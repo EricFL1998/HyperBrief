@@ -14,5 +14,7 @@ data class BriefingContext(
     val flightNo: String? = null,
     val songTitle: String? = null,
     val deviceNotice: String? = null,
-    val newsHighlight: String? = null
+    val newsHighlight: String? = null,
+    val weatherAlert: String? = null,
+    val commuteSummary: String? = null
 )

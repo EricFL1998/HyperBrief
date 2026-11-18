@@ -5,9 +5,7 @@ import android.content.Intent
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -15,11 +13,11 @@ import org.junit.Test
 class HealthDbHelperTest {
 
     @Test
-    fun `健康数据库不存在时应优雅返回默认兜底对象而不崩溃`() {
+    fun `健康数据库不存在时应返回 null 由上层决定不展示卡片`() {
         val helper = HealthDbHelper(dbPath = "/invalid/path/fitness.db")
-        val record = helper.readLatestSleep()
-        assertNotNull("健康数据库不存在时应返回默认兜底对象", record)
-        assertEquals(0, record?.score ?: -1)
+        assertNull("读不到健康数据时必须返回 null，而不是虚构数字", helper.readLatestSleep())
+        assertNull("读不到运动数据时必须返回 null", helper.readTodayActivityRings())
+        assertNull("读不到醒来时间时必须返回 null", helper.readLatestWakeTime())
     }
 
     @Test

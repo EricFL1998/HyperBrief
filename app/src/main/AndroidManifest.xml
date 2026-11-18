@@ -1,21 +1,30 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.READ_CALENDAR" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+
     <application
         android:allowBackup="true"
         android:label="@string/app_name"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
 
-        <receiver
-            android:name=".data.source.AlarmTriggerReceiver"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="action.alarm_cancel" />
-                <action android:name="action.snooze_cancel" />
-                <action android:name="android.intent.action.DISMISS_ALARM" />
-            </intent-filter>
-        </receiver>
+        <!-- LSPosed 模块声明：与 App 同包共存，安装一个 APK 即可 -->
+        <meta-data
+            android:name="xposedmodule"
+            android:value="true" />
+        <meta-data
+            android:name="xposeddescription"
+            android:value="NowBrief LSPosed hooks for SystemUI focus notifications, XiaoAI TTS and DeskClock alarm linkage" />
+        <meta-data
+            android:name="xposedminversion"
+            android:value="82" />
+        <meta-data
+            android:name="xposedscope"
+            android:resource="@array/xposed_scope" />
 
         <activity
             android:name=".ui.BriefingActivity"
@@ -30,6 +39,75 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
+
+        <!-- 闹钟联动：由 LSPosed 的 DeskClockHook 显式发到本组件 -->
+        <receiver
+            android:name=".data.source.AlarmTriggerReceiver"
+            android:exported="false" />
+
+        <!-- 分时段预排 -->
+        <receiver
+            android:name=".data.source.BriefingTimeReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name=".data.source.BriefingInputReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name=".data.source.BootReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- 桌面 / 负一屏小组件 -->
+        <receiver
+            android:name=".data.source.NowBriefWidgetProvider"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/nowbrief_widget_info" />
+        </receiver>
+
+        <!-- 跨进程状态：把静音/插播文本提供给 voiceassist 进程的 hook（只读） -->
+        <provider
+            android:name=".data.source.VoiceStateProvider"
+            android:authorities="com.xiaomi.nowbrief.voice"
+            android:exported="true"
+            android:grantUriPermissions="false" />
+
+        <!-- 通知使用权：读取小爱建议 / 米家 / 音乐 / 新闻的通知文本 -->
+        <service
+            android:name=".data.source.SuggestionListenerService"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
+        <!-- HyperOS AppFunction：把「今日简报」暴露给小爱 / 澎湃 AI 引擎 -->
+        <service
+            android:name=".data.source.NowBriefAppFunctionService"
+            android:exported="true"
+            android:permission="android.permission.BIND_APP_FUNCTION_SERVICE">
+            <property
+                android:name="android.app.appfunctions"
+                android:value="app_functions.xml" />
+            <property
+                android:name="android.app.appfunctions.v2"
+                android:value="app_functions_v2.xml" />
+            <intent-filter>
+                <action android:name="android.app.appfunctions.AppFunctionService" />
+            </intent-filter>
+        </service>
     </application>
 
 </manifest>

@@ -63,6 +63,7 @@ class MijiaServiceClient(private val context: Context) {
     }
 
     fun setDeviceOn(did: String, on: Boolean): Boolean {
+        if (did.isBlank()) return false
         val service = miuiService ?: return false
         return try {
             service.setDeviceOn(did, on)
@@ -71,7 +72,38 @@ class MijiaServiceClient(private val context: Context) {
         }
     }
 
+    fun getDeviceList(): String? {
+        val service = miuiService ?: return null
+        return try {
+            service.deviceList
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
     fun isServiceConnected(): Boolean {
         return isBound && miuiService != null
+    }
+}
+
+/**
+ * 米家设备列表在界面层绑定成功后写入缓存，预排流水线（无界面进程）只读缓存，
+ * 避免后台刷新时再去绑定一个无法及时回调的远程服务。
+ */
+class MijiaDeviceCache(context: Context) {
+    private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    fun save(deviceListJson: String?) {
+        if (deviceListJson.isNullOrBlank()) return
+        prefs.edit().putString(KEY_DEVICE_LIST, deviceListJson).apply()
+    }
+
+    fun read(): String? = prefs.getString(KEY_DEVICE_LIST, null)
+
+    fun resolveDeviceId(deviceName: String): String? = MijiaDeviceResolver.findDeviceId(read(), deviceName)
+
+    companion object {
+        const val PREFS_NAME = "nowbrief_mijia_cache"
+        const val KEY_DEVICE_LIST = "device_list"
     }
 }

@@ -40,15 +40,17 @@ fun Sleep1x2Widget(
     data: SleepRecord = SleepRecord(),
     modifier: Modifier = Modifier
 ) {
-    val totalMinutes = if (data.durationMinutes > 0) data.durationMinutes else 468 // 默认 7h 48m
+    val totalMinutes = data.durationMinutes.coerceAtLeast(0)
     val hours = totalMinutes / 60
     val minutes = totalMinutes % 60
+    val durationText = if (totalMinutes > 0) "${hours}h ${minutes}m" else "--"
 
-    val score = if (data.score > 0) data.score else 89
+    val score = data.score
     val ratingText = when {
         score >= 85 -> "优"
         score >= 70 -> "良"
-        else -> "一般"
+        score > 0 -> "一般"
+        else -> ""
     }
 
     val segmentTotal = data.deepSleepMinutes + data.lightSleepMinutes + data.remSleepMinutes
@@ -58,7 +60,7 @@ fun Sleep1x2Widget(
         val r = (100 - d - l).coerceAtLeast(0)
         Triple(d, l, r)
     } else {
-        Triple(33, 52, 15)
+        Triple(0, 0, 0)
     }
 
     Card(
@@ -95,23 +97,25 @@ fun Sleep1x2Widget(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "${hours}h ${minutes}m",
+                    text = durationText,
                     fontSize = 32.sp,
                     fontWeight = FontWeight.Bold,
                     color = NowBriefColors.TextPrimary
                 )
 
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = NowBriefColors.EmeraldGreen.copy(alpha = 0.12f)
-                ) {
-                    Text(
-                        text = "$score 分 · $ratingText",
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = NowBriefColors.EmeraldGreen
-                    )
+                if (score > 0) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = NowBriefColors.EmeraldGreen.copy(alpha = 0.12f)
+                    ) {
+                        Text(
+                            text = "$score 分 · $ratingText",
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = NowBriefColors.EmeraldGreen
+                        )
+                    }
                 }
             }
 
@@ -172,7 +176,7 @@ fun Sleep1x2Widget(
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Text(
-                            text = "❤️ 静息心率 ${if (data.restingHeartRate > 0) data.restingHeartRate else 58} bpm",
+                            text = if (data.restingHeartRate > 0) "❤️ 静息心率 ${data.restingHeartRate} bpm" else "❤️ 静息心率 --",
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Medium,
                             color = NowBriefColors.TextSecondary
@@ -191,7 +195,7 @@ fun Sleep1x2Widget(
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Text(
-                            text = "✨ 规律作息 · 达标",
+                            text = if (segmentTotal > 0) "✨ 深睡占比 ${deepPct}%" else "✨ 分期数据缺失",
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Medium,
                             color = NowBriefColors.TextSecondary

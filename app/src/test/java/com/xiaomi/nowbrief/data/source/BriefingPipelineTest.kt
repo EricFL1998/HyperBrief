@@ -62,9 +62,9 @@ class BriefingPipelineTest {
         val data = cache.getLatestBriefingData()
 
         assertNotNull(data)
-        assertEquals(TimeSlot.MORNING, data.timeSlot)
         assertTrue(data.cards.isNotEmpty())
         assertTrue(data.speechText.isNotBlank())
+        assertTrue("首屏演示数据必须带示例标记", data.isSampleData)
     }
 
     @Test

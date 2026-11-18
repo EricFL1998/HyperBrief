@@ -25,12 +25,7 @@ object NowBriefColors {
     val SleepRemCyan = Color(0xFF00E5C9)
 
     // Soft Glass and Card Materials
-    val CardBackground = Color(0xF5FFFFFF)
-    val CardBackgroundDark = Color(0xE6242426)
-    val GlassStroke = Color(0x59FFFFFF) // rgba(255, 255, 255, 0.35)
-    val GlassStrokeDark = Color(0x33FFFFFF)
     val NestedBoxBackground = Color(0x0A000000)
-    val NestedBoxBackgroundDark = Color(0x1AFFFFFF)
 
     // Adaptive Text colors
     val TextPrimary: Color

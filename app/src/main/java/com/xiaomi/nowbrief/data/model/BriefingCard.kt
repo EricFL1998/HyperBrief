@@ -19,7 +19,9 @@ data class TrainCard(
     val arrTime: Long = depTime + 7200000L,
     val fromStation: String = "",
     val toStation: String = "",
-    val checkInGate: String = ""
+    val checkInGate: String = "",
+    val waitingRoom: String = "",
+    val seat: String = ""
 ) : BriefingCard
 
 data class FlightCard(
@@ -29,7 +31,9 @@ data class FlightCard(
     val arrTime: Long = depTime + 7200000L,
     val depAirport: String = "",
     val arrAirport: String = "",
-    val boardingGate: String = ""
+    val boardingGate: String = "",
+    val counter: String = "",
+    val seat: String = ""
 ) : BriefingCard
 
 data class WeatherCard(
@@ -73,7 +77,7 @@ data class SleepRecord(
     val deepSleepMinutes: Int = 0,
     val remSleepMinutes: Int = 0,
     val lightSleepMinutes: Int = 0,
-    val restingHeartRate: Int = 58
+    val restingHeartRate: Int = 0
 )
 
 data class RainbowRingsData(
@@ -85,17 +89,24 @@ data class RainbowRingsData(
     val standHoursTarget: Int = 12
 )
 
+/**
+ * 温度统一使用可空整数：null 表示数据源未提供，0 表示真实的 0℃。
+ */
 data class WeatherData(
-    val temp: Int = 0,
+    val temp: Int? = null,
     val condition: String = "",
-    val feelTemp: Int = 0,
+    val feelTemp: Int? = null,
     val wind: String = "",
-    val tempMin: Int = 0,
-    val tempMax: Int = 0,
-    val city: String = "海淀区",
-    val aqi: Int = 28,
-    val aqiText: String = "优"
-)
+    val tempMin: Int? = null,
+    val tempMax: Int? = null,
+    val city: String = "",
+    val aqi: Int? = null,
+    val aqiText: String = "",
+    val alert: String = ""
+) {
+    val hasTemperature: Boolean get() = temp != null
+    val hasAqi: Boolean get() = aqi != null && aqi >= 0
+}
 
 data class CommuteData(
     val durationMinutes: Int = 0,
@@ -114,7 +125,10 @@ data class TravelTicketData(
     val depTime: Long = 0L,
     val gate: String = "",
     val fromStation: String = "",
-    val toStation: String = ""
+    val toStation: String = "",
+    val waitingRoom: String = "",
+    val platform: String = "",
+    val seat: String = ""
 ) {
     val isFlight: Boolean get() = ticketType.equals("FLIGHT", ignoreCase = true)
     val number: String get() = code
@@ -122,15 +136,15 @@ data class TravelTicketData(
 }
 
 data class MijiaActionData(
-    val deviceId: String = "living_room_pc",
-    val deviceName: String = "客厅电脑",
-    val actionName: String = "关闭客厅电脑",
+    val deviceId: String = "",
+    val deviceName: String = "",
+    val actionName: String = "",
     val suggestionText: String = "",
     val isExecutable: Boolean = true,
     val targetState: Boolean = false
 ) {
     val title: String get() = actionName
-    val summary: String get() = suggestionText.ifBlank { "💻 $deviceName · 当前已运行 2.5 小时" }
+    val summary: String get() = suggestionText.ifBlank { actionName }
 }
 
 data class MusicRecommendData(
@@ -149,5 +163,6 @@ data class NewsDigestData(
 data class NewsItemData(
     val title: String = "",
     val source: String = "",
-    val publishTimeAgo: String = ""
+    val publishTimeAgo: String = "",
+    val relatedHeadlines: List<String> = emptyList()
 )

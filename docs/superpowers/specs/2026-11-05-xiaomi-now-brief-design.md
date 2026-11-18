@@ -282,3 +282,53 @@
 1. **本地混淆动态定位库选型**：建议采用 `DexKit` 进行运行时方法与类名特征搜索，以兼容超级小爱不同子版本的细微混淆差异；
 2. **离线缓存策略**：伴生 App 内部可使用 Room 构建轻量级 `NowBriefCache.db`，缓存当天的历史简报数据，支持离线或无网络时快速打开浏览；
 3. **无活跃推荐时的兜底排版**：当 HyperMind 当前未产生习惯建议时，米家区域默认折叠或展示常用高频设备快捷开关。
+
+---
+
+## 修订 v1.1（2026-11-18）：单一模块与真实数据源
+
+### 1. 模块合一
+
+`hook` 模块并入 `app`，`settings.gradle.kts` 仅保留 `:app`。产出一个 APK，同时具备：
+
+- 正常 App 启动（BriefingActivity / 小组件 / 通知）；
+- LSPosed 模块身份（`assets/xposed_init` + `xposedmodule` meta-data + scope）。
+
+### 2. 数据层原则：无真实数据就不出卡片
+
+`BriefingRepository` 不再为任何数据源填充演示值：
+
+| 数据源 | 读取方式 | 失败行为 |
+|---|---|---|
+| 健康 | `fitness.db` 只读 | 不生成三环/睡眠卡 |
+| 天气 | `content://weather/weather` | 不生成天气卡 |
+| 行程 | `travel_table_crgt` | 不生成行程卡 |
+| 日程 | `CalendarContract.Instances` | 不生成日程卡、播报不提日程 |
+| 通勤/米家/音乐/新闻 | 通知收件箱 + 显式广播 | 不出对应卡片 |
+
+只有「所有数据源都读不到」时才返回内置演示数据，并带 `isSampleData=true`；
+界面顶部显示「示例数据」，播报也会说明这是示例。
+
+### 3. 排序与播报
+
+- `ProximityRankingEngine`：会议按 `startTime..endTime` 判定进行中；
+  ΔT ∈ [-30, 120] 分钟采用对称衰减（ΔT=0 为 1000 分），消除起始时刻断崖；
+  >2 小时按 `200 + 700/(1+(ΔT-120)/240)` 衰减，远期日程不会压过当日通勤/天气。
+- `XiaoAiSpeechGenerator`：清洗 Markdown、列表序号、emoji（保护 ℃/°）；
+  新增气象预警与通勤摘要；严禁出现「置顶」。
+
+### 4. 系统能力接入
+
+- `NowBriefAppFunctionService`：向系统 AI 暴露 `nowbrief_get_today` / `nowbrief_refresh`。
+- `FocusNotificationPublisher`：按 `miui.focus.*` 约定发焦点通知。
+- `SuggestionListenerService`：通知使用权读取小爱建议/米家/音乐/新闻。
+- `VoiceStateProvider` + `VoiceAssistHook`：跨进程静音与播报替换。
+- `DeskClockHook`：闹钟关闭 → 定向广播 → 预排刷新。
+- `BriefingScheduler`：三个时段真正落 AlarmManager，`BedtimeProvider` 提供晨间建议时间。
+- `NowBriefWidgetProvider`：桌面/负一屏小组件，只读缓存。
+
+### 5. 测试口径
+
+`./gradlew test`：104 个单元测试全部通过。新增覆盖：
+ViewModel 单参构造、缓存全字段往返、0℃/缺省区分、天气列映射、行程时间解析、
+建议分类与解析、调度时间计算、音色映射、Hook 返回类型校验、时钟广播识别、静音跨进程状态。

@@ -25,39 +25,28 @@ import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
 
+private enum class ExecuteState { IDLE, RUNNING, SUCCESS, FAILED }
+
 /**
- * 官方 1:1 米家快捷建议卡片 (MijiaCompactCard)
- * - 标题栏: 🏠 米家智能 · 设备建议
- * - 副标题: ✨ 根据您的设备使用习惯，助手建议您：
- * - 单行设备操作: 💻 电脑 ✔ 关闭客厅的电脑
- * - 操作按钮:
- *   - [ 忽略 ] (调用 onDismiss)
- *   - [ 执行一次 ] (NowBriefColors.EmeraldGreen 翡翠绿高亮，调用 onExecute，显示执行反馈)
+ * 米家快捷建议卡片。
+ * `onExecute` 返回执行结果：只有设备真正返回 true 才显示「已执行」，
+ * 未绑定米家服务或设备不可执行时显示「执行失败 / 暂不可执行」，不再假成功。
  */
 @Composable
 fun MijiaCompactCard(
-    data: MijiaActionData = MijiaActionData(
-        deviceName = "客厅电脑",
-        actionName = "关闭客厅电脑",
-        suggestionText = "关闭客厅电脑"
-    ),
-    onExecute: (() -> Unit)? = null,
+    data: MijiaActionData = MijiaActionData(),
+    onExecute: (() -> Boolean)? = null,
     onDismiss: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    var executed by remember { mutableStateOf(false) }
-    var dismissed by remember { mutableStateOf(false) }
+    var state by remember(data) { mutableStateOf(ExecuteState.IDLE) }
+    var dismissed by remember(data) { mutableStateOf(false) }
 
     if (dismissed) return
 
-    val deviceName = if (data.deviceName.isNotBlank()) data.deviceName else "客厅电脑"
-    val actionText = if (data.suggestionText.isNotBlank()) {
-        data.suggestionText
-    } else if (data.actionName.isNotBlank()) {
-        data.actionName
-    } else {
-        "关闭${deviceName}"
-    }
+    val actionText = data.actionName.ifBlank { data.suggestionText }
+    if (actionText.isBlank()) return
+    val deviceName = data.deviceName.ifBlank { "设备" }
 
     Card(
         modifier = modifier.fillMaxWidth(),
@@ -67,30 +56,24 @@ fun MijiaCompactCard(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // 顶部栏: 🏠 米家智能 · 习惯建议
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Text(
-                        text = "🏠 米家建议",
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 17.sp,
-                        color = NowBriefColors.TextPrimary
-                    )
-                }
+                Text(
+                    text = "🏠 米家建议",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 17.sp,
+                    color = NowBriefColors.TextPrimary
+                )
 
                 Surface(
                     shape = RoundedCornerShape(8.dp),
                     color = NowBriefColors.NestedBoxBackground
                 ) {
                     Text(
-                        text = "智能联动",
+                        text = if (data.isExecutable) "智能联动" else "仅提示",
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                         fontSize = 12.sp,
                         color = NowBriefColors.TextSecondary
@@ -98,16 +81,12 @@ fun MijiaCompactCard(
                 }
             }
 
-            // 副标题与设备建议描述
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    text = "✨ 根据您的设备使用习惯，助手建议您：",
-                    fontSize = 13.sp,
-                    color = NowBriefColors.TextSecondary
-                )
-            }
+            Text(
+                text = "✨ 根据您的设备使用习惯，助手建议您：",
+                fontSize = 13.sp,
+                color = NowBriefColors.TextSecondary
+            )
 
-            // 单行精炼展示设备与操作内容
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = NowBriefDimensions.NestedBoxShape,
@@ -129,7 +108,7 @@ fun MijiaCompactCard(
                             color = NowBriefColors.EmeraldGreen.copy(alpha = 0.12f)
                         ) {
                             Text(
-                                text = "💻 电脑 ✔",
+                                text = "💻 $deviceName",
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
@@ -147,13 +126,11 @@ fun MijiaCompactCard(
                 }
             }
 
-            // 底部操作按钮栏: [ 忽略 ] 与 [ 执行一次 ]
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // 忽略按钮
                 Surface(
                     modifier = Modifier
                         .padding(end = 8.dp)
@@ -173,22 +150,39 @@ fun MijiaCompactCard(
                     )
                 }
 
-                // 执行一次按钮 (翡翠绿高亮)
+                val canExecute = data.isExecutable && state != ExecuteState.SUCCESS && state != ExecuteState.RUNNING
+                val buttonColor = when (state) {
+                    ExecuteState.SUCCESS -> NowBriefColors.EmeraldGreen.copy(alpha = 0.2f)
+                    ExecuteState.FAILED -> NowBriefColors.RingOrange.copy(alpha = 0.18f)
+                    else -> if (data.isExecutable) NowBriefColors.EmeraldGreen else NowBriefColors.NestedBoxBackground
+                }
+                val textColor = when (state) {
+                    ExecuteState.SUCCESS -> NowBriefColors.EmeraldGreen
+                    ExecuteState.FAILED -> NowBriefColors.RingOrange
+                    else -> if (data.isExecutable) Color.White else NowBriefColors.TextSecondary
+                }
+
                 Surface(
-                    modifier = Modifier
-                        .clickable(enabled = !executed) {
-                            executed = true
-                            onExecute?.invoke()
-                        },
+                    modifier = Modifier.clickable(enabled = canExecute) {
+                        state = ExecuteState.RUNNING
+                        val success = onExecute?.invoke() == true
+                        state = if (success) ExecuteState.SUCCESS else ExecuteState.FAILED
+                    },
                     shape = RoundedCornerShape(10.dp),
-                    color = if (executed) NowBriefColors.EmeraldGreen.copy(alpha = 0.2f) else NowBriefColors.EmeraldGreen
+                    color = buttonColor
                 ) {
                     Text(
-                        text = if (executed) "已执行 ✔" else "执行一次",
+                        text = when {
+                            !data.isExecutable -> "暂不可执行"
+                            state == ExecuteState.RUNNING -> "执行中…"
+                            state == ExecuteState.SUCCESS -> "已执行 ✔"
+                            state == ExecuteState.FAILED -> "执行失败 · 重试"
+                            else -> "执行一次"
+                        },
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
-                        color = if (executed) NowBriefColors.EmeraldGreen else Color.White
+                        color = textColor
                     )
                 }
             }

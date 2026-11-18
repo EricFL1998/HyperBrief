@@ -3,20 +3,22 @@ package com.xiaomi.nowbrief.data.source
 import android.content.Context
 import android.content.Intent
 import android.database.sqlite.SQLiteDatabase
+import com.xiaomi.nowbrief.data.model.RainbowRingsData
 import com.xiaomi.nowbrief.data.model.SleepRecord
 import org.json.JSONObject
 import java.io.File
 
+/**
+ * 小米运动健康 `fitness.db` 只读访问。
+ * 所有读不到的数据一律返回 null，由上层决定「不展示这张卡片」，
+ * 绝不再用 380kcal / 6200 步这类虚构数字兜底。
+ */
 class HealthDbHelper(
     val dbPath: String = "/data/data/com.mi.health/databases/fitness.db"
 ) {
 
     fun readLatestSleep(): SleepRecord? {
-        val file = File(dbPath)
-        if (!file.exists()) {
-            return SleepRecord()
-        }
-
+        if (!File(dbPath).exists()) return null
         var db: SQLiteDatabase? = null
         try {
             db = SQLiteDatabase.openDatabase(dbPath, null, SQLiteDatabase.OPEN_READONLY)
@@ -26,8 +28,9 @@ class HealthDbHelper(
             var deepSleepMinutes = 0
             var remSleepMinutes = 0
             var lightSleepMinutes = 0
+            var restingHeartRate = 0
+            var hasData = false
 
-            // 1. Query daily_report for score
             try {
                 val reportCursor = db.rawQuery(
                     "SELECT value FROM daily_report WHERE dataType = 'sleep' ORDER BY timeInZero DESC LIMIT 1",
@@ -39,14 +42,18 @@ class HealthDbHelper(
                         if (!valueJson.isNullOrEmpty()) {
                             val json = JSONObject(valueJson)
                             score = json.optInt("score", 0)
+                            restingHeartRate = json.optInt(
+                                "resting_heart_rate",
+                                json.optInt("restingHeartRate", json.optInt("heart_rate", 0))
+                            )
+                            hasData = score > 0 || restingHeartRate > 0
                         }
                     }
                 }
             } catch (_: Throwable) {
-                // Ignore table or column errors
+                // 表或列不存在时忽略，继续尝试 sleep_segment
             }
 
-            // 2. Query sleep_segment for segments
             try {
                 val segmentCursor = db.rawQuery(
                     "SELECT time, endTime, value FROM sleep_segment WHERE isDeleted = 0 AND isComplete = 1 ORDER BY time DESC LIMIT 1",
@@ -54,12 +61,8 @@ class HealthDbHelper(
                 )
                 segmentCursor.use { cursor ->
                     if (cursor.moveToFirst()) {
-                        val timeIdx = cursor.getColumnIndex("time")
-                        val endTimeIdx = cursor.getColumnIndex("endTime")
-                        val valueIdx = cursor.getColumnIndex("value")
-
-                        val startTime = if (timeIdx >= 0) cursor.getLong(timeIdx) else 0L
-                        val endTime = if (endTimeIdx >= 0) cursor.getLong(endTimeIdx) else 0L
+                        val startTime = cursor.longOrZero("time")
+                        val endTime = cursor.longOrZero("endTime")
 
                         if (endTime > startTime) {
                             val diff = endTime - startTime
@@ -68,35 +71,36 @@ class HealthDbHelper(
                             } else {
                                 (diff / 60L).toInt()
                             }
+                            hasData = true
                         }
 
-                        if (valueIdx >= 0) {
-                            val valueStr = cursor.getString(valueIdx)
-                            if (!valueStr.isNullOrEmpty()) {
-                                val json = JSONObject(valueStr)
-                                deepSleepMinutes = json.optInt("deep_sleep_time", json.optInt("deepSleepTime", 0))
-                                remSleepMinutes = json.optInt("rem_time", json.optInt("remTime", 0))
-                                lightSleepMinutes = json.optInt("shallow_sleep_time", json.optInt("shallowSleepTime", 0))
-                                if (score == 0) {
-                                    score = json.optInt("score", 0)
-                                }
+                        val valueStr = cursor.valueAsString("value")
+                        if (!valueStr.isNullOrEmpty()) {
+                            val json = JSONObject(valueStr)
+                            deepSleepMinutes = json.optInt("deep_sleep_time", json.optInt("deepSleepTime", 0))
+                            remSleepMinutes = json.optInt("rem_time", json.optInt("remTime", 0))
+                            lightSleepMinutes = json.optInt("shallow_sleep_time", json.optInt("shallowSleepTime", 0))
+                            if (score == 0) {
+                                score = json.optInt("score", 0)
                             }
                         }
                     }
                 }
             } catch (_: Throwable) {
-                // Ignore table or column errors
+                // 忽略表或列错误
             }
 
+            if (!hasData) return null
             return SleepRecord(
                 score = score,
                 durationMinutes = durationMinutes,
                 deepSleepMinutes = deepSleepMinutes,
                 remSleepMinutes = remSleepMinutes,
-                lightSleepMinutes = lightSleepMinutes
+                lightSleepMinutes = lightSleepMinutes,
+                restingHeartRate = restingHeartRate
             )
-        } catch (e: Throwable) {
-            return SleepRecord()
+        } catch (_: Throwable) {
+            return null
         } finally {
             try {
                 db?.close()
@@ -105,48 +109,65 @@ class HealthDbHelper(
         }
     }
 
-    fun readTodayActivityRings(): com.xiaomi.nowbrief.data.model.RainbowRingsData? {
-        val file = File(dbPath)
-        if (!file.exists()) {
-            return null
-        }
-
+    fun readTodayActivityRings(): RainbowRingsData? {
+        if (!File(dbPath).exists()) return null
         var db: SQLiteDatabase? = null
         try {
             db = SQLiteDatabase.openDatabase(dbPath, null, SQLiteDatabase.OPEN_READONLY)
-            var calories = 0
-            var steps = 0
-            var standHours = 0
-
-            try {
-                val cursor = db.rawQuery(
-                    "SELECT value FROM daily_report WHERE dataType = 'activity' ORDER BY timeInZero DESC LIMIT 1",
-                    null
-                )
-                cursor.use { c ->
-                    if (c.moveToFirst()) {
-                        val jsonStr = c.getString(0)
-                        if (!jsonStr.isNullOrEmpty()) {
-                            val json = JSONObject(jsonStr)
-                            calories = json.optInt("calories", 0)
-                            steps = json.optInt("steps", 0)
-                            standHours = json.optInt("stand_hours", json.optInt("standHours", 0))
-                        }
-                    }
-                }
-            } catch (_: Throwable) {
-            }
-
-            return com.xiaomi.nowbrief.data.model.RainbowRingsData(
-                calories = if (calories > 0) calories else 380,
-                caloriesTarget = 500,
-                steps = if (steps > 0) steps else 6200,
-                stepsTarget = 8000,
-                standHours = if (standHours > 0) standHours else 9,
-                standHoursTarget = 12
+            val cursor = db.rawQuery(
+                "SELECT value FROM daily_report WHERE dataType = 'activity' ORDER BY timeInZero DESC LIMIT 1",
+                null
             )
+            cursor.use { c ->
+                if (!c.moveToFirst()) return null
+                val jsonStr = c.getString(0)
+                if (jsonStr.isNullOrEmpty()) return null
+                val json = JSONObject(jsonStr)
+                val calories = json.optInt("calories", 0)
+                val steps = json.optInt("steps", 0)
+                val standHours = json.optInt("stand_hours", json.optInt("standHours", 0))
+                if (calories <= 0 && steps <= 0 && standHours <= 0) return null
+                return RainbowRingsData(
+                    calories = calories,
+                    caloriesTarget = 500,
+                    steps = steps,
+                    stepsTarget = 8000,
+                    standHours = standHours,
+                    standHoursTarget = 12
+                )
+            }
         } catch (_: Throwable) {
             return null
+        } finally {
+            try {
+                db?.close()
+            } catch (_: Throwable) {
+            }
+        }
+    }
+
+    /**
+     * 读取最近一次睡眠的醒来时间，用于把晨间播报排到起床之后。
+     */
+    fun readLatestWakeTime(): Long? {
+        if (!File(dbPath).exists()) return null
+        var db: SQLiteDatabase? = null
+        return try {
+            db = SQLiteDatabase.openDatabase(dbPath, null, SQLiteDatabase.OPEN_READONLY)
+            val cursor = db.rawQuery(
+                "SELECT endTime FROM sleep_segment WHERE isDeleted = 0 AND isComplete = 1 ORDER BY time DESC LIMIT 1",
+                null
+            )
+            cursor.use { c ->
+                if (!c.moveToFirst()) return null
+                val endTime = c.longOrZero("endTime")
+                if (endTime <= 0L) null else {
+                    // 兼容秒级时间戳
+                    if (endTime < 100_000_000_000L) endTime * 1000L else endTime
+                }
+            }
+        } catch (_: Throwable) {
+            null
         } finally {
             try {
                 db?.close()
@@ -163,5 +184,20 @@ class HealthDbHelper(
             context.sendBroadcast(syncIntent)
         } catch (_: Throwable) {
         }
+    }
+}
+
+internal fun android.database.Cursor.longOrZero(column: String): Long {
+    val index = getColumnIndex(column)
+    if (index < 0 || isNull(index)) return 0L
+    return try {
+        when (getType(index)) {
+            android.database.Cursor.FIELD_TYPE_INTEGER -> getLong(index)
+            android.database.Cursor.FIELD_TYPE_STRING -> getString(index)?.trim()?.toLongOrNull() ?: 0L
+            android.database.Cursor.FIELD_TYPE_FLOAT -> getFloat(index).toLong()
+            else -> 0L
+        }
+    } catch (_: Throwable) {
+        0L
     }
 }

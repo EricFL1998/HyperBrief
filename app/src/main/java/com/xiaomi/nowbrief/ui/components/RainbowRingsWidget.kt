@@ -10,13 +10,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -33,22 +35,21 @@ import com.xiaomi.nowbrief.data.model.RainbowRingsData
 import com.xiaomi.nowbrief.ui.theme.NowBriefColors
 import com.xiaomi.nowbrief.ui.theme.NowBriefDimensions
 import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
+import java.time.LocalTime
 
 /**
- * 官方 1:1 活力三环小组件 (Rainbow Rings Widget)
- * - 三层同心垂直跑道圆环 (燃动橙、荧光绿、天蓝)
- * - 45° 细斜条纹暗轨背景
- * - 动态高亮进度弧段与圆头描边
- * - 右侧 24 小时虚线时间轴与 00:00 / 24:00 刻度
- * - 指标胶囊: 🔥 7/500, 👟 180/8000, ⏱ 0/40
+ * 活力三环：跑道式同心环 + 45° 斜纹暗轨 + 三条 24 小时虚线轴（每条指标一条，
+ * 当前时刻用对应颜色的竖条标出）+ 右侧分页点。
  */
 @Composable
 fun RainbowRingsWidget(
     data: RainbowRingsData = RainbowRingsData(),
     modifier: Modifier = Modifier
 ) {
+    val nowHour = LocalTime.now().hour + LocalTime.now().minute / 60f
+    val standTarget = data.standHoursTarget.takeIf { it > 0 } ?: 12
+
     Card(
         modifier = modifier.fillMaxWidth(),
         cornerRadius = NowBriefDimensions.CardCornerRadius
@@ -57,7 +58,6 @@ fun RainbowRingsWidget(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // 标题栏
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -76,147 +76,121 @@ fun RainbowRingsWidget(
                 )
             }
 
-            // 主体区: 左侧同心胶囊跑道环 + 右侧指标与24小时时间轴
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // 三层同心胶囊跑道圆环
                 RainbowRingsCanvas(
                     data = data,
                     modifier = Modifier.size(width = 104.dp, height = 132.dp)
                 )
 
-                // 右侧: 指标胶囊 + 24小时虚线时间轴
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    val standTarget = if (data.standHoursTarget > 0) data.standHoursTarget else 12
-
-                    IndicatorPill(
-                        emoji = "🔥",
+                Column(modifier = Modifier.weight(1f)) {
+                    MetricAxisRow(
                         current = data.calories,
                         target = data.caloriesTarget,
-                        accentColor = NowBriefColors.RingOrange
+                        accentColor = NowBriefColors.RingOrange,
+                        fractionOfDay = nowHour / 24f
                     )
-
-                    IndicatorPill(
-                        emoji = "👟",
+                    MetricAxisRow(
                         current = data.steps,
                         target = data.stepsTarget,
-                        accentColor = NowBriefColors.RingLime
+                        accentColor = NowBriefColors.RingLime,
+                        fractionOfDay = nowHour / 24f
                     )
-
-                    IndicatorPill(
-                        emoji = "⏱",
+                    MetricAxisRow(
                         current = data.standHours,
                         target = standTarget,
-                        accentColor = NowBriefColors.RingSky
+                        accentColor = NowBriefColors.RingSky,
+                        fractionOfDay = nowHour / 24f
                     )
 
-                    // 24小时虚线时间轴
-                    Timeline24Hour(
-                        activeHours = data.standHours,
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = 2.dp)
-                    )
+                            .padding(start = LABEL_WIDTH + 8.dp, top = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "00:00",
+                            fontSize = 9.sp,
+                            color = NowBriefColors.TextTertiary
+                        )
+                        Text(
+                            text = "24:00",
+                            fontSize = 9.sp,
+                            color = NowBriefColors.TextTertiary
+                        )
+                    }
+                }
+
+                // 官方右侧分页点：当前页高亮
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(5.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    repeat(3) { index ->
+                        Box(
+                            modifier = Modifier
+                                .size(if (index == 0) 6.dp else 4.dp)
+                                .background(
+                                    if (index == 0) NowBriefColors.TextSecondary
+                                    else NowBriefColors.TextTertiary.copy(alpha = 0.4f),
+                                    CircleShape
+                                )
+                        )
+                    }
                 }
             }
         }
     }
 }
 
+private val LABEL_WIDTH = 72.dp
+
 @Composable
-private fun IndicatorPill(
-    emoji: String,
+private fun MetricAxisRow(
     current: Int,
     target: Int,
     accentColor: Color,
-    modifier: Modifier = Modifier
+    fractionOfDay: Float
 ) {
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(8.dp),
-        color = accentColor.copy(alpha = 0.08f)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 3.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text(
-                text = "$emoji $current/$target",
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = NowBriefColors.TextPrimary
-            )
-            Box(
-                modifier = Modifier
-                    .size(6.dp)
-                    .background(accentColor, CircleShape)
-            )
-        }
-    }
-}
-
-@Composable
-private fun Timeline24Hour(
-    activeHours: Int,
-    modifier: Modifier = Modifier
-) {
-    Column(
-        modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(2.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text(
-                text = "00:00",
-                fontSize = 9.sp,
-                fontWeight = FontWeight.Normal,
-                color = NowBriefColors.TextTertiary
-            )
-            Text(
-                text = "24:00",
-                fontSize = 9.sp,
-                fontWeight = FontWeight.Normal,
-                color = NowBriefColors.TextTertiary
-            )
-        }
+        Text(
+            text = "$current/${if (target > 0) target else 0}",
+            modifier = Modifier.width(LABEL_WIDTH),
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Medium,
+            color = NowBriefColors.TextPrimary
+        )
 
         Canvas(
             modifier = Modifier
-                .fillMaxWidth()
-                .height(10.dp)
+                .weight(1f)
+                .height(16.dp)
         ) {
             val y = size.height / 2f
-            // 绘制虚线基线
             drawLine(
                 color = Color(0x33888888),
                 start = Offset(0f, y),
                 end = Offset(size.width, y),
                 strokeWidth = 1.dp.toPx(),
-                pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx()))
+                pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 3.dp.toPx()))
             )
 
-            // 绘制 24 小时点刻度
-            val count = 24
-            for (h in 0 until count) {
-                val x = (h + 0.5f) / count.toFloat() * size.width
-                val isActive = h < activeHours
-                val dotColor = if (isActive) NowBriefColors.RingSky else Color(0x44888888)
-                val dotRadius = if (isActive) 2.2.dp.toPx() else 1.4.dp.toPx()
-                drawCircle(
-                    color = dotColor,
-                    radius = dotRadius,
-                    center = Offset(x, y)
-                )
-            }
+            val x = size.width * fractionOfDay.coerceIn(0f, 1f)
+            drawRoundRect(
+                color = accentColor,
+                topLeft = Offset(x - 1.5.dp.toPx(), 0f),
+                size = Size(3.dp.toPx(), size.height),
+                cornerRadius = CornerRadius(1.5.dp.toPx(), 1.5.dp.toPx())
+            )
         }
     }
 }
@@ -229,7 +203,7 @@ private fun RainbowRingsCanvas(
     Canvas(modifier = modifier) {
         val strokeWidth = 9.dp.toPx()
         val ringSpacing = 3.dp.toPx()
-        val standTarget = if (data.standHoursTarget > 0) data.standHoursTarget else 12
+        val standTarget = data.standHoursTarget.takeIf { it > 0 } ?: 12
 
         val ringConfigs = listOf(
             Triple(NowBriefColors.RingOrange, data.calories.toFloat() / maxOf(1, data.caloriesTarget), 0),
@@ -282,7 +256,6 @@ private fun DrawScope.drawConcentricStadiumRing(
     val straightL = maxOf(0f, h - 2f * r)
     val cx = (left + right) / 2f
 
-    // 顺时针跑道路径 (从正上方中心开始)
     val stadiumPath = Path().apply {
         moveTo(cx, top)
         arcTo(
@@ -308,21 +281,18 @@ private fun DrawScope.drawConcentricStadiumRing(
         close()
     }
 
-    // 1. 跑道暗轨基础底色
     drawPath(
         path = stadiumPath,
         color = color.copy(alpha = 0.14f),
         style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
     )
 
-    // 2. 45° 细斜条纹暗轨着色器
     drawPath(
         path = stadiumPath,
         brush = hatchBrush,
         style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
     )
 
-    // 3. 动态高亮进度弧段
     val progressFraction = progress.coerceIn(0f, 1f)
     if (progressFraction > 0f) {
         val pm = PathMeasure()

@@ -42,9 +42,11 @@ class ProximityRankingEngine {
             val deltaMinutes = (startTime - nowMillis) / 60000.0
 
             return when {
-                // 1. 临近 2 小时（120分钟）以内即将开始：极高紧迫度（900 ~ 1020），越近得分越高
-                deltaMinutes in 0.0..120.0 -> {
-                    900.0 + (120.0 - deltaMinutes)
+                // 1. 会议进行中：以 endTime 为准，在 900 ~ 980 之间平滑
+                card is MeetingCard && nowMillis >= startTime && nowMillis < endTime!! -> {
+                    val totalDuration = (endTime - startTime).coerceAtLeast(60000L).toDouble()
+                    val progress = ((nowMillis - startTime).toDouble() / totalDuration).coerceIn(0.0, 1.0)
+                    980.0 - progress * 80.0
                 }
 
                 // 2. 即将发生但超过 2 小时：随时间距离平滑衰减
@@ -55,21 +57,13 @@ class ProximityRankingEngine {
                     200.0 + decay
                 }
 
-                // 3. 正在进行中的日程：
-                // 对于 MeetingCard，以 startTime..endTime 为准；在会议期间平滑保持在 900 ~ 980
-                card is MeetingCard && nowMillis < endTime!! -> {
-                    val totalDuration = (endTime - startTime).coerceAtLeast(60000L).toDouble()
-                    val progress = ((nowMillis - startTime).toDouble() / totalDuration).coerceIn(0.0, 1.0)
-                    980.0 - progress * 80.0
-                }
-
-                // 4. 事件已过开始时间但处于缓冲区（30分钟以内）：
-                // 从 900 平滑过渡到 750（消除 ΔT=0 处的突变悬崖）
+                // 3. 出发前 2 小时到出发后 30 分钟：以 ΔT=0 为顶点对称衰减
+                //    ΔT=0 → 1000，ΔT=±120 → 900 / 875，跨 0 连续，不再有 210 分断崖
                 deltaMinutes >= -30.0 -> {
-                    750.0 + (deltaMinutes + 30.0) * 5.0
+                    900.0 + 100.0 * (1.0 - kotlin.math.abs(deltaMinutes) / 120.0)
                 }
 
-                // 5. 已结束/过期超过 30 分钟：大幅降权（<= 100），排在常规卡片之后
+                // 4. 已结束/过期超过 30 分钟：大幅降权（<= 100），排在常规卡片之后
                 else -> {
                     val overdueMinutes = if (card is MeetingCard && endTime != null && nowMillis >= endTime) {
                         (nowMillis - endTime) / 60000.0

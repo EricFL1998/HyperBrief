@@ -124,6 +124,7 @@ fun SettingsBottomSheet(
                         onSelectTime = {
                             selectedMorningTime = it
                             prefs.morningTime = it
+                            com.xiaomi.nowbrief.data.source.BriefingScheduler(context).reschedule()
                         }
                     )
 
@@ -134,6 +135,7 @@ fun SettingsBottomSheet(
                         onSelectTime = {
                             selectedEveningTime = it
                             prefs.eveningTime = it
+                            com.xiaomi.nowbrief.data.source.BriefingScheduler(context).reschedule()
                         }
                     )
 
@@ -144,6 +146,7 @@ fun SettingsBottomSheet(
                         onSelectTime = {
                             selectedNightTime = it
                             prefs.nightTime = it
+                            com.xiaomi.nowbrief.data.source.BriefingScheduler(context).reschedule()
                         }
                     )
                 }

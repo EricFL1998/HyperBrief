@@ -17,6 +17,8 @@ class XiaoAiSpeechGenerator {
 
     companion object {
         private val UNWANTED_SYMBOLS_REGEX = Regex("[*#_`~【】\\[\\]{}（）()<>|▲▼►■●★☆]+")
+        // 表情符号、箭头、装饰性符号：播报里绝不能念出来
+        private val EMOJI_REGEX = Regex("[\\p{So}\\p{Cn}\\p{Co}\\p{Cs}\\uFE0F\\u20E3]+")
         private val MULTIPLE_SPACES_REGEX = Regex("\\s+")
         // 仅清理列表序号（如 “1. xxx”），且排除 2.0 这类小数
         private val LIST_NUMBERS_REGEX = Regex("(^|\\s)\\d{1,2}[.、)）](?!\\d)\\s*")
@@ -29,6 +31,10 @@ class XiaoAiSpeechGenerator {
         var text = rawText
         text = text.replace(LIST_NUMBERS_REGEX, " ")
         text = text.replace(UNWANTED_SYMBOLS_REGEX, "")
+        // ℃ / ° 属于 Unicode So 类，先保护起来，避免被当表情删掉
+        text = text.replace("℃", "\u0001").replace("°", "\u0002")
+        text = text.replace(EMOJI_REGEX, "")
+        text = text.replace("\u0001", "℃").replace("\u0002", "°")
         text = text.replace(MULTIPLE_SPACES_REGEX, " ")
         return text.trim()
     }
@@ -110,6 +116,15 @@ class XiaoAiSpeechGenerator {
                 val weatherText = buildWeatherText(context.tempCondition, context.temperature)
                 if (weatherText.isNotBlank()) {
                     pieces.add(weatherText)
+                }
+
+                // 3.5 气象预警与通勤
+                if (!context.weatherAlert.isNullOrBlank()) {
+                    val alert = context.weatherAlert.trim().removePrefix("预警：").removePrefix("气象台预警：")
+                    pieces.add("气象提醒：$alert")
+                }
+                if (!context.commuteSummary.isNullOrBlank()) {
+                    pieces.add("通勤路况预计${context.commuteSummary.trim()}。")
                 }
 
                 // 4. 差旅出行

@@ -24,4 +24,3 @@ dependencyResolutionManagement {
 
 rootProject.name = "NowBrief"
 include(":app")
-include(":hook")

@@ -59,6 +59,7 @@ android {
 }
 
 dependencies {
+    compileOnly(libs.xposed.api)
     implementation(libs.miuix.android)
     implementation(libs.miuix.icons.android)
     implementation(libs.androidx.core.ktx)
@@ -71,4 +72,5 @@ dependencies {
     testImplementation(libs.mockk)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.json)
+    testImplementation(libs.xposed.api)
 }
