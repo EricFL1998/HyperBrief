@@ -7,10 +7,12 @@ import de.robv.android.xposed.callbacks.XC_LoadPackage
 class MainHook(
     internal val systemUiHook: SystemUiHook,
     internal val voiceAssistHook: VoiceAssistHook,
-    internal val deskClockHook: DeskClockHook
+    internal val deskClockHook: DeskClockHook,
+    internal val hyperMindHook: HyperMindHook,
+    internal val amapHook: AmapCommuteHook
 ) : IXposedHookLoadPackage {
 
-    constructor() : this(SystemUiHook(), VoiceAssistHook(), DeskClockHook())
+    constructor() : this(SystemUiHook(), VoiceAssistHook(), DeskClockHook(), HyperMindHook(), AmapCommuteHook())
 
     override fun handleLoadPackage(lpparam: XC_LoadPackage.LoadPackageParam?) {
         if (lpparam == null) return
@@ -28,6 +30,14 @@ class MainHook(
                 XposedBridge.log("[NowBrief-Hook] Loading hook for DeskClock: ${lpparam.processName}")
                 deskClockHook.hook(lpparam.classLoader)
             }
+            PACKAGE_AICR -> runGuarded("HyperMindHook") {
+                XposedBridge.log("[NowBrief-Hook] Loading hook for HyperMind: ${lpparam.processName}")
+                hyperMindHook.hook(lpparam.classLoader)
+            }
+            PACKAGE_AMAP -> runGuarded("AmapCommuteHook") {
+                XposedBridge.log("[NowBrief-Hook] Loading hook for Amap commute: ${lpparam.processName}")
+                amapHook.hook(lpparam.classLoader)
+            }
         }
     }
 
@@ -43,5 +53,7 @@ class MainHook(
         const val PACKAGE_SYSTEMUI = "com.android.systemui"
         const val PACKAGE_VOICEASSIST = "com.miui.voiceassist"
         const val PACKAGE_DESKCLOCK = "com.android.deskclock"
+        const val PACKAGE_AICR = "com.xiaomi.aicr"
+        const val PACKAGE_AMAP = "com.autonavi.minimap"
     }
 }

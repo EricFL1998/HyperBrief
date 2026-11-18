@@ -41,7 +41,7 @@ class FocusNotificationPublisher(private val context: Context) {
             val summaryText = data.speechText.ifBlank { "点击查看今日简报" }
             val notification = NotificationCompat.Builder(context, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_stat_nowbrief)
-                .setContentTitle(if (data.isSampleData) "今日简报（示例数据）" else "今日简报")
+                .setContentTitle("今日简报")
                 .setContentText(summaryText)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(summaryText))
                 .setContentIntent(contentIntent)

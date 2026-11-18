@@ -72,6 +72,14 @@ class SuggestionParsingTest {
     }
 
     @Test
+    fun `HyperMind 拼接文本只取第一句作为动作并剥离设备名后的描述`() {
+        val parsed = MijiaSuggestionParser.parse("关闭客厅的电脑；已待机 7 小时", "关闭客厅的电脑；已待机 7 小时")
+        assertEquals("关闭客厅的电脑", parsed?.actionName)
+        assertEquals("电脑", parsed?.deviceName)
+        assertEquals(false, parsed?.targetState)
+    }
+
+    @Test
     fun `无法识别的动作不生成米家建议`() {
         assertNull(MijiaSuggestionParser.parse("今天天气不错", null))
         assertNull(MijiaSuggestionParser.parse(null, null))

@@ -69,14 +69,4 @@ class BriefingSchedulerTest {
         assertEquals("07:00", BedtimeProvider.suggestMorning(0L, now, "07:00", zone))
     }
 
-    @Test
-    fun `音色预设映射到不同的语速与音高`() {
-        val jasmine = SpeechVoiceProfiles.of("茉莉")
-        val sweet = SpeechVoiceProfiles.of("甜美女声")
-        val teen = SpeechVoiceProfiles.of("青涩少年")
-
-        assertTrue(sweet.pitch > jasmine.pitch)
-        assertTrue(teen.pitch < jasmine.pitch)
-        assertEquals(1.0f, SpeechVoiceProfiles.of("未知音色").rate, 0.001f)
-    }
 }

@@ -34,7 +34,7 @@ open class BriefingTimeReceiver : BroadcastReceiver() {
         scope.launch {
             try {
                 val data = BriefingRepository(context).refreshBriefing()
-                Log.d(TAG, "Scheduled refresh done: ${data.cards.size} cards, sample=${data.isSampleData}")
+                Log.d(TAG, "Scheduled refresh done: ${data.cards.size} cards")
             } catch (t: Throwable) {
                 Log.e(TAG, "Scheduled refresh failed", t)
             } finally {

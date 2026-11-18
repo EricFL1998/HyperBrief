@@ -306,8 +306,7 @@
 | 日程 | `CalendarContract.Instances` | 不生成日程卡、播报不提日程 |
 | 通勤/米家/音乐/新闻 | 通知收件箱 + 显式广播 | 不出对应卡片 |
 
-只有「所有数据源都读不到」时才返回内置演示数据，并带 `isSampleData=true`；
-界面顶部显示「示例数据」，播报也会说明这是示例。
+所有数据源都读不到时返回空简报，界面显示空状态与授权提示，不生成任何默认假数据。
 
 ### 3. 排序与播报
 
@@ -322,7 +321,11 @@
 - `NowBriefAppFunctionService`：向系统 AI 暴露 `nowbrief_get_today` / `nowbrief_refresh`。
 - `FocusNotificationPublisher`：按 `miui.focus.*` 约定发焦点通知。
 - `SuggestionListenerService`：通知使用权读取小爱建议/米家/音乐/新闻。
-- `VoiceStateProvider` + `VoiceAssistHook`：跨进程静音与播报替换。
+- `HyperMindHook`（`com.xiaomi.aicr`）：hook `IntentionContentProvider` / `InstructionActionProvider`
+  等官方意图 provider，复用 HyperMind 设备建议。
+- `AmapCommuteHook`（`com.autonavi.minimap`）：hook `RouteCommuteWidgetProvider`，捕获通勤耗时与路况。
+- `XiaoAiTtsHook`（`com.miui.voiceassist`）：运行期定位小爱 TTS 混淆类，捕获实例并用小爱原声朗读简报。
+- `VoiceStateProvider`：跨进程静音、播报请求与建议回传通道。
 - `DeskClockHook`：闹钟关闭 → 定向广播 → 预排刷新。
 - `BriefingScheduler`：三个时段真正落 AlarmManager，`BedtimeProvider` 提供晨间建议时间。
 - `NowBriefWidgetProvider`：桌面/负一屏小组件，只读缓存。

@@ -14,7 +14,15 @@ object MijiaSuggestionParser {
     private val OPEN_PREFIXES = listOf("开启", "打开", "启动", "开")
 
     fun parse(title: String?, body: String?): MijiaActionData? {
-        val actionName = title?.trim().orEmpty().ifEmpty { body?.trim().orEmpty() }
+        val rawAction = title?.trim().orEmpty().ifEmpty { body?.trim().orEmpty() }
+        if (rawAction.isEmpty()) return null
+        // HyperMind 会把标题与描述用「；」拼在一起，动作只取第一句
+        val actionName = rawAction
+            .substringBefore("；")
+            .substringBefore(";")
+            .substringBefore("，")
+            .substringBefore("。")
+            .trim()
         if (actionName.isEmpty()) return null
 
         val targetState = when {

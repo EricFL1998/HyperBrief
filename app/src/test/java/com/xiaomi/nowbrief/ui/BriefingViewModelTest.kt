@@ -69,8 +69,7 @@ class BriefingViewModelTest {
         val repository = mockk<BriefingRepository>(relaxed = true)
         every { repository.getCachedBriefing() } returns BriefingData(
             cards = listOf(WeatherCard(), SleepCard()),
-            speechText = "缓存播报",
-            isSampleData = true
+            speechText = "缓存播报"
         )
         val preferences = BriefingPreferences(mockContext)
 
@@ -79,7 +78,6 @@ class BriefingViewModelTest {
 
         assertEquals(2, state.cards.size)
         assertEquals("缓存播报", state.speechText)
-        assertEquals(true, state.isSampleData)
     }
 
     @Test

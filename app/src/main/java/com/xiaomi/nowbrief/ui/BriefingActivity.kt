@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -31,7 +32,7 @@ import com.xiaomi.nowbrief.data.model.*
 import com.xiaomi.nowbrief.data.source.BriefingScheduler
 import com.xiaomi.nowbrief.data.source.MijiaDeviceCache
 import com.xiaomi.nowbrief.data.source.MijiaServiceClient
-import com.xiaomi.nowbrief.data.source.SpeechPlayer
+import com.xiaomi.nowbrief.data.source.XiaoAiTtsBridge
 import com.xiaomi.nowbrief.ui.components.*
 import com.xiaomi.nowbrief.ui.settings.SettingsBottomSheet
 import com.xiaomi.nowbrief.ui.theme.NowBriefColors
@@ -81,16 +82,23 @@ fun BriefingScreen(
     val uiState by viewModel.uiState.collectAsState()
     val mijiaClient = remember { MijiaServiceClient(context) }
     val deviceCache = remember { MijiaDeviceCache(context) }
-    val speechPlayer = remember { SpeechPlayer(context) }
+    val ttsBridge = remember { XiaoAiTtsBridge(context) }
     var isSpeaking by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
+
+    // 播报发生在 voiceassist 进程，这里只做请求后的乐观提示，超时自动复位
+    LaunchedEffect(isSpeaking) {
+        if (isSpeaking) {
+            kotlinx.coroutines.delay(20_000)
+            isSpeaking = false
+        }
+    }
 
     DisposableEffect(Unit) {
         mijiaClient.bindService { service ->
             runCatching { service.deviceList }.getOrNull()?.let { deviceCache.save(it) }
         }
         onDispose {
-            speechPlayer.shutdown()
             mijiaClient.unbindService()
         }
     }
@@ -136,23 +144,6 @@ fun BriefingScreen(
                 }
             }
 
-            if (uiState.isSampleData) {
-                item(key = "sample_badge") {
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp),
-                        color = NowBriefColors.RingOrange.copy(alpha = 0.12f)
-                    ) {
-                        Text(
-                            text = "示例数据 · 尚未读取到本机健康/天气/行程信息",
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                            fontSize = 12.sp,
-                            color = NowBriefColors.RingOrange
-                        )
-                    }
-                }
-            }
-
             item(key = "xiaoai_capsule") {
                 XiaoAiCapsuleBar(
                     speechText = uiState.speechText,
@@ -161,20 +152,48 @@ fun BriefingScreen(
                     onMuteToggle = { muted ->
                         viewModel.setVoiceMuted(muted)
                         if (muted) {
-                            speechPlayer.stop()
+                            ttsBridge.stop()
                             isSpeaking = false
                         }
                     },
                     onPlayToggle = {
                         if (isSpeaking) {
-                            speechPlayer.stop()
+                            ttsBridge.stop()
                             isSpeaking = false
                         } else if (!uiState.voiceMuted) {
-                            speechPlayer.speak(uiState.speechText, viewModel.voice())
-                            isSpeaking = true
+                            isSpeaking = ttsBridge.speak(uiState.speechText, viewModel.voice())
                         }
                     }
                 )
+            }
+
+            if (!uiState.isLoading && uiState.cards.isEmpty()) {
+                item(key = "empty_state") {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(26.dp),
+                        color = NowBriefColors.NestedBoxBackground
+                    ) {
+                        androidx.compose.foundation.layout.Column(
+                            modifier = Modifier.padding(20.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = "暂无可展示的数据",
+                                fontSize = 16.sp,
+                                fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                                color = NowBriefColors.TextPrimary
+                            )
+                            Text(
+                                text = "开启通知使用权可读取小爱建议与米家提醒；授予日历权限可显示日程；" +
+                                    "健康与行程需要读取本机官方数据。",
+                                fontSize = 13.sp,
+                                lineHeight = 19.sp,
+                                color = NowBriefColors.TextSecondary
+                            )
+                        }
+                    }
+                }
             }
 
             items(

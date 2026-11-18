@@ -12,19 +12,18 @@ import java.time.ZoneId
  * 把设置里的三个时段（晨间 / 下班 / 睡前）真正落到 AlarmManager 上。
  * 之前这三个时间只写进 SharedPreferences，没有任何消费方。
  */
-class BriefingScheduler(
-    private val context: Context,
-    private val bedtimeProvider: BedtimeProvider = BedtimeProvider()
-) {
+class BriefingScheduler(private val context: Context) {
 
     fun reschedule() {
         val prefs = BriefingPreferences(context)
         cancelAll()
         if (!prefs.scheduleEnabled) return
 
-        val now = System.currentTimeMillis()
-        val morningTime = if (prefs.morningTime == DEFAULT_MORNING_TIME) {
-            bedtimeProvider.suggestedMorningTime(now, prefs.morningTime)
+        // 只读缓存值：reschedule 会在 Activity.onCreate / 开机广播等主线程调用，
+        // 不能在这里查询健康数据库。
+        val suggested = prefs.suggestedMorningTime
+        val morningTime = if (prefs.morningTime == DEFAULT_MORNING_TIME && suggested.isNotBlank()) {
+            suggested
         } else {
             prefs.morningTime
         }

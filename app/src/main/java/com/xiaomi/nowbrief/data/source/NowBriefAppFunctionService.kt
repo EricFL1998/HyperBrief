@@ -57,7 +57,6 @@ class NowBriefAppFunctionService : AppFunctionService() {
         val payload = JSONObject().apply {
             put("timeSlot", data.timeSlot.name)
             put("speech", data.speechText)
-            put("isSampleData", data.isSampleData)
             put("generatedTimestamp", data.generatedTimestamp)
             put("cards", cards)
         }

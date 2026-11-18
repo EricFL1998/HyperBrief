@@ -1,8 +1,9 @@
 package com.xiaomi.nowbrief.hook
 
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.os.Bundle
+import com.xiaomi.nowbrief.data.source.VoiceStateProvider
 import de.robv.android.xposed.XC_MethodHook
 import de.robv.android.xposed.XposedBridge
 import de.robv.android.xposed.XposedHelpers
@@ -32,15 +33,13 @@ internal object AlarmForwarder {
     fun forward(context: Context?, sourceAction: String?) {
         val ctx = context ?: return
         try {
-            val intent = Intent().apply {
-                action = "com.xiaomi.nowbrief.action.ALARM_DISMISSED"
-                component = ComponentName(
-                    DeskClockHook.TARGET_RECEIVER,
-                    "com.xiaomi.nowbrief.data.source.AlarmTriggerReceiver"
-                )
-                putExtra("source_action", sourceAction)
-            }
-            ctx.sendBroadcast(intent)
+            // 目标 receiver 不导出（防止任意应用触发刷新），跨 UID 只能走导出的 Provider
+            ctx.contentResolver.call(
+                VoiceStateProvider.CONTENT_URI,
+                VoiceStateProvider.METHOD_ALARM_DISMISSED,
+                sourceAction,
+                Bundle().apply { putBoolean("from_hook", true) }
+            )
         } catch (t: Throwable) {
             XposedBridge.log("[NowBrief-Hook] DeskClock forward failed: ${t.message}")
         }

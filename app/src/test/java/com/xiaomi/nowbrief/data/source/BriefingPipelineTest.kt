@@ -57,14 +57,13 @@ class BriefingPipelineTest {
     }
 
     @Test
-    fun `PreRenderCache 空缓存时返回合法的默认晨报兜底数据`() {
+    fun `PreRenderCache 空缓存时返回空简报而不是假数据`() {
         val cache = PreRenderCache(mockContext)
         val data = cache.getLatestBriefingData()
 
         assertNotNull(data)
-        assertTrue(data.cards.isNotEmpty())
-        assertTrue(data.speechText.isNotBlank())
-        assertTrue("首屏演示数据必须带示例标记", data.isSampleData)
+        assertTrue("没有真实数据时不得生成卡片", data.cards.isEmpty())
+        assertTrue("没有真实数据时不得生成播报稿", data.speechText.isBlank())
     }
 
     @Test

@@ -29,6 +29,7 @@ class BriefingRepository(
     private val rankingEngine: ProximityRankingEngine = ProximityRankingEngine(),
     private val speechGenerator: XiaoAiSpeechGenerator = XiaoAiSpeechGenerator(),
     private val mijiaDeviceCache: MijiaDeviceCache = MijiaDeviceCache(context),
+    private val preferences: BriefingPreferences = BriefingPreferences(context),
     private val publisher: BriefingPublisher = BriefingPublisher(context)
 ) {
 
@@ -44,6 +45,14 @@ class BriefingRepository(
         healthDbHelper.sendSyncBroadcast(context)
         val sleepRecord = healthDbHelper.readLatestSleep()
         val ringsData = healthDbHelper.readTodayActivityRings()
+
+        // 醒来时间只在后台线程读一次，结果缓存给主线程的调度器使用
+        val wakeTime = healthDbHelper.readLatestWakeTime()
+        preferences.suggestedMorningTime = BedtimeProvider.suggestMorning(
+            wakeMillis = wakeTime ?: 0L,
+            nowMillis = now,
+            fallback = preferences.morningTime
+        )
 
         // 2. 天气
         val weatherData = weatherClient.getWeather()
@@ -111,8 +120,8 @@ class BriefingRepository(
         }
 
         if (rawCards.isEmpty()) {
-            // 所有官方数据源都不可用：返回带标记的示例数据，不覆盖缓存
-            return@withContext preRenderCache.createDefaultBriefingData()
+            // 没有任何真实数据时不编造内容：返回空简报，也不覆盖已有缓存
+            return@withContext BriefingData(timeSlot = currentSlot, generatedTimestamp = now)
         }
 
         val sortedCards = rankingEngine.rankCards(rawCards, now)
@@ -143,8 +152,7 @@ class BriefingRepository(
             timeSlot = currentSlot,
             cards = sortedCards,
             speechText = speechText,
-            generatedTimestamp = now,
-            isSampleData = false
+            generatedTimestamp = now
         )
 
         preRenderCache.saveBriefingData(newBriefingData)

@@ -41,8 +41,7 @@ class NowBriefWidgetProvider : AppWidgetProvider() {
             val data = PreRenderCache(context).getLatestBriefingData()
             val views = RemoteViews(context.packageName, R.layout.widget_nowbrief)
 
-            val title = if (data.isSampleData) "今日简报 · 示例数据" else "今日简报"
-            views.setTextViewText(R.id.widget_title, title)
+            views.setTextViewText(R.id.widget_title, "今日简报")
             views.setTextViewText(
                 R.id.widget_summary,
                 data.speechText.ifBlank { "点击生成今日简报" }.take(80)

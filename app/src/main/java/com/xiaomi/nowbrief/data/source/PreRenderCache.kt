@@ -16,7 +16,6 @@ class PreRenderCache(context: Context) {
             root.put("timeSlot", data.timeSlot.name)
             root.put("speechText", data.speechText)
             root.put("generatedTimestamp", data.generatedTimestamp)
-            root.put("isSampleData", data.isSampleData)
 
             val cardsArray = JSONArray()
             data.cards.forEach { card -> cardsArray.put(encodeCard(card)) }
@@ -138,7 +137,7 @@ class PreRenderCache(context: Context) {
     fun getLatestBriefingData(): BriefingData {
         val jsonStr = prefs.getString(KEY_CACHE_JSON, null)
         if (jsonStr.isNullOrEmpty()) {
-            return createDefaultBriefingData()
+            return BriefingData()
         }
 
         return try {
@@ -151,7 +150,6 @@ class PreRenderCache(context: Context) {
             }
             val speechText = root.optString("speechText", "")
             val generatedTimestamp = root.optLong("generatedTimestamp", System.currentTimeMillis())
-            val isSampleData = root.optBoolean("isSampleData", false)
 
             val cardsArray = root.optJSONArray("cards")
             val cardsList = mutableListOf<BriefingCard>()
@@ -163,18 +161,17 @@ class PreRenderCache(context: Context) {
             }
 
             if (cardsList.isEmpty()) {
-                createDefaultBriefingData()
+                BriefingData()
             } else {
                 BriefingData(
                     timeSlot = timeSlot,
                     cards = cardsList,
                     speechText = speechText,
-                    generatedTimestamp = generatedTimestamp,
-                    isSampleData = isSampleData
+                    generatedTimestamp = generatedTimestamp
                 )
             }
         } catch (_: Throwable) {
-            createDefaultBriefingData()
+            BriefingData()
         }
     }
 
@@ -293,86 +290,6 @@ class PreRenderCache(context: Context) {
 
     fun clear() {
         prefs.edit().remove(KEY_CACHE_JSON).apply()
-    }
-
-    /**
-     * 首屏演示数据：本机官方数据源（健康/天气/行程）全部读不到时才使用，
-     * 会带 isSampleData=true，界面必须显示「示例数据」。
-     */
-    fun createDefaultBriefingData(): BriefingData {
-        val timeSlot = TimeSlotManager().getCurrentTimeSlot()
-        val now = System.currentTimeMillis()
-        val cards = listOf(
-            RainbowCard(
-                data = RainbowRingsData(
-                    calories = 380,
-                    caloriesTarget = 500,
-                    steps = 6200,
-                    stepsTarget = 8000,
-                    standHours = 9,
-                    standHoursTarget = 12
-                )
-            ),
-            SleepCard(
-                data = SleepRecord(
-                    score = 89,
-                    durationMinutes = 468,
-                    deepSleepMinutes = 155,
-                    remSleepMinutes = 70,
-                    lightSleepMinutes = 243,
-                    restingHeartRate = 58
-                )
-            ),
-            WeatherCard(
-                data = WeatherData(
-                    temp = 18,
-                    condition = "晴转多云",
-                    feelTemp = 17,
-                    wind = "东北风 2级",
-                    tempMin = 12,
-                    tempMax = 20,
-                    city = "海淀区",
-                    aqi = 28,
-                    aqiText = "优"
-                )
-            ),
-            MijiaCard(
-                data = MijiaActionData(
-                    deviceId = "living_room_pc",
-                    deviceName = "电脑",
-                    actionName = "关闭客厅的电脑",
-                    suggestionText = "客厅电脑主机已待机 7 小时",
-                    isExecutable = false,
-                    targetState = false
-                )
-            ),
-            MusicCard(
-                data = MusicRecommendData(
-                    songTitle = "晨曦微风",
-                    artist = "纯音乐 / 自然白噪音",
-                    tag = "晨间精选 · 唤醒"
-                )
-            ),
-            NewsCard(
-                data = NewsItemData(
-                    title = "示例：本地要闻需要开启通知使用权后才会出现",
-                    source = "示例数据",
-                    publishTimeAgo = ""
-                )
-            )
-        )
-        val speech = when (timeSlot) {
-            TimeSlot.MORNING -> "早上好。这是首屏示例数据，还未读取到本机健康、天气与行程信息。"
-            TimeSlot.AFTERNOON -> "下午好。这是首屏示例数据，还未读取到本机最新信息。"
-            TimeSlot.NIGHT -> "晚上好。这是首屏示例数据，还未读取到本机最新信息。"
-        }
-        return BriefingData(
-            timeSlot = timeSlot,
-            cards = cards,
-            speechText = speech,
-            generatedTimestamp = now,
-            isSampleData = true
-        )
     }
 
     companion object {

@@ -35,6 +35,26 @@ class BriefingPreferences(context: Context) {
         get() = prefs.getBoolean(KEY_VOICE_MUTED, false)
         set(value) = prefs.edit().putBoolean(KEY_VOICE_MUTED, value).apply()
 
+    /** 待交给小爱 TTS 朗读的简报全文，由 voiceassist 进程的 hook 读取。 */
+    var speechText: String
+        get() = prefs.getString(KEY_SPEECH_TEXT, "").orEmpty()
+        set(value) = prefs.edit().putString(KEY_SPEECH_TEXT, value).apply()
+
+    /** 本次播报希望使用的小爱音色（hook 会尝试调用 TTS 实例的音色设置方法）。 */
+    var speechVoice: String
+        get() = prefs.getString(KEY_SPEECH_VOICE, "").orEmpty()
+        set(value) = prefs.edit().putString(KEY_SPEECH_VOICE, value).apply()
+
+    /** 每次请求播报自增，hook 用它判断是否有新的播报请求。 */
+    var speechRequestId: Long
+        get() = prefs.getLong(KEY_SPEECH_REQUEST_ID, 0L)
+        set(value) = prefs.edit().putLong(KEY_SPEECH_REQUEST_ID, value).apply()
+
+    /** 后台刷新时根据醒来时间算出的晨间建议时间，主线程只读这里，避免主线程查库。 */
+    var suggestedMorningTime: String
+        get() = prefs.getString(KEY_SUGGESTED_MORNING, "").orEmpty()
+        set(value) = prefs.edit().putString(KEY_SUGGESTED_MORNING, value).apply()
+
     /** 非空时 hook 会把小爱即将播报的内容替换成这段文本（用于插播今日简报）。 */
     var speechOverride: String
         get() = prefs.getString(KEY_SPEECH_OVERRIDE, "").orEmpty()
@@ -58,6 +78,10 @@ class BriefingPreferences(context: Context) {
         const val KEY_VOICE = "xiaoai_voice"
         const val KEY_VOICE_MUTED = "voice_muted"
         const val KEY_SPEECH_OVERRIDE = "speech_override"
+        const val KEY_SPEECH_TEXT = "speech_text"
+        const val KEY_SPEECH_REQUEST_ID = "speech_request_id"
+        const val KEY_SPEECH_VOICE = "speech_voice"
+        const val KEY_SUGGESTED_MORNING = "suggested_morning_time"
         const val KEY_CARD_PREFIX = "card_visible_"
 
         const val CARD_RINGS = "rings"

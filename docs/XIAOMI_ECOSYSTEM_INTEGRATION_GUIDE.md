@@ -532,14 +532,19 @@ NowBrief 也注册自己的 `NowBriefAppFunctionService`：
   向 `com.xiaomi.nowbrief/.data.source.AlarmTriggerReceiver` 发送显式广播。
 - 兜底 hook：`com.android.deskclock.alarm.alert.AlarmService#stopAlarmKlaxon`。
 
-## 12.10 小爱 TTS 与静音（跨进程）
+## 12.10 小爱原声 TTS（跨进程）
 
-- 主应用把 `voiceMuted` / `speechOverride` 写入 `BriefingPreferences`，
-  并通过只读 `VoiceStateProvider`（`content://com.xiaomi.nowbrief.voice/state`）暴露。
-- `VoiceAssistHook` 在 `com.miui.voiceassist` 进程内查询该 Provider：
-  `muted=true` 时拦截 `speak()`（`param.result=null`），有插播文本时替换 `param.args[0]`。
-- 主应用内另提供 `SpeechPlayer`（系统 TTS）用于「点击播报」，音色设置映射为语速/音高。
-  真正使用小爱音色需要由 hook 接管，属于真机验证项。
+- 小爱的 TTS 实现是混淆类（8.3.30 中为 `b11.e`），特征稳定：`speak(String, ...)` + `release()V`。
+  `TtsClassScanner` 在运行期遍历 dex 定位该类，hook 其全部构造器与 `speak`，
+  捕获真实 TTS 实例（并记录构造参数，必要时可重建实例）。
+- 主应用「点击播报」时由 `XiaoAiTtsBridge` 写入 `speechText` / `speechRequestId`，
+  并 `notifyChange` 通知 `content://com.xiaomi.nowbrief.voice/state`。
+- `XiaoAiTtsHook` 在小爱进程内注册 `ContentObserver`，收到请求后调用捕获到的实例
+  `speak(简报全文)`，从而用超级小爱自己的音色朗读。
+- 静音/插播同样走 `VoiceStateProvider`：`muted=true` 时拦截 `speak`，插播文本存在时替换原文。
+
+> 限制：若开机后小爱从未初始化过 TTS 引擎，hook 尚未捕获到实例，首次播报请求会失败并在 Xposed 日志中记录；
+> 触发一次小爱语音后即可正常工作。这是官方未公开接口导致的固有限制，不是配置问题。
 
 ## 12.11 定时预排
 
@@ -555,3 +560,6 @@ NowBrief 也注册自己的 `NowBriefAppFunctionService`：
 3. 天气 provider 在不同 ROM 的列名差异（已做多候选别名，仍可能需补充）。
 4. `com.miui.personalassistant` 的 `depTime` 实际格式分布。
 5. AppFunction 的 `app_functions.xml` 是否被系统 OSBot 正确索引。
+6. aicr 4.13.6 中 `IntentionContentProvider` 等类名是否在目标版本保持不混淆。
+7. 高德 17.02 的 `RouteCommuteWidgetProvider` 是否在 widget 刷新时携带可读的通勤文本。
+8. 小爱 TTS 混淆类（8.3.30 为 `b11.e`）需在开机后至少触发一次小爱语音，hook 才能捕获到实例。

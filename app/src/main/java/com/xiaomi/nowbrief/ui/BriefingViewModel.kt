@@ -17,7 +17,6 @@ data class BriefingUiState(
     val cards: List<BriefingCard> = emptyList(),
     val speechText: String = "",
     val cardVisibility: Map<String, Boolean> = emptyMap(),
-    val isSampleData: Boolean = false,
     val voiceMuted: Boolean = false
 )
 
@@ -51,7 +50,6 @@ class BriefingViewModel @JvmOverloads constructor(
             cards = filterVisibleCards(cached.cards, visibility),
             speechText = cached.speechText,
             cardVisibility = visibility,
-            isSampleData = cached.isSampleData,
             voiceMuted = preferences.voiceMuted
         )
     }
@@ -96,8 +94,7 @@ class BriefingViewModel @JvmOverloads constructor(
                 timeSlot = updated.timeSlot,
                 cards = filterVisibleCards(updated.cards, visibility),
                 speechText = updated.speechText,
-                cardVisibility = visibility,
-                isSampleData = updated.isSampleData
+                cardVisibility = visibility
             )
         }
     }

@@ -11,8 +11,8 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 
 /**
- * 闹钟关闭联动：LSPosed 的 DeskClockHook 会把时钟的隐式广播转成定向广播发到这里，
- * 收到后立即预排今日简报。开关受设置里的「闹钟联动触发」控制。
+ * 闹钟关闭联动的应用内接收器（exported=false，仅供本应用或 adb 自测）。
+ * 跨进程的真实链路是 DeskClockHook → 导出 Provider `call("alarm_dismissed")` → AlarmRefreshTrigger。
  */
 open class AlarmTriggerReceiver : BroadcastReceiver() {
 

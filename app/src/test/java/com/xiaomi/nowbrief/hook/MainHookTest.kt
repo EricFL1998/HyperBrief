@@ -19,6 +19,8 @@ class MainHookTest {
     private lateinit var mockSystemUiHook: SystemUiHook
     private lateinit var mockVoiceAssistHook: VoiceAssistHook
     private lateinit var mockDeskClockHook: DeskClockHook
+    private lateinit var mockHyperMindHook: HyperMindHook
+    private lateinit var mockAmapHook: AmapCommuteHook
     private lateinit var mainHook: MainHook
 
     @Before
@@ -30,7 +32,15 @@ class MainHookTest {
         mockSystemUiHook = mockk(relaxed = true)
         mockVoiceAssistHook = mockk(relaxed = true)
         mockDeskClockHook = mockk(relaxed = true)
-        mainHook = MainHook(mockSystemUiHook, mockVoiceAssistHook, mockDeskClockHook)
+        mockHyperMindHook = mockk(relaxed = true)
+        mockAmapHook = mockk(relaxed = true)
+        mainHook = MainHook(
+            mockSystemUiHook,
+            mockVoiceAssistHook,
+            mockDeskClockHook,
+            mockHyperMindHook,
+            mockAmapHook
+        )
     }
 
     @After
@@ -72,6 +82,28 @@ class MainHookTest {
     }
 
     @Test
+    fun handleLoadPackage_whenPackageIsAicr_invokesHyperMindHook() {
+        val mockClassLoader = mockk<ClassLoader>(relaxed = true)
+        val param = createLoadPackageParam("com.xiaomi.aicr", mockClassLoader)
+
+        mainHook.handleLoadPackage(param)
+
+        verify(exactly = 1) { mockHyperMindHook.hook(mockClassLoader) }
+        verify(exactly = 0) { mockAmapHook.hook(any()) }
+    }
+
+    @Test
+    fun handleLoadPackage_whenPackageIsAmap_invokesAmapHook() {
+        val mockClassLoader = mockk<ClassLoader>(relaxed = true)
+        val param = createLoadPackageParam("com.autonavi.minimap", mockClassLoader)
+
+        mainHook.handleLoadPackage(param)
+
+        verify(exactly = 1) { mockAmapHook.hook(mockClassLoader) }
+        verify(exactly = 0) { mockHyperMindHook.hook(any()) }
+    }
+
+    @Test
     fun handleLoadPackage_whenPackageIsOther_doesNotInvokeAnyHook() {
         val mockClassLoader = mockk<ClassLoader>(relaxed = true)
         val param = createLoadPackageParam("com.android.settings", mockClassLoader)
@@ -81,6 +113,8 @@ class MainHookTest {
         verify(exactly = 0) { mockSystemUiHook.hook(any()) }
         verify(exactly = 0) { mockVoiceAssistHook.hook(any()) }
         verify(exactly = 0) { mockDeskClockHook.hook(any()) }
+        verify(exactly = 0) { mockHyperMindHook.hook(any()) }
+        verify(exactly = 0) { mockAmapHook.hook(any()) }
     }
 
     @Test

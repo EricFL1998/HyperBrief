@@ -20,21 +20,24 @@ import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
 
 /**
- * 官方 1:1 通勤路况小组件 (Commute 1x1 Widget)
- * - 顶部标题: 🚗 通勤路况 与 家 ➔ 公司
- * - 醒目大字耗时: 预计 28 分钟 (官方翡翠绿 Color(0xFF32B567))
- * - 路线与路况: 四环主路 · 畅通
- * - 避堵出发建议: 建议 08:35 前出发，避开早高峰
+ * 通勤路况小组件。数据来自高德 hook 回传，缺什么就不显示什么：
+ * 没有耗时不显示“28 分钟”，没有路线不显示路线胶囊，没有建议不显示建议条。
  */
 @Composable
 fun Commute1x1Widget(
     data: CommuteData = CommuteData(),
     modifier: Modifier = Modifier
 ) {
-    val duration = if (data.durationMinutes > 0) data.durationMinutes else 28
-    val route = if (data.routeName.isNotBlank()) data.routeName else "四环主路"
-    val condition = if (data.condition.isNotBlank()) data.condition else "畅通"
-    val suggestion = if (data.suggestion.isNotBlank()) data.suggestion else "建议 08:35 前出发，避开早高峰"
+    val hasDuration = data.durationMinutes > 0
+    val condition = data.condition
+    val route = data.routeName
+    if (!hasDuration && condition.isBlank() && route.isBlank() && data.suggestion.isBlank()) return
+
+    val conditionColor = when {
+        condition.contains("拥堵") || condition.contains("堵") -> androidx.compose.ui.graphics.Color(0xFFE53935)
+        condition.contains("缓行") -> androidx.compose.ui.graphics.Color(0xFFFB8C00)
+        else -> NowBriefColors.EmeraldGreen
+    }
 
     Card(
         modifier = modifier.fillMaxWidth(),
@@ -44,7 +47,6 @@ fun Commute1x1Widget(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            // 顶部栏: 🚗 通勤路况 + 家 ➔ 公司 路线指示
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -71,50 +73,47 @@ fun Commute1x1Widget(
                 }
             }
 
-            val conditionColor = when {
-                condition.contains("拥堵") || condition.contains("堵") -> androidx.compose.ui.graphics.Color(0xFFE53935)
-                condition.contains("缓行") -> androidx.compose.ui.graphics.Color(0xFFFB8C00)
-                else -> NowBriefColors.EmeraldGreen
-            }
-
-            // 大字路况用时与路线路况（颜色依路况拥堵度动态联动）
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.Bottom
             ) {
                 Text(
-                    text = "预计 $duration 分钟",
-                    fontSize = 24.sp,
+                    text = if (hasDuration) "预计 ${data.durationMinutes} 分钟" else "路况更新中",
+                    fontSize = if (hasDuration) 24.sp else 18.sp,
                     fontWeight = FontWeight.Bold,
                     color = conditionColor
                 )
 
-                Text(
-                    text = "$route · $condition",
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = conditionColor
-                )
+                val routeLine = listOf(route, condition).filter { it.isNotBlank() }.joinToString(" · ")
+                if (routeLine.isNotBlank()) {
+                    Text(
+                        text = routeLine,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = conditionColor
+                    )
+                }
             }
 
-            // 避堵建议提示卡槽
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(10.dp),
-                color = conditionColor.copy(alpha = 0.08f)
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+            if (data.suggestion.isNotBlank()) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(10.dp),
+                    color = conditionColor.copy(alpha = 0.08f)
                 ) {
-                    Text(
-                        text = "💡 $suggestion",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = NowBriefColors.TextPrimary
-                    )
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = "💡 ${data.suggestion}",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = NowBriefColors.TextPrimary
+                        )
+                    }
                 }
             }
         }

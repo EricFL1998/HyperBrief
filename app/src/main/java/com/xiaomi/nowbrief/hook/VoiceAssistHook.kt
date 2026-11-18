@@ -2,7 +2,6 @@ package com.xiaomi.nowbrief.hook
 
 import android.content.Context
 import com.xiaomi.nowbrief.data.source.VoiceStateProvider
-import android.app.AndroidAppHelper
 import de.robv.android.xposed.XC_MethodHook
 import de.robv.android.xposed.XposedBridge
 import de.robv.android.xposed.XposedHelpers
@@ -39,40 +38,16 @@ object VoiceAssistHookConfig {
 }
 
 /**
- * 跨进程读取主应用写入的静音/插播状态。
- * 主应用把状态放在 ContentProvider 里，voiceassist 进程通过 ContentResolver 读取。
+ * hook 侧缓存的远端状态：由 ContentObserver 更新，speak 路径不再做跨进程查询。
  */
-object VoiceStateSource {
-
-    fun fromContext(context: Context?): VoiceState {
-        if (context == null) return VoiceState()
-        return try {
-            context.contentResolver.query(VoiceStateProvider.CONTENT_URI, null, null, null, null)?.use { cursor ->
-                if (!cursor.moveToFirst()) return VoiceState()
-                val mutedIndex = cursor.getColumnIndex(VoiceStateProvider.COLUMN_MUTED)
-                val overrideIndex = cursor.getColumnIndex(VoiceStateProvider.COLUMN_OVERRIDE)
-                VoiceState(
-                    muted = mutedIndex >= 0 && cursor.getString(mutedIndex) == "1",
-                    speechOverride = if (overrideIndex >= 0) cursor.getString(overrideIndex).orEmpty() else ""
-                )
-            } ?: VoiceState()
-        } catch (_: Throwable) {
-            VoiceState()
-        }
-    }
-
-    fun currentApp(): VoiceState {
-        return try {
-            fromContext(AndroidAppHelper.currentApplication())
-        } catch (_: Throwable) {
-            VoiceState()
-        }
-    }
+object RemoteVoiceState {
+    @Volatile
+    var current: VoiceState = VoiceState()
 }
 
 class VoiceAssistSpeechHandler(
     private val config: VoiceAssistHookConfig = VoiceAssistHookConfig,
-    private val remoteState: () -> VoiceState = { VoiceStateSource.currentApp() }
+    private val remoteState: () -> VoiceState = { RemoteVoiceState.current }
 ) {
     fun processSpeak(text: String?): SpeakAction {
         val remote = runCatching { remoteState() }.getOrDefault(VoiceState())
@@ -131,12 +106,15 @@ open class TtsManagerHookCallback(
 }
 
 open class VoiceAssistHook(
-    private val handler: VoiceAssistSpeechHandler = VoiceAssistSpeechHandler()
+    private val handler: VoiceAssistSpeechHandler = VoiceAssistSpeechHandler(),
+    private val ttsHook: XiaoAiTtsHook = XiaoAiTtsHook()
 ) {
 
     open fun hook(classLoader: ClassLoader) {
         hookSpeechSynthesizer(classLoader)
         hookVoiceAssistFallback(classLoader)
+        // 真正的小爱发声实现（混淆类）由 TTS hook 接管
+        ttsHook.hook(classLoader)
     }
 
     private fun hookSpeechSynthesizer(classLoader: ClassLoader) {

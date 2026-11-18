@@ -141,8 +141,7 @@ class PreRenderCacheRoundTripTest {
                 timeSlot = TimeSlot.AFTERNOON,
                 cards = cards,
                 speechText = "测试播报",
-                generatedTimestamp = now,
-                isSampleData = true
+                generatedTimestamp = now
             )
         )
 
@@ -150,7 +149,6 @@ class PreRenderCacheRoundTripTest {
         assertEquals(TimeSlot.AFTERNOON, restored.timeSlot)
         assertEquals("测试播报", restored.speechText)
         assertEquals(now, restored.generatedTimestamp)
-        assertTrue(restored.isSampleData)
         assertEquals(cards.size, restored.cards.size)
 
         val meeting = restored.cards.filterIsInstance<MeetingCard>().single()
