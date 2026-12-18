@@ -17,3 +17,6 @@ output.json
 /.kotlin/
 /ls.png
 /ls[0-9]*.png
+/keystore.properties
+*.jks
+*.keystore
