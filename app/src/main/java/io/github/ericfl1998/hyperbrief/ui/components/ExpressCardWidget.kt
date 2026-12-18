@@ -66,7 +66,14 @@ fun ExpressCardWidget(
                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
             ) {
                 Text(
-                    text = "${parcels.size} 个待取",
+                    text = run {
+                        val arrived = parcels.count { it.isArrivedForPickup }
+                        val inTransit = parcels.size - arrived
+                        listOfNotNull(
+                            arrived.takeIf { it > 0 }?.let { "$it 个可取" },
+                            inTransit.takeIf { it > 0 }?.let { "$it 个在途" },
+                        ).joinToString(" · ")
+                    },
                     fontSize = 11.sp,
                     color = HyperBriefColors.TextSecondary,
                     maxLines = 1,

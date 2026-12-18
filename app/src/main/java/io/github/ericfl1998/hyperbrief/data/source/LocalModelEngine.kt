@@ -134,7 +134,7 @@ class LocalModelEngine(
             val prefs = context.getSharedPreferences(if (localEnabled) "hyperbrief_ai_plan_${preferred.api}" else "hyperbrief_ai_plan_cloud", Context.MODE_PRIVATE)
             val candidateKey = prompt.substringAfter("卡片候选=").replace(Regex(""""minutesAgo":-?\d+"""), "")
             val preferenceKey = "${feedback.hashCode()}:${profile.promptSummary.hashCode()}"
-            val key = "v8:$slot:$preferenceKey:${situation.cacheKey}:$candidateKey"
+            val key = "v9:$slot:$preferenceKey:${situation.cacheKey}:$candidateKey"
             val previousTime = prefs.getLong("time", 0)
             val memory = android.app.ActivityManager.MemoryInfo()
             val lowMemory = localEnabled && preferred == LocalModelBackend.MIMO && !io.github.ericfl1998.hyperbrief.BuildConfig.QWEN_ONLY &&

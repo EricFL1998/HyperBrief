@@ -336,8 +336,7 @@ class XiaoAiSpeechGenerator {
         is ExpressCard -> card.parcels.firstOrNull()?.let { parcel ->
             val courier = parcel.courier.removeSuffix("快递").ifBlank { "快递" }
             val count = card.parcels.size
-            val arrived = listOf("待取", "取件", "驿站", "快递柜", "丰巢", "已到", "到达")
-                .any { parcel.status.contains(it) }
+            val arrived = parcel.isArrivedForPickup
             if (arrived) "你有 $count 个${courier}快递已经到了，记得去取。"
             else "你有 $count 个${courier}快递在路上，记得留意取件。"
         }

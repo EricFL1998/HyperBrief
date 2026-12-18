@@ -103,6 +103,10 @@ data class ExpressParcel(
         get() = displayOnCard && !status.contains("已签收") && !status.contains("已完成") &&
             !status.contains("已取件") && !status.contains("已代收") && !status.contains("已取走") &&
             !status.contains("已送达")
+
+    val isArrivedForPickup: Boolean
+        get() = listOf("待取", "取件", "驿站", "快递柜", "丰巢", "已到", "到达")
+            .any { status.contains(it) }
 }
 
 data class ExpressCard(

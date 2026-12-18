@@ -49,11 +49,29 @@ class BriefingSituationTest {
         val situation = BriefingSituation.from(cards, now)
         assertTrue(situation.atHome)
         assertEquals(1, situation.pendingParcels)
+        assertEquals(1, situation.arrivedParcels)
+        assertTrue(situation.parcelStatusSummary.contains("已到可取"))
         assertFalse(situation.leavingSoon)
 
         val prompt = BriefingAiPlanner.buildPrompt(cards, TimeSlot.NIGHT, now, situation = situation)
         assertTrue(prompt.contains("可能已到家"))
         assertTrue(prompt.contains("把快递卡提到前面"))
+    }
+
+    @Test
+    fun `在途快递不能被场景信号描述为已到或待取`() {
+        val now = time(19)
+        val cards = listOf<BriefingCard>(
+            ExpressCard(parcels = listOf(ExpressParcel("ZTO1", "中通快递", status = "快递状态已更新，点击查看>>", displayOnCard = true)))
+        )
+        val situation = BriefingSituation.from(cards, now)
+        assertEquals(1, situation.pendingParcels)
+        assertEquals(0, situation.arrivedParcels)
+        assertTrue(situation.parcelStatusSummary.contains("在路上"))
+        assertFalse(situation.parcelStatusSummary.contains("已到可取"))
+        val prompt = BriefingAiPlanner.buildPrompt(cards, TimeSlot.NIGHT, now, situation = situation)
+        assertTrue(prompt.contains("路上/运输中"))
+        assertTrue(prompt.contains("绝不能对用户说到到了、待取或去驿站取件"))
     }
 
     @Test

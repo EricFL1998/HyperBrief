@@ -23,12 +23,17 @@ internal data class BriefingSituation(
     val atHome: Boolean = false,
     val homeReason: String = "",
     val pendingParcels: Int = 0,
+    val arrivedParcels: Int = 0,
     val parcelCouriers: List<String> = emptyList(),
+    val parcelStatusSummary: String = "",
     val weatherBad: Boolean = false,
     val weatherSummary: String = ""
 ) {
     val cacheKey: String
-        get() = listOf(leavingSoon, leaveBy / 60_000L, atHome, pendingParcels, weatherBad).joinToString(":")
+        get() = listOf(
+            leavingSoon, leaveBy / 60_000L, atHome, pendingParcels, arrivedParcels,
+            parcelStatusSummary.hashCode(), weatherBad
+        ).joinToString(":")
 
     fun promptText(now: Long): String = buildString {
         appendLine("当前场景信号（根据时间、日程、通勤、快递与天气推断）：")
@@ -39,14 +44,15 @@ internal data class BriefingSituation(
             appendLine("- 即将出门：否，接下来 2 小时内没有明确的出发安排。")
         }
         if (atHome) {
-            appendLine("- 居家状态：可能已到家（$homeReason）。如果有待取快递，请把快递卡提到前面，优先于音乐、新闻、活动等。")
+            appendLine("- 居家状态：可能已到家（$homeReason）。如果有未取快递，请把快递卡提到前面，优先于音乐、新闻、活动等。")
         } else {
             appendLine("- 居家状态：白天在外或无法判断居家，不因快递刻意抬高排序。")
         }
         if (pendingParcels > 0) {
-            appendLine("- 待取快递：$pendingParcels 个${if (parcelCouriers.isNotEmpty()) "（${parcelCouriers.joinToString("、")}）" else ""}。")
+            appendLine("- 未取快递：$pendingParcels 个，其中已明确到达驿站/快递柜待取 $arrivedParcels 个。明细：${parcelStatusSummary.ifBlank { parcelCouriers.joinToString("、") }}。")
+            appendLine("  注意：只有状态原文明确包含“待取/取件/驿站/快递柜/丰巢/已到/到达”时才算已到达；其余一律按“在路上/运输中”理解，绝不能对用户说到到了、待取或去驿站取件。")
         } else {
-            appendLine("- 待取快递：无。")
+            appendLine("- 未取快递：无。")
         }
         appendLine("- 天气情况：${weatherSummary.ifBlank { "无天气数据" }}${if (weatherBad) "（有雨雪/降温/预警等风险）" else ""}。")
     }.trim()
@@ -114,6 +120,14 @@ internal data class BriefingSituation(
 
             val parcels = cards.filterIsInstance<ExpressCard>().flatMap { it.parcels }.filter { it.isPendingPickup }
             val couriers = parcels.map { it.courier.removeSuffix("快递").ifBlank { "快递" } }.distinct().take(3)
+            val arrived = parcels.count { it.isArrivedForPickup }
+            val parcelStatusSummary = parcels.take(2).joinToString("；") { parcel ->
+                val label = if (parcel.isArrivedForPickup) "已到可取" else "在路上/运输中"
+                val courier = parcel.courier.ifBlank { "包裹" }
+                val status = parcel.status
+                    .replace("，点击查看>>", "").replace("点击查看>>", "").trim().take(24)
+                "$courier：$label${if (status.isNotBlank()) "（原文：$status）" else ""}"
+            }
 
             val weather = cards.filterIsInstance<WeatherCard>().firstOrNull()?.data
             val badKeywords = listOf("雨", "雪", "雷", "大风", "暴", "沙", "尘", "霾", "雾", "冰雹")
@@ -139,7 +153,9 @@ internal data class BriefingSituation(
                 atHome = atHome,
                 homeReason = homeReason,
                 pendingParcels = parcels.size,
+                arrivedParcels = arrived,
                 parcelCouriers = couriers,
+                parcelStatusSummary = parcelStatusSummary,
                 weatherBad = weatherBad,
                 weatherSummary = weatherSummary
             )
