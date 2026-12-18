@@ -28,7 +28,7 @@ object HealthWidgetParser {
     fun parse(raw: String?, provider: HealthProvider = HealthProvider.XIAOMI): HealthSnapshot? {
         val tokens = raw?.split('|')?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty()
         if (tokens.isEmpty()) return null
-        if ((provider == HealthProvider.SAMSUNG || tokens.any { it.startsWith("sleep_widget_deep_minutes=") }) && tokens.any { '=' in it }) return parseSamsungFields(tokens)
+        if (tokens.any { '=' in it }) return parseSamsungFields(tokens)
         if (provider != HealthProvider.XIAOMI) return parseProvider(tokens, provider)
 
         val ratios = extractRatios(tokens).take(3)

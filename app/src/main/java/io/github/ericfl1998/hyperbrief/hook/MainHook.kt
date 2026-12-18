@@ -75,7 +75,7 @@ class MainHook(
                 XposedBridge.log("[HyperBrief-Hook] Loading hook for Samsung Health widget: ${lpparam.processName}")
                 healthWidgetHook.hook(lpparam.classLoader, HealthProvider.SAMSUNG.key)
             }
-            PACKAGE_OPPO_HEALTH -> runGuarded("HealthWidgetHook") {
+            PACKAGE_OPPO_HEALTH, PACKAGE_OPPO_HEALTH_HEYTAP, PACKAGE_OPPO_HEALTH_OPLUS -> runGuarded("HealthWidgetHook") {
                 XposedBridge.log("[HyperBrief-Hook] Loading hook for OPPO Health widget: ${lpparam.processName}")
                 healthWidgetHook.hook(lpparam.classLoader, HealthProvider.OPPO.key)
             }
@@ -104,6 +104,8 @@ class MainHook(
         const val PACKAGE_HEALTH = "com.mi.health"
         const val PACKAGE_SAMSUNG_HEALTH = "com.sec.android.app.shealth"
         const val PACKAGE_OPPO_HEALTH = "com.coloros.health"
+        const val PACKAGE_OPPO_HEALTH_HEYTAP = "com.heytap.health"
+        const val PACKAGE_OPPO_HEALTH_OPLUS = "com.oplus.health"
         const val PACKAGE_VIVO_HEALTH = "com.vivo.health"
         const val PACKAGE_QQ_MUSIC = "com.tencent.qqmusic"
     }

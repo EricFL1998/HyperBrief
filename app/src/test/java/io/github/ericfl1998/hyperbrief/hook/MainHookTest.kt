@@ -117,6 +117,26 @@ class MainHookTest {
     }
 
     @Test
+    fun handleLoadPackage_whenPackageIsHeytapHealth_invokesHealthWidgetHook() {
+        val mockClassLoader = mockk<ClassLoader>(relaxed = true)
+        val param = createLoadPackageParam("com.heytap.health", mockClassLoader)
+
+        mainHook.handleLoadPackage(param)
+
+        verify(exactly = 1) { mockHealthWidgetHook.hook(mockClassLoader, "oppo") }
+    }
+
+    @Test
+    fun handleLoadPackage_whenPackageIsVivoHealth_invokesHealthWidgetHook() {
+        val mockClassLoader = mockk<ClassLoader>(relaxed = true)
+        val param = createLoadPackageParam("com.vivo.health", mockClassLoader)
+
+        mainHook.handleLoadPackage(param)
+
+        verify(exactly = 1) { mockHealthWidgetHook.hook(mockClassLoader, "vivo") }
+    }
+
+    @Test
     fun handleLoadPackage_whenPackageIsOther_doesNotInvokeAnyHook() {
         val mockClassLoader = mockk<ClassLoader>(relaxed = true)
         val param = createLoadPackageParam("com.android.settings", mockClassLoader)

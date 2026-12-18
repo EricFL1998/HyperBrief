@@ -99,6 +99,42 @@ class HealthWidgetParserTest {
     }
 
     @Test
+    fun `OPPO和vivo真实模型字段可解析为活动与睡眠数据`() {
+        val vivoActivity = HealthCursorFields.fromVivoDaily(
+            mapOf("step" to "6321", "stepTarget" to "8000", "calorie" to "245.6", "medHigh" to "32", "medHighTarget" to "60")
+        )
+        val vivoRings = HealthWidgetParser.parse(vivoActivity.joinToString("|"), HealthProvider.VIVO)?.rings
+        assertEquals(6321, vivoRings?.steps)
+        assertEquals(8000, vivoRings?.stepsTarget)
+        assertEquals(245, vivoRings?.calories)
+        assertEquals(32, vivoRings?.activeMinutes)
+        assertEquals(60, vivoRings?.activeMinutesTarget)
+
+        val vivoSleep = HealthCursorFields.fromVivoSleep(
+            mapOf("TOTAL_DURATION" to "2,7840,000", "DEEP_SLEEP_DURATION" to "67", "LIGHT_SLEEP_DURATION" to "252", "REM_SLEEP_DURATION" to "109", "AWAKE_DURATION" to "20", "SCORE" to "86")
+        )
+        val sleep = HealthWidgetParser.parse(vivoSleep.joinToString("|"), HealthProvider.VIVO)?.sleep
+        assertEquals(464, sleep?.durationMinutes)
+        assertEquals(86, sleep?.score)
+
+        val oppoActivity = HealthCursorFields.fromOppoActivity(mapOf("steps" to "5123", "step_goal" to "10000", "calories" to "188"))
+        val oppoRings = HealthWidgetParser.parse(oppoActivity.joinToString("|"), HealthProvider.OPPO)?.rings
+        assertEquals(5123, oppoRings?.steps)
+        assertEquals(10000, oppoRings?.stepsTarget)
+        assertEquals(188, oppoRings?.calories)
+
+        val oppoSleep = HealthCursorFields.fromOppoSleep(
+            mapOf("total_sleep_time" to "464", "total_deep_sleep_time" to "92", "total_lightly_sleep_time" to "280", "total_rem_time" to "92", "sleep_score" to "88")
+        )
+        val oppoRecord = HealthWidgetParser.parse(oppoSleep.joinToString("|"), HealthProvider.OPPO)?.sleep
+        assertEquals(464, oppoRecord?.durationMinutes)
+        assertEquals(92, oppoRecord?.deepSleepMinutes)
+        assertEquals(280, oppoRecord?.lightSleepMinutes)
+        assertEquals(92, oppoRecord?.remSleepMinutes)
+        assertEquals(88, oppoRecord?.score)
+    }
+
+    @Test
     fun `无关文本不生成数据`() {
         assertNull(HealthWidgetParser.parse("小米运动健康|查看详情|去运动"))
         assertNull(HealthWidgetParser.parse(null))
