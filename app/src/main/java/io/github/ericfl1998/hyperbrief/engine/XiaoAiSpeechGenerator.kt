@@ -309,6 +309,17 @@ class XiaoAiSpeechGenerator {
             details.takeIf { it.isNotEmpty() }?.joinToString("，", postfix = "。")
         }
         is WeatherCard -> buildWeatherText(card.data.condition, card.data.temp).takeIf { it.isNotBlank() }
+        is DestinationWeatherCard -> {
+            val place = card.destination.ifBlank { card.data.city.ifBlank { "目的地" } }
+            val range = if (card.data.tempMin != null && card.data.tempMax != null) {
+                " ${card.data.tempMin}~${card.data.tempMax}℃"
+            } else {
+                card.data.temp?.let { " $it℃" }.orEmpty()
+            }
+            val condition = card.data.condition.takeIf { it.isNotBlank() }?.let { "，${it}" }.orEmpty()
+            val advice = card.clothingAdvice.takeIf { it.isNotBlank() }?.let { "，${it.take(24)}" }.orEmpty()
+            "去${place}${card.dateLabel}${condition}${range}${advice}。".trim()
+        }
         is MeetingCard -> "你${relativeDay(card.startTime)} ${formatClock(card.startTime)} 有「${card.title.take(24)}」的安排，记得留意时间。"
         is TrainCard -> (
             "${formatDateTime(card.depTime)} 有 ${card.trainNo} 次列车行程。" +

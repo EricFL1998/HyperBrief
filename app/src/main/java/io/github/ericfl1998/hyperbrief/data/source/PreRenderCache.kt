@@ -85,6 +85,25 @@ class PreRenderCache(context: Context) {
                 put("aqiText", card.data.aqiText)
                 put("alert", card.data.alert)
             }
+            is DestinationWeatherCard -> obj.apply {
+                put("type", "destination_weather")
+                put("id", card.id)
+                put("destination", card.destination)
+                put("travelTime", card.travelTime)
+                put("dateLabel", card.dateLabel)
+                put("clothingAdvice", card.clothingAdvice)
+                put("daysAway", card.daysAway)
+                putNullableInt("temp", card.data.temp)
+                put("condition", card.data.condition)
+                putNullableInt("feelTemp", card.data.feelTemp)
+                put("wind", card.data.wind)
+                putNullableInt("tempMin", card.data.tempMin)
+                putNullableInt("tempMax", card.data.tempMax)
+                put("city", card.data.city)
+                putNullableInt("aqi", card.data.aqi)
+                put("aqiText", card.data.aqiText)
+                put("alert", card.data.alert)
+            }
             is SleepCard -> obj.apply {
                 put("type", "sleep")
                 put("id", card.id)
@@ -257,6 +276,26 @@ class PreRenderCache(context: Context) {
             )
             "weather" -> WeatherCard(
                 id = id,
+                data = WeatherData(
+                    temp = obj.optNullableInt("temp"),
+                    condition = obj.optString("condition"),
+                    feelTemp = obj.optNullableInt("feelTemp"),
+                    wind = obj.optString("wind"),
+                    tempMin = obj.optNullableInt("tempMin"),
+                    tempMax = obj.optNullableInt("tempMax"),
+                    city = obj.optString("city"),
+                    aqi = obj.optNullableInt("aqi"),
+                    aqiText = obj.optString("aqiText"),
+                    alert = obj.optString("alert")
+                )
+            )
+            "destination_weather" -> DestinationWeatherCard(
+                id = id,
+                destination = obj.optString("destination"),
+                travelTime = obj.optLong("travelTime"),
+                dateLabel = obj.optString("dateLabel"),
+                clothingAdvice = obj.optString("clothingAdvice"),
+                daysAway = obj.optInt("daysAway", 0),
                 data = WeatherData(
                     temp = obj.optNullableInt("temp"),
                     condition = obj.optString("condition"),

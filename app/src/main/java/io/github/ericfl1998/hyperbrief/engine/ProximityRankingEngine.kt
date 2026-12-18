@@ -2,6 +2,7 @@ package io.github.ericfl1998.hyperbrief.engine
 
 import io.github.ericfl1998.hyperbrief.data.model.BriefingCard
 import io.github.ericfl1998.hyperbrief.data.model.CommuteCard
+import io.github.ericfl1998.hyperbrief.data.model.DestinationWeatherCard
 import io.github.ericfl1998.hyperbrief.data.model.ExpressCard
 import io.github.ericfl1998.hyperbrief.data.model.FlightCard
 import io.github.ericfl1998.hyperbrief.data.model.MeetingCard
@@ -122,6 +123,7 @@ class ProximityRankingEngine {
                 is MeetingCard -> Pair(card.startTime, card.endTime)
                 is TrainCard -> Pair(card.depTime, card.arrTime)
                 is FlightCard -> Pair(card.depTime, card.arrTime)
+                is DestinationWeatherCard -> Pair(card.travelTime, card.travelTime)
                 else -> Pair(null, null)
             }
 
@@ -163,6 +165,7 @@ class ProximityRankingEngine {
             return when (card) {
                 is CommuteCard -> 450.0
                 is WeatherCard -> 400.0
+                is DestinationWeatherCard -> 390.0
                 is MijiaCard -> 380.0
                 is RainbowCard -> 350.0
                 is SleepCard -> 340.0
@@ -178,6 +181,7 @@ class ProximityRankingEngine {
             is MeetingCard -> 0.90
             is CommuteCard -> 0.82
             is WeatherCard -> 0.75
+            is DestinationWeatherCard -> 0.84
             is ExpressCard -> 0.68
             is MijiaCard -> 0.66
             is SleepCard -> 0.62
@@ -191,6 +195,7 @@ class ProximityRankingEngine {
                 is MeetingCard -> card.startTime
                 is TrainCard -> card.depTime
                 is FlightCard -> card.depTime
+                is DestinationWeatherCard -> card.travelTime
                 else -> null
             }
             if (eventStart != null) {
@@ -252,7 +257,7 @@ class ProximityRankingEngine {
             return when (slot) {
                 TimeSlot.MORNING -> when (card) {
                     is SleepCard, is WeatherCard, is CommuteCard, is MeetingCard,
-                    is TrainCard, is FlightCard -> 1.0
+                    is TrainCard, is FlightCard, is DestinationWeatherCard -> 1.0
                     is NewsCard -> 0.8
                     is MusicCard -> 0.75
                     is MijiaCard -> 0.7
@@ -260,7 +265,7 @@ class ProximityRankingEngine {
                     is RainbowCard -> 0.55
                 }
                 TimeSlot.AFTERNOON -> when (card) {
-                    is CommuteCard, is MeetingCard, is TrainCard, is FlightCard, is NewsCard -> 1.0
+                    is CommuteCard, is MeetingCard, is TrainCard, is FlightCard, is DestinationWeatherCard, is NewsCard -> 1.0
                     is WeatherCard -> 0.85
                     is RainbowCard -> 0.8
                     is MijiaCard -> 0.75
@@ -274,6 +279,7 @@ class ProximityRankingEngine {
                     is ExpressCard -> 0.55
                     is NewsCard -> 0.8
                     is MeetingCard, is TrainCard, is FlightCard -> 0.75
+                    is DestinationWeatherCard -> 0.85
                     is RainbowCard -> 0.7
                     is WeatherCard -> 0.6
                     is CommuteCard -> 0.35
@@ -282,13 +288,14 @@ class ProximityRankingEngine {
         }
 
         private fun isEventCard(card: BriefingCard): Boolean =
-            card is MeetingCard || card is TrainCard || card is FlightCard
+            card is MeetingCard || card is TrainCard || card is FlightCard || card is DestinationWeatherCard
 
         private fun interestKey(card: BriefingCard): String = when (card) {
             is MeetingCard -> "meeting"
             is TrainCard, is FlightCard -> "travel"
             is CommuteCard -> "commute"
             is WeatherCard -> "weather"
+            is DestinationWeatherCard -> "travel"
             is SleepCard -> "sleep"
             is MijiaCard -> "mijia"
             is MusicCard -> "music"
@@ -301,6 +308,7 @@ class ProximityRankingEngine {
             is MeetingCard, is TrainCard, is FlightCard -> "schedule"
             is SleepCard, is RainbowCard -> "wellness"
             is WeatherCard -> "weather"
+            is DestinationWeatherCard -> "travel"
             is CommuteCard -> "commute"
             is MijiaCard -> "home"
             is ExpressCard -> "home"

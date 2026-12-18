@@ -106,6 +106,7 @@ internal data class FocusNotificationPayload(
                 now = now
             )
             is WeatherCard -> weatherDigest(card.data)
+            is DestinationWeatherCard -> destinationWeatherDigest(card)
             is SleepCard -> sleepDigest(card.data)
             is RainbowCard -> activityDigest(card.data)
             is CommuteCard -> commuteDigest(card)
@@ -135,6 +136,18 @@ internal data class FocusNotificationPayload(
                 if (card.location.isNotBlank()) add("地点：${card.location.trim().take(40)}")
             }
             return Digest("$prefix · ${card.title.trim().take(22)}", parts.joinToString("，"))
+        }
+
+        private fun destinationWeatherDigest(card: DestinationWeatherCard): Digest? {
+            val place = card.destination.ifBlank { card.data.city.ifBlank { return null } }
+            val range = if (card.data.tempMin != null && card.data.tempMax != null) {
+                "${card.data.tempMin}~${card.data.tempMax}℃"
+            } else {
+                card.data.temp?.let { " ${it}℃" }.orEmpty()
+            }
+            val condition = card.data.condition.takeIf { it.isNotBlank() }?.let { " ${it.take(12)}" }.orEmpty()
+            val advice = card.clothingAdvice.takeIf { it.isNotBlank() }?.let { "，${it.take(40)}" }.orEmpty()
+            return Digest("目的地天气 · ${place.take(14)}", "${card.dateLabel}${condition}$range$advice".trim())
         }
 
         private fun travelDigest(
@@ -330,6 +343,7 @@ internal data class FocusNotificationPayload(
             is MeetingCard -> "日程"
             is TrainCard, is FlightCard -> "出行"
             is WeatherCard -> "天气"
+            is DestinationWeatherCard -> "目的地天气"
             is SleepCard -> "睡眠"
             is RainbowCard -> "活动"
             is CommuteCard -> "通勤"

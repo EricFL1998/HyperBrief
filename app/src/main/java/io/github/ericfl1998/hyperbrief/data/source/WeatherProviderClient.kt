@@ -10,6 +10,13 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 import java.nio.charset.Charset
+import java.time.Instant
+import java.time.ZoneId
+import java.time.temporal.ChronoUnit
+import kotlin.math.asin
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlin.math.sqrt
 
 /**
  * 小米天气 provider（`com.miui.weather2`，authorities: `weather;weatherinfo`）把温度、AQI
@@ -204,6 +211,45 @@ internal object XiaomiWeatherApi {
         )
     }.getOrNull()
 
+    fun parseWeatherForDay(raw: String, cityName: String = "", dayIndex: Int = 0): WeatherData? = runCatching {
+        val root = JSONObject(raw)
+        val daily = root.optJSONObject("forecastDaily") ?: return@runCatching null
+        val temps = daily.optJSONObject("temperature")?.optJSONArray("value") ?: return@runCatching null
+        if (temps.length() == 0) return@runCatching null
+        val idx = dayIndex.coerceIn(0, temps.length() - 1)
+        val dayTemp = temps.optJSONObject(idx) ?: return@runCatching null
+        val high = dayTemp.optString("from").toIntOrNull() ?: return@runCatching null
+        val low = dayTemp.optString("to").toIntOrNull() ?: high
+        val weatherArr = daily.optJSONObject("weather")?.optJSONArray("value")
+        val dayWeather = weatherArr?.optJSONObject(idx.coerceIn(0, (weatherArr.length() - 1).coerceAtLeast(0)))
+        val from = weatherText(dayWeather?.optString("from"))
+        val to = weatherText(dayWeather?.optString("to"))
+        val condition = when {
+            from.isBlank() && to.isBlank() -> ""
+            from == to || to.isBlank() -> from
+            from.isBlank() -> to
+            else -> "${from}转${to}"
+        }
+        val windNode = daily.optJSONObject("wind")
+        val windSpeed = windNode?.optJSONObject("speed")?.optJSONArray("value")?.optJSONObject(idx)?.optString("from")
+        val windDir = windNode?.optJSONObject("direction")?.optJSONArray("value")?.optJSONObject(idx)?.optString("from")
+        val aqiArr = daily.optJSONObject("aqi")?.optJSONArray("value")
+        val aqi = aqiArr?.optInt(idx)?.takeIf { it > 0 }
+            ?: root.optJSONObject("aqi")?.optString("aqi")?.toIntOrNull()
+        val alert = parseAlert(root.optJSONArray("alerts"))
+        WeatherData(
+            temp = high,
+            condition = condition,
+            wind = windText(windSpeed, windDir),
+            tempMin = low,
+            tempMax = high,
+            city = cityName.trim(),
+            aqi = aqi,
+            aqiText = WeatherRowMapper.aqiTextOf(aqi),
+            alert = alert
+        )
+    }.getOrNull()
+
     fun parseAlert(alerts: JSONArray?): String {
         if (alerts == null || alerts.length() == 0) return ""
         val parts = (0 until alerts.length()).mapNotNull { index ->
@@ -237,9 +283,9 @@ internal object XiaomiWeatherApi {
     fun citySearchUrl(cityName: String): String =
         "$BASE/location/city/search?name=${urlEncode(cityName)}&locale=zh_cn"
 
-    fun weatherUrl(city: XiaomiWeatherCity): String =
+    fun weatherUrl(city: XiaomiWeatherCity, days: Int = 7): String =
         "$BASE/weather/all?latitude=${urlEncode(city.latitude)}&longitude=${urlEncode(city.longitude)}" +
-            "&locationKey=${urlEncode(city.locationKey)}&days=5&appKey=$APP_KEY&sign=$SIGN&isGlobal=false&locale=zh_cn"
+            "&locationKey=${urlEncode(city.locationKey)}&days=$days&appKey=$APP_KEY&sign=$SIGN&isGlobal=false&locale=zh_cn"
 
     fun citySearch(cityName: String): XiaomiWeatherCity? {
         val raw = httpGet(citySearchUrl(cityName)) ?: return null
@@ -249,6 +295,11 @@ internal object XiaomiWeatherApi {
     fun weather(city: XiaomiWeatherCity): WeatherData? {
         val raw = httpGet(weatherUrl(city)) ?: return null
         return parseWeather(raw, city.name)
+    }
+
+    fun weatherForDay(city: XiaomiWeatherCity, dayIndex: Int): WeatherData? {
+        val raw = httpGet(weatherUrl(city, days = 7)) ?: return null
+        return parseWeatherForDay(raw, city.name, dayIndex)
     }
 
     fun ipCity(): String? {
@@ -287,11 +338,13 @@ class WeatherProviderClient(
     private val context: Context,
     private val weatherFetcher: (XiaomiWeatherCity) -> WeatherData? = XiaomiWeatherApi::weather,
     private val ipCityResolver: () -> String? = XiaomiWeatherApi::ipCity,
-    private val cityResolver: (String) -> XiaomiWeatherCity? = XiaomiWeatherApi::citySearch
+    private val cityResolver: (String) -> XiaomiWeatherCity? = XiaomiWeatherApi::citySearch,
+    private val dayWeatherFetcher: (XiaomiWeatherCity, Int) -> WeatherData? = XiaomiWeatherApi::weatherForDay
 ) {
 
     private val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     private val lock = Any()
+    private val destinationCache = mutableMapOf<String, Pair<Long, DestinationWeatherInfo>>()
 
     fun getWeather(): WeatherData? = synchronized(lock) {
         val now = System.currentTimeMillis()
@@ -334,6 +387,61 @@ class WeatherProviderClient(
         return saved
     }
 
+    fun getDestinationWeather(
+        destination: String,
+        travelTime: Long,
+        now: Long = System.currentTimeMillis()
+    ): DestinationWeatherInfo? = synchronized(lock) {
+        val cleaned = destination.trim()
+            .substringBefore("(").substringBefore("（")
+            .removeSuffix("站").trim()
+        if (cleaned.isBlank() || travelTime <= now) return null
+        val zone = ZoneId.systemDefault()
+        val travelDate = Instant.ofEpochMilli(travelTime).atZone(zone).toLocalDate()
+        val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
+        val daysAway = ChronoUnit.DAYS.between(today, travelDate).toInt()
+        if (daysAway !in 0..6) return null
+
+        val key = "$cleaned:$travelDate"
+        destinationCache[key]?.let { (savedAt, info) ->
+            if (now - savedAt in 0..DESTINATION_CACHE_TTL_MS) return info
+        }
+
+        val candidates = listOf(
+            cleaned,
+            cleaned.removeSuffix("站"),
+            cleaned.removeSuffix("机场"),
+            cleaned.removeSuffix("航站楼")
+        ).map { it.trim() }.filter { it.isNotBlank() }.distinct()
+        val destCity = candidates.firstNotNullOfOrNull { cityResolver(it) } ?: return null
+        val localCity = resolveCity(now)
+        if (localCity != null && localCity.name == destCity.name) return null
+        val distanceKm = haversineKm(
+            localCity?.latitude?.toDoubleOrNull(), localCity?.longitude?.toDoubleOrNull(),
+            destCity.latitude.toDoubleOrNull(), destCity.longitude.toDoubleOrNull()
+        )
+        if (distanceKm != null && distanceKm < DESTINATION_MIN_DISTANCE_KM) return null
+
+        val data = dayWeatherFetcher(destCity, daysAway) ?: return null
+        val info = DestinationWeatherInfo(
+            destinationName = cleaned,
+            cityName = destCity.name,
+            daysAway = daysAway,
+            travelTime = travelTime,
+            dateLabel = when (daysAway) {
+                0 -> "今天"
+                1 -> "明天"
+                2 -> "后天"
+                else -> "${travelDate.monthValue}月${travelDate.dayOfMonth}日"
+            },
+            data = data,
+            clothingAdvice = ClothingAdvisor.advise(data, daysAway)
+        )
+        destinationCache[key] = now to info
+        if (destinationCache.size > 8) destinationCache.remove(destinationCache.keys.first())
+        info
+    }
+
     private fun saveCache(data: WeatherData, now: Long) {
         prefs.edit()
             .putString(KEY_CACHE, WeatherSnapshotCodec.encode(data))
@@ -350,7 +458,19 @@ class WeatherProviderClient(
         private const val CACHE_TTL_MS = 10 * 60 * 1000L
         private const val STALE_TTL_MS = 6 * 60 * 60 * 1000L
         private const val CITY_TTL_MS = 24 * 60 * 60 * 1000L
+        private const val DESTINATION_CACHE_TTL_MS = 30 * 60 * 1000L
+        private const val DESTINATION_MIN_DISTANCE_KM = 60.0
     }
+}
+
+internal fun haversineKm(lat1: Double?, lon1: Double?, lat2: Double?, lon2: Double?): Double? {
+    if (lat1 == null || lon1 == null || lat2 == null || lon2 == null) return null
+    val earthRadiusKm = 6371.0
+    val dLat = Math.toRadians(lat2 - lat1)
+    val dLon = Math.toRadians(lon2 - lon1)
+    val a = sin(dLat / 2) * sin(dLat / 2) +
+        cos(Math.toRadians(lat1)) * cos(Math.toRadians(lat2)) * sin(dLon / 2) * sin(dLon / 2)
+    return earthRadiusKm * 2 * asin(sqrt(a.coerceIn(0.0, 1.0)))
 }
 
 internal fun Cursor.valueAsString(column: String): String? {

@@ -42,8 +42,9 @@ internal object BriefingAiPlanner {
             3. 马上要出发（30 分钟内）：通勤卡排第一，目标行程/日程卡紧随其后，天气卡紧随其后。
             4. 刚到家且没有紧急出行：日程、米家建议、次日安排或适合放松的音乐/新闻可以适当提前。
             5. 新闻、音乐、活动、睡眠卡作为补充，不要长期压过上述场景重点；但用户长期偏好仍应影响同类卡片内部的顺序。
+            6. 有远途火车或航班时保留“目的地天气”卡，并让它紧邻对应的行程卡；在 speech 中自然带出目的地天气和穿衣建议，尤其出发前一天或当天。
             只返回 JSON 对象，字段 cards、music、news 是按优先级排列的字符串 ID 数组，speech 是一段自然口语化的中文生活播报。示例结构：{"cards":["c0","c1"],"music":["m0","m1"],"news":["n0"],"speech":"你有 1 个中通快递在路上，明天 18:50 还要去看电影，记得留意时间。"}。未选择音乐或新闻卡片时对应数组为空。
-            speech 要求：像朋友提醒一样自然口语，最多 2 到 3 句、不超过 90 字；结合当前场景只简述当下最重要且即将发生的事，例如要出门时提醒天气、快递状态、明后天有航班或火车、即将开始的日程或电影、值得听的歌或看的要闻；不要逐条复述所有卡片，不要出现“卡片”“日程卡片”“快递动态”等标签词、列表符号或“置顶”，不要编造候选里没有的内容。快递状态必须严格依据原文：只有明确到达驿站/快递柜/待取件时才能说“到了/去取”，否则只能说“在路上/还在运输/留意物流”。如果出行卡有建议出发时间，要在 speech 里自然带出。
+            speech 要求：像朋友提醒一样自然口语，最多 2 到 3 句、不超过 90 字；结合当前场景只简述当下最重要且即将发生的事，例如要出门时提醒天气、快递状态、明后天有航班或火车及目的地穿衣、即将开始的日程或电影、值得听的歌或看的要闻；不要逐条复述所有卡片，不要出现“卡片”“日程卡片”“快递动态”等标签词、列表符号或“置顶”，不要编造候选里没有的内容。快递状态必须严格依据原文：只有明确到达驿站/快递柜/待取件时才能说“到了/去取”，否则只能说“在路上/还在运输/留意物流”。如果出行卡有建议出发时间，要在 speech 里自然带出。
             卡片候选=$catalog
             歌曲候选=$songs
             新闻候选=$articles
@@ -139,6 +140,10 @@ internal object BriefingAiPlanner {
                 }
             is WeatherCard -> obj.put("type", "天气").put("temperature", card.data.temp).put("condition", card.data.condition).put("alert", card.data.alert)
                 .put("city", card.data.city).put("low", card.data.tempMin).put("high", card.data.tempMax)
+            is DestinationWeatherCard -> obj.put("type", "目的地天气").put("destination", card.destination)
+                .put("city", card.data.city).put("date", card.dateLabel).put("daysAway", card.daysAway)
+                .put("condition", card.data.condition).put("low", card.data.tempMin).put("high", card.data.tempMax)
+                .put("wind", card.data.wind).put("alert", card.data.alert).put("clothing", card.clothingAdvice.take(120))
             is SleepCard -> obj.put("type", "睡眠").put("score", card.data.score).put("minutes", card.data.durationMinutes)
                 .put("deep", card.data.deepSleepMinutes).put("light", card.data.lightSleepMinutes).put("rem", card.data.remSleepMinutes).put("awake", card.data.awakeMinutes)
             is RainbowCard -> obj.put("type", "活动").put("steps", card.data.steps).put("target", card.data.stepsTarget)

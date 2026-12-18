@@ -340,6 +340,7 @@ fun BriefingScreen(
                                 is RainbowCard -> HealthActivityCard(card = card, backdrop = backdrop)
                                 is SleepCard -> HealthSleepCard(card = card, backdrop = backdrop)
                                 is WeatherCard -> Weather1x1Widget(data = card.data, backdrop = backdrop)
+                                is DestinationWeatherCard -> DestinationWeatherCardWidget(card = card, backdrop = backdrop)
                                 is CommuteCard -> Commute1x1Widget(
                                     data = card.data,
                                     backdrop = backdrop,

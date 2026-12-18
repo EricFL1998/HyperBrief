@@ -163,6 +163,9 @@ class BriefingRepository(
                 )
             }
         }
+        val destinationWeather = if (travel != null && travel.depTime > now && travel.toStation.isNotBlank()) {
+            weatherClient.getDestinationWeather(travel.toStation, travel.depTime, now)
+        } else null
         val travelCommuteCard = travelCommuteCard(
             travel = travel,
             travelId = travelId,
@@ -230,6 +233,17 @@ class BriefingRepository(
             meetingCommuteCard?.let { add(it) }
             commuteCard?.let { add(it) }
             travelCard?.let { add(it) }
+            destinationWeather?.let { info ->
+                add(DestinationWeatherCard(
+                    id = "destination_weather",
+                    destination = info.destinationName,
+                    travelTime = info.travelTime,
+                    dateLabel = info.dateLabel,
+                    data = info.data.copy(city = info.cityName),
+                    clothingAdvice = info.clothingAdvice,
+                    daysAway = info.daysAway
+                ))
+            }
             meetingCard?.let { add(it) }
             mijiaCard?.let { add(it) }
             musicCard?.let { add(it) }
@@ -337,6 +351,7 @@ class BriefingRepository(
         is WeatherCard -> preferences.isCardVisible(BriefingPreferences.CARD_WEATHER)
         is CommuteCard -> card.targetId.isNotBlank() || preferences.isCardVisible(BriefingPreferences.CARD_COMMUTE)
         is TrainCard, is FlightCard -> preferences.isCardVisible(BriefingPreferences.CARD_TRAVEL)
+        is DestinationWeatherCard -> preferences.isCardVisible(BriefingPreferences.CARD_DESTINATION_WEATHER)
         is MijiaCard -> preferences.isCardVisible(BriefingPreferences.CARD_MIJIA)
         is MusicCard -> preferences.isCardVisible(BriefingPreferences.CARD_MUSIC)
         is NewsCard -> preferences.isCardVisible(BriefingPreferences.CARD_NEWS)

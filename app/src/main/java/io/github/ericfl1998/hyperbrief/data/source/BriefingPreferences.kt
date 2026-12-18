@@ -132,6 +132,7 @@ class BriefingPreferences(context: Context) {
         const val CARD_MUSIC = "music"
         const val CARD_NEWS = "news"
         const val CARD_EXPRESS = "express"
+        const val CARD_DESTINATION_WEATHER = "destination_weather"
 
         private fun normalizeReminderTimes(values: List<String>): List<String> = values
             .map { parseTimeOrDefault(it, -1) }

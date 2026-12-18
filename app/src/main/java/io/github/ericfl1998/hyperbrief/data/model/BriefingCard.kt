@@ -53,6 +53,16 @@ data class WeatherCard(
     val data: WeatherData = WeatherData()
 ) : BriefingCard
 
+data class DestinationWeatherCard(
+    override val id: String = "destination_weather",
+    val destination: String,
+    val travelTime: Long,
+    val dateLabel: String = "",
+    val data: WeatherData = WeatherData(),
+    val clothingAdvice: String = "",
+    val daysAway: Int = 0
+) : BriefingCard
+
 data class SleepCard(
     override val id: String = "sleep",
     val data: SleepRecord = SleepRecord(),

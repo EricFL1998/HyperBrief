@@ -112,6 +112,7 @@ fun SettingsScreen(onBack: () -> Unit) {
     var showMusic by remember { mutableStateOf(prefs.isCardVisible(BriefingPreferences.CARD_MUSIC)) }
     var showNews by remember { mutableStateOf(prefs.isCardVisible(BriefingPreferences.CARD_NEWS)) }
     var showExpress by remember { mutableStateOf(prefs.isCardVisible(BriefingPreferences.CARD_EXPRESS)) }
+    var showDestinationWeather by remember { mutableStateOf(prefs.isCardVisible(BriefingPreferences.CARD_DESTINATION_WEATHER)) }
 
     Box(modifier = Modifier.fillMaxSize()) {
         BriefingBackground(
@@ -366,6 +367,15 @@ fun SettingsScreen(onBack: () -> Unit) {
                                 onCheckedChange = {
                                     showWeather = it
                                     prefs.setCardVisible(BriefingPreferences.CARD_WEATHER, it)
+                                },
+                            )
+                            SettingSwitchRow(
+                                title = "目的地天气",
+                                subtitle = "远途出行目的地的天气与穿衣推荐",
+                                checked = showDestinationWeather,
+                                onCheckedChange = {
+                                    showDestinationWeather = it
+                                    prefs.setCardVisible(BriefingPreferences.CARD_DESTINATION_WEATHER, it)
                                 },
                             )
                             SettingSwitchRow(

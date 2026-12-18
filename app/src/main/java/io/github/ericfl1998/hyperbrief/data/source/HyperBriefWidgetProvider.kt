@@ -72,6 +72,11 @@ class HyperBriefWidgetProvider : AppWidgetProvider() {
             is TrainCard -> "${formatTime(card.depTime)} ${card.trainNo} ${card.fromStation}→${card.toStation}".trim()
             is FlightCard -> "${formatTime(card.depTime)} ${card.flightNo} ${card.depAirport}→${card.arrAirport}".trim()
             is io.github.ericfl1998.hyperbrief.data.model.WeatherCard -> card.data.temp?.let { "${card.data.city} $it℃" }
+            is io.github.ericfl1998.hyperbrief.data.model.DestinationWeatherCard -> listOfNotNull(
+                card.destination.takeIf { it.isNotBlank() },
+                card.data.tempMin?.takeIf { card.data.tempMax != null }?.let { "${it}~${card.data.tempMax}℃" },
+                "穿衣"
+            ).joinToString(" ")
             is io.github.ericfl1998.hyperbrief.data.model.SleepCard -> card.data.durationMinutes.takeIf { it > 0 }
                 ?.let { "${it / 60}h ${it % 60}m 睡眠" }
             is io.github.ericfl1998.hyperbrief.data.model.MijiaCard -> card.data.actionName.ifBlank { card.data.suggestionText }

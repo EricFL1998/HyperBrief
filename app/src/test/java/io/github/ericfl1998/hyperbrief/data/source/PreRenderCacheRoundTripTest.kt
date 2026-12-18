@@ -104,6 +104,23 @@ class PreRenderCacheRoundTripTest {
                     alert = "寒潮蓝色预警"
                 )
             ),
+            DestinationWeatherCard(
+                destination = "上海虹桥",
+                travelTime = now + 86_400_000L,
+                dateLabel = "明天",
+                data = WeatherData(
+                    temp = 9,
+                    condition = "小雨转阴",
+                    wind = "东北风 12km/h",
+                    tempMin = 4,
+                    tempMax = 9,
+                    city = "上海市",
+                    aqi = 55,
+                    aqiText = "良"
+                ),
+                clothingAdvice = "厚外套或大衣，有雨，记得带伞",
+                daysAway = 1
+            ),
             SleepCard(
                 data = SleepRecord(
                     score = 82,
@@ -209,6 +226,17 @@ class PreRenderCacheRoundTripTest {
         assertEquals(-2, weather.feelTemp)
         assertEquals(42, weather.aqi)
         assertEquals("寒潮蓝色预警", weather.alert)
+
+        val destinationWeather = restored.cards.filterIsInstance<DestinationWeatherCard>().single()
+        assertEquals("上海虹桥", destinationWeather.destination)
+        assertEquals(now + 86_400_000L, destinationWeather.travelTime)
+        assertEquals("明天", destinationWeather.dateLabel)
+        assertEquals("上海市", destinationWeather.data.city)
+        assertEquals("小雨转阴", destinationWeather.data.condition)
+        assertEquals(4, destinationWeather.data.tempMin)
+        assertEquals(9, destinationWeather.data.tempMax)
+        assertEquals("厚外套或大衣，有雨，记得带伞", destinationWeather.clothingAdvice)
+        assertEquals(1, destinationWeather.daysAway)
 
         val mijia = restored.cards.filterIsInstance<MijiaCard>().single().data
         assertEquals("关闭客厅的电脑", mijia.actionName)
