@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -30,7 +29,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.ericfl1998.hyperbrief.data.model.MeetingCard
 import io.github.ericfl1998.hyperbrief.ui.theme.HyperBriefColors
-import io.github.ericfl1998.hyperbrief.ui.theme.HyperBriefDimensions
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.Backdrop
 import java.text.SimpleDateFormat
@@ -38,8 +36,7 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * 三星 Now brief 日历卡片 (suggestion_ui_view_calendar_base)：
- * 260dp 高度，底部对齐 26sp 开始时间、4dp 竖分隔线、12sp 时长，以及 22sp 日程标题。
+ * 日历卡片随日程内容调整高度，显示开始时间、时长、标题与地点。
  */
 @Composable
 fun MeetingCardWidget(
@@ -66,10 +63,10 @@ fun MeetingCardWidget(
 
     HyperBriefGlassCard(
         backdrop = backdrop,
-        modifier = modifier.height(HyperBriefDimensions.CalendarCardHeight),
-        contentPadding = PaddingValues(start = 16.dp, top = 14.dp, end = 16.dp, bottom = 20.dp),
+        modifier = modifier,
+        contentPadding = PaddingValues(start = 16.dp, top = 14.dp, end = 16.dp, bottom = 16.dp),
     ) {
-        Column(modifier = Modifier.fillMaxSize()) {
+        Column(modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -100,7 +97,7 @@ fun MeetingCardWidget(
                 }
             }
 
-            Spacer(modifier = Modifier.weight(1f))
+            Spacer(modifier = Modifier.height(12.dp))
 
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(

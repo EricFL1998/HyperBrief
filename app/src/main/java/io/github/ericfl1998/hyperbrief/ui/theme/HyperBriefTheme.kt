@@ -63,7 +63,6 @@ object HyperBriefDimensions {
 
     // Samsung card dimensions
     val WeatherCardHeight: Dp = 120.dp
-    val CalendarCardHeight: Dp = 260.dp
     val SleepContentMinHeight: Dp = 97.dp
     val MusicArtworkSize: Dp = 110.dp
 
