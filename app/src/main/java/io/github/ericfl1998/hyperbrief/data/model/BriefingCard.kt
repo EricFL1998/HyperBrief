@@ -90,6 +90,26 @@ data class CommuteCard(
     val leaveByTime: Long = 0L
 ) : BriefingCard
 
+data class ExpressParcel(
+    val order: String,
+    val courier: String,
+    val companyCode: String = "",
+    val provider: String = "",
+    val status: String = "",
+    val updatedAt: Long = 0L,
+    val displayOnCard: Boolean = false
+) {
+    val isPendingPickup: Boolean
+        get() = displayOnCard && !status.contains("已签收") && !status.contains("已完成") &&
+            !status.contains("已取件") && !status.contains("已代收") && !status.contains("已取走") &&
+            !status.contains("已送达")
+}
+
+data class ExpressCard(
+    override val id: String = "express",
+    val parcels: List<ExpressParcel> = emptyList()
+) : BriefingCard
+
 data class SleepRecord(
     val score: Int = 0,
     val durationMinutes: Int = 0,

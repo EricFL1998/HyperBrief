@@ -22,7 +22,7 @@ class XiaoAiSpeechGeneratorTest {
         assertTrue(summary.contains("2101 步"))
         assertFalse(summary.contains("睡眠"))
         assertTrue(summary.contains("Close to You"))
-        assertTrue(summary.contains("科技报道"))
+        assertFalse("简报不应把所有卡片都复述一遍", summary.contains("科技报道"))
         assertTrue(summary.indexOf("2101 步") < summary.indexOf("Close to You"))
         assertFalse(summary.contains("猜你喜欢"))
 
@@ -244,6 +244,23 @@ class XiaoAiSpeechGeneratorTest {
         assertTrue(speech.contains("路况缓行"))
         assertTrue(speech.contains("16:25"))
         assertTrue(speech.contains("从家里出发"))
+    }
+
+    @Test
+    fun `快递与日程的兜底总结使用自然口语`() {
+        val exp = io.github.ericfl1998.hyperbrief.data.model.ExpressCard(
+            parcels = listOf(io.github.ericfl1998.hyperbrief.data.model.ExpressParcel(
+                "ZTO1", "中通快递", status = "快递状态已更新", displayOnCard = true
+            ))
+        )
+        val text = generator.generateFromCards(TimeSlot.AFTERNOON, listOf(exp))
+        assertTrue(text.contains("你有 1 个中通快递在路上"))
+        assertTrue(text.contains("留意取件"))
+
+        val normalized = generator.normalizeModelSpeech("  ## 你有2个快递在路上，明天要去看电影 ")
+        assertTrue(normalized.contains("你有2个快递在路上"))
+        assertFalse(normalized.contains("##"))
+        assertTrue(normalized.endsWith("。"))
     }
 
     @Test

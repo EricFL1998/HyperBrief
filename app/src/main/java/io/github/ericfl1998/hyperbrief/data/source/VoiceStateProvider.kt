@@ -110,18 +110,6 @@ class VoiceStateProvider : ContentProvider() {
                     result(accepted = true)
                 }
             }
-            METHOD_WEATHER -> {
-                val raw = arg.orEmpty().trim()
-                if (callingPackage != "com.miui.weather2" || raw.isEmpty()) {
-                    result(accepted = false)
-                } else {
-                    if (HookDataCache(context).readWeather() != raw) {
-                        HookDataCache(context).saveWeather(raw)
-                        AlarmRefreshTrigger.request(context, notify = false)
-                    }
-                    result(accepted = true)
-                }
-            }
             METHOD_HEALTH_WIDGET -> {
                 val raw = arg.orEmpty().trim()
                 val providerKey = extras?.getString(EXTRA_PROVIDER_KEY, HealthProvider.XIAOMI.key)
@@ -134,6 +122,15 @@ class VoiceStateProvider : ContentProvider() {
                     if (changed && BriefingPreferences(context).healthProvider.key == providerKey) {
                         AlarmRefreshTrigger.request(context, notify = false)
                     }
+                    result(accepted = true)
+                }
+            }
+            METHOD_EXPRESS -> {
+                if (callingPackage != "com.miui.personalassistant" || arg.isNullOrBlank()) {
+                    result(accepted = false)
+                } else {
+                    val changed = runCatching { HookDataCache(context).saveExpress(arg) }.getOrDefault(false)
+                    if (changed) AlarmRefreshTrigger.request(context, notify = false)
                     result(accepted = true)
                 }
             }
@@ -317,10 +314,10 @@ class VoiceStateProvider : ContentProvider() {
         const val METHOD_HYPERMIND = "hypermind"
         const val METHOD_COMMUTE = "commute"
         const val METHOD_COMMUTE_ROUTE = "commute_route"
+        const val METHOD_EXPRESS = "express_snapshot"
         const val METHOD_TRAVEL = "travel_snapshot"
         const val METHOD_MIJIA_DEVICES = "mijia_devices"
         const val METHOD_HEALTH_WIDGET = "health_widget"
-        const val METHOD_WEATHER = "weather"
         const val METHOD_MUSIC_RECOMMENDATION = "music_recommendation"
         const val METHOD_LOCAL_MODEL_REQUEST = "local_model_request"
         const val METHOD_LOCAL_MODEL_RESPONSE = "local_model_response"

@@ -79,6 +79,7 @@ class HyperBriefWidgetProvider : AppWidgetProvider() {
             is io.github.ericfl1998.hyperbrief.data.model.NewsCard -> card.data.title
             is io.github.ericfl1998.hyperbrief.data.model.CommuteCard -> card.data.routeName.ifBlank { null }
             is io.github.ericfl1998.hyperbrief.data.model.RainbowCard -> "步数 ${card.data.steps}"
+            is io.github.ericfl1998.hyperbrief.data.model.ExpressCard -> "快递 ${card.parcels.size} 个"
         }
 
         private fun formatTime(timestamp: Long): String =

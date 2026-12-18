@@ -12,7 +12,6 @@ class MainHook(
     internal val hyperMindHook: HyperMindHook,
     internal val amapHook: AmapCommuteHook,
     internal val healthWidgetHook: HealthWidgetHook,
-    internal val weatherDataHook: WeatherDataHook,
     internal val localModelHook: LocalModelHook = LocalModelHook()
 ) : IXposedHookLoadPackage {
 
@@ -23,7 +22,6 @@ class MainHook(
         HyperMindHook(),
         AmapCommuteHook(),
         HealthWidgetHook(),
-        WeatherDataHook(),
         LocalModelHook()
     )
 
@@ -51,7 +49,10 @@ class MainHook(
                 XposedBridge.log("[HyperBrief-Hook] Loading hook for AIService local model: ${lpparam.processName}")
                 localModelHook.hook(lpparam.classLoader)
             }
-            "com.miui.personalassistant" -> runGuarded("TravelDataHook") { TravelDataHook.hook(lpparam.classLoader) }
+            "com.miui.personalassistant" -> runGuarded("PersonalAssistantHooks") {
+                TravelDataHook.hook(lpparam.classLoader)
+                ExpressDataHook.hook(lpparam.classLoader)
+            }
             "com.xiaomi.smarthome" -> runGuarded("MijiaDeviceHook") { MijiaDeviceHook.hook(lpparam.classLoader) }
             PACKAGE_AMAP -> runGuarded("AmapCommuteHook") {
                 XposedBridge.log("[HyperBrief-Hook] Loading hook for Amap commute: ${lpparam.processName}")
@@ -65,10 +66,6 @@ class MainHook(
             }
             "com.kugou.android" -> runGuarded("KugouMusicRecommendationHook") {
                 if (lpparam.processName == lpparam.packageName) VendorMusicRecommendationHook().hookKugou(lpparam.classLoader)
-            }
-            PACKAGE_WEATHER -> runGuarded("WeatherDataHook") {
-                XposedBridge.log("[HyperBrief-Hook] Loading hook for Weather: ${lpparam.processName}")
-                weatherDataHook.hook(lpparam.classLoader)
             }
             PACKAGE_HEALTH -> runGuarded("HealthWidgetHook") {
                 XposedBridge.log("[HyperBrief-Hook] Loading hook for Health widget: ${lpparam.processName}")
@@ -108,7 +105,6 @@ class MainHook(
         const val PACKAGE_SAMSUNG_HEALTH = "com.sec.android.app.shealth"
         const val PACKAGE_OPPO_HEALTH = "com.coloros.health"
         const val PACKAGE_VIVO_HEALTH = "com.vivo.health"
-        const val PACKAGE_WEATHER = "com.miui.weather2"
         const val PACKAGE_QQ_MUSIC = "com.tencent.qqmusic"
     }
 }

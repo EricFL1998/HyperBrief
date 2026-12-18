@@ -152,6 +152,11 @@ class PreRenderCacheRoundTripTest {
                     publishTimeAgo = "20分钟前",
                     relatedHeadlines = listOf("第二条", "第三条")
                 )
+            ),
+            ExpressCard(
+                parcels = listOf(
+                    ExpressParcel("ZTO200", "中通快递", "ZTO", "菜鸟裹裹", "快递状态已更新", now, true)
+                )
             )
         )
 
@@ -219,6 +224,11 @@ class PreRenderCacheRoundTripTest {
 
         val news = restored.cards.filterIsInstance<NewsCard>().single().data
         assertEquals(listOf("第二条", "第三条"), news.relatedHeadlines)
+        val express = restored.cards.filterIsInstance<ExpressCard>().single()
+        assertEquals("ZTO200", express.parcels.single().order)
+        assertEquals("中通快递", express.parcels.single().courier)
+        assertEquals("快递状态已更新", express.parcels.single().status)
+        assertTrue(express.parcels.single().displayOnCard)
     }
 
     @Test

@@ -111,6 +111,7 @@ fun SettingsScreen(onBack: () -> Unit) {
     var showMijia by remember { mutableStateOf(prefs.isCardVisible(BriefingPreferences.CARD_MIJIA)) }
     var showMusic by remember { mutableStateOf(prefs.isCardVisible(BriefingPreferences.CARD_MUSIC)) }
     var showNews by remember { mutableStateOf(prefs.isCardVisible(BriefingPreferences.CARD_NEWS)) }
+    var showExpress by remember { mutableStateOf(prefs.isCardVisible(BriefingPreferences.CARD_EXPRESS)) }
 
     Box(modifier = Modifier.fillMaxSize()) {
         BriefingBackground(
@@ -410,6 +411,15 @@ fun SettingsScreen(onBack: () -> Unit) {
                                 onCheckedChange = {
                                     showNews = it
                                     prefs.setCardVisible(BriefingPreferences.CARD_NEWS, it)
+                                },
+                            )
+                            SettingSwitchRow(
+                                title = "快递动态",
+                                subtitle = "小爱建议的包裹物流状态与运单",
+                                checked = showExpress,
+                                onCheckedChange = {
+                                    showExpress = it
+                                    prefs.setCardVisible(BriefingPreferences.CARD_EXPRESS, it)
                                 },
                             )
                         }

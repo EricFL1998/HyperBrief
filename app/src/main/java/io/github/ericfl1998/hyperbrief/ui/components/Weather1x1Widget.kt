@@ -6,10 +6,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -31,11 +29,11 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.Backdrop
 
 /**
- * 三星 Now brief 天气卡片 (suggestion_ui_view_weather_as_day)：
- * - 固定高度 120dp，左右内边距 16dp
- * - 左侧 48sp 超细温度
- * - 中间 12sp 城市/天气、体感/温差、预警文案
- * - 右侧 46dp 天气图标
+ * 三星 Now brief 天气卡片 (suggestion_ui_view_weather_as_day)，紧凑版：
+ * - 最小高度 88dp，减少上下留白
+ * - 左侧 40sp 超细温度
+ * - 中间城市/天气/空气、体感/温差、预警文案
+ * - 右侧 40dp 天气图标
  */
 @Composable
 fun Weather1x1Widget(
@@ -46,15 +44,16 @@ fun Weather1x1Widget(
     val tempText = data.temp?.let { "$it°" } ?: "--°"
     val cityText = data.city.ifBlank { "当前位置" }
     val conditionText = data.condition.ifBlank { "天气" }
+    val aqiText = data.aqiText.takeIf { data.hasAqi && it.isNotBlank() }
     val feelAndRange = buildString {
         data.feelTemp?.let { append("体感 $it°") }
-        if (data.wind.isNotBlank()) {
-            if (isNotEmpty()) append(" · ")
-            append(data.wind)
-        }
         if (data.tempMin != null && data.tempMax != null) {
             if (isNotEmpty()) append(" · ")
             append("${data.tempMin}° ~ ${data.tempMax}°")
+        }
+        if (data.wind.isNotBlank()) {
+            if (isNotEmpty()) append(" · ")
+            append(data.wind)
         }
     }
     val alertText = if (data.alert.isBlank()) {
@@ -67,18 +66,19 @@ fun Weather1x1Widget(
 
     HyperBriefGlassCard(
         backdrop = backdrop,
-        modifier = modifier.height(HyperBriefDimensions.WeatherCardHeight),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp),
+        modifier = modifier.heightIn(min = HyperBriefDimensions.WeatherCardHeight),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
     ) {
         Row(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 Text(
                     text = tempText,
-                    fontSize = 48.sp,
-                    lineHeight = 52.sp,
+                    fontSize = 40.sp,
+                    lineHeight = 43.sp,
                     fontWeight = FontWeight.Light,
                     color = HyperBriefColors.TextPrimary,
                 )
@@ -86,7 +86,7 @@ fun Weather1x1Widget(
                 if (dropBadge.isNotBlank()) {
                     Text(
                         text = dropBadge,
-                        fontSize = 12.sp,
+                        fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = Color(0xFF4B8BFF),
                     )
@@ -94,18 +94,16 @@ fun Weather1x1Widget(
             }
 
             Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(start = 4.dp, end = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
                     Text(
                         text = cityText,
-                        fontSize = 12.sp,
+                        fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = HyperBriefColors.TextPrimary,
                         maxLines = 1,
@@ -113,11 +111,19 @@ fun Weather1x1Widget(
                     )
                     Text(
                         text = conditionText,
-                        fontSize = 12.sp,
+                        fontSize = 13.sp,
                         color = HyperBriefColors.TextSecondary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                    if (aqiText != null) {
+                        Text(
+                            text = "空气$aqiText",
+                            fontSize = 11.sp,
+                            color = HyperBriefColors.EmeraldGreen,
+                            maxLines = 1,
+                        )
+                    }
                 }
                 if (feelAndRange.isNotBlank()) {
                     Text(
@@ -141,7 +147,7 @@ fun Weather1x1Widget(
 
             WeatherGlyph(
                 condition = conditionText,
-                modifier = Modifier.size(46.dp),
+                modifier = Modifier.size(40.dp),
             )
         }
     }

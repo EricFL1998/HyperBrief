@@ -112,6 +112,7 @@ internal data class FocusNotificationPayload(
             is MijiaCard -> mijiaDigest(card.data)
             is MusicCard -> musicDigest(card)
             is NewsCard -> newsDigest(card)
+            is ExpressCard -> expressDigest(card)
         }
 
         private fun meetingDigest(card: MeetingCard, now: Long): Digest? {
@@ -293,6 +294,15 @@ internal data class FocusNotificationPayload(
             )
         }
 
+        private fun expressDigest(card: ExpressCard): Digest? {
+            val first = card.parcels.firstOrNull() ?: return null
+            val courier = first.courier.ifBlank { "包裹" }
+            val extra = if (card.parcels.size > 1) "，另有 ${card.parcels.size - 1} 个包裹" else ""
+            val title = if (card.parcels.size > 1) "快递动态 · $courier 等 ${card.parcels.size} 个" else "快递动态 · $courier"
+            val summary = "$courier：${first.status.trim().take(60)}$extra"
+            return Digest(title, summary)
+        }
+
         private fun newsDigest(card: NewsCard): Digest? {
             val item = card.data.items.firstOrNull() ?: return null
             val source = item.source.trim().ifBlank { "热点" }.take(16)
@@ -326,6 +336,7 @@ internal data class FocusNotificationPayload(
             is MijiaCard -> "米家"
             is MusicCard -> "音乐"
             is NewsCard -> "要闻"
+            is ExpressCard -> "快递"
         }
 
         private fun greeting(slot: TimeSlot): String = when (slot) {

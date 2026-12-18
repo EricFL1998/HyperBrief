@@ -51,9 +51,9 @@ class HealthDbHelperTest {
     @Test
     fun `天气客户端在查询异常或空结果时安全返回空`() {
         val mockContext = mockk<Context>(relaxed = true)
-        val client = WeatherProviderClient(mockContext)
+        val client = WeatherProviderClient(mockContext, { null }, { null }, { null })
         val weather = client.getWeather()
-        assertNull("Mock Context 无数据时应返回 null", weather)
+        assertNull("无网络结果时应返回 null", weather)
     }
 
     @Test

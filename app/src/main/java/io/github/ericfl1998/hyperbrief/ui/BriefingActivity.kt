@@ -1,15 +1,11 @@
 package io.github.ericfl1998.hyperbrief.ui
 
-import android.Manifest
 import android.content.Intent
 import kotlinx.coroutines.launch
-import android.content.pm.PackageManager
-import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,20 +22,29 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
@@ -78,9 +83,6 @@ import top.yukonga.miuix.kmp.symbol.toImageVector
  */
 class BriefingActivity : ComponentActivity() {
 
-    private val notificationPermissionLauncher =
-        registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
-
     override fun onStart() {
         super.onStart()
         FocusNotificationPublisher(this).onBriefingOpened()
@@ -100,17 +102,21 @@ class BriefingActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         window.isNavigationBarContrastEnforced = false
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-            }
-        }
         BriefingScheduler(this).reschedule()
+        val preferences = io.github.ericfl1998.hyperbrief.data.source.BriefingPreferences(this)
         setContent {
             val navigationOwner = rememberNavigationEventDispatcherOwner(parent = null)
             CompositionLocalProvider(LocalNavigationEventDispatcherOwner provides navigationOwner) {
                 HyperBriefTheme {
-                    BriefingScreen()
+                    var showOnboarding by remember { mutableStateOf(!preferences.onboardingCompleted) }
+                    if (showOnboarding) {
+                        OnboardingScreen(onFinish = {
+                            preferences.onboardingCompleted = true
+                            showOnboarding = false
+                        })
+                    } else {
+                        BriefingScreen()
+                    }
                 }
             }
         }
@@ -131,6 +137,63 @@ fun BriefingScreen(
     var firstResume by remember { mutableStateOf(true) }
     var isSpeaking by remember { mutableStateOf(false) }
     val lifecycleOwner = context as? LifecycleOwner
+    val listState = rememberLazyListState()
+    var pullOffset by remember { mutableFloatStateOf(0f) }
+    var pullRefreshing by remember { mutableStateOf(false) }
+    val density = LocalDensity.current
+    val refreshThreshold = with(density) { 64.dp.toPx() }
+    val maxPull = with(density) { 112.dp.toPx() }
+
+    LaunchedEffect(uiState.isLoading) {
+        if (!uiState.isLoading) {
+            pullRefreshing = false
+            pullOffset = 0f
+        }
+    }
+
+    val pullConnection = remember(viewModel, listState, refreshThreshold, maxPull) {
+        object : NestedScrollConnection {
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                val atTop = listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0
+                if (source == NestedScrollSource.UserInput && atTop && available.y > 0f && !pullRefreshing) {
+                    pullOffset = (pullOffset + available.y * 0.5f).coerceAtMost(maxPull)
+                    return Offset(0f, available.y)
+                }
+                return Offset.Zero
+            }
+
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (available.y < 0f && pullOffset > 0f) {
+                    val consumed = available.y.coerceIn(-pullOffset, 0f)
+                    pullOffset += consumed
+                    return Offset(0f, consumed)
+                }
+                return Offset.Zero
+            }
+
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                if (pullOffset >= refreshThreshold && !pullRefreshing) {
+                    pullRefreshing = true
+                    pullOffset = refreshThreshold
+                    viewModel.forceRefresh()
+                    return Velocity(0f, available.y)
+                }
+                pullOffset = 0f
+                return Velocity.Zero
+            }
+        }
+    }
+
+    LaunchedEffect(listState.isScrollInProgress, pullRefreshing) {
+        if (!listState.isScrollInProgress && !pullRefreshing && pullOffset > 0f) {
+            if (pullOffset >= refreshThreshold) {
+                pullRefreshing = true
+                viewModel.forceRefresh()
+            } else {
+                pullOffset = 0f
+            }
+        }
+    }
 
     DisposableEffect(lifecycleOwner) {
         val owner = lifecycleOwner ?: return@DisposableEffect onDispose {}
@@ -191,9 +254,11 @@ fun BriefingScreen(
                     .padding(innerPadding)
             ) {
                 LazyColumn(
+                    state = listState,
                     modifier = Modifier
                         .fillMaxSize()
-                        .statusBarsPadding(),
+                        .statusBarsPadding()
+                        .nestedScroll(pullConnection),
                     contentPadding = PaddingValues(bottom = 24.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()),
                 ) {
                     item(key = "greeting") {
@@ -290,7 +355,39 @@ fun BriefingScreen(
                                 )
                                 is MusicCard -> MusicRecommendCard(data = card.data, backdrop = backdrop, recommendations = card.recommendations)
                                 is NewsCard -> NewsDigestCard(card = card, backdrop = backdrop)
+                                is ExpressCard -> ExpressCardWidget(card = card, backdrop = backdrop)
                             }
+                        }
+                    }
+                }
+
+                if (pullOffset > 1f || pullRefreshing) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .statusBarsPadding()
+                            .padding(top = 6.dp)
+                            .graphicsLayer {
+                                translationY = pullOffset * 0.5f
+                                alpha = if (pullRefreshing) 1f else (pullOffset / refreshThreshold).coerceIn(0f, 1f)
+                            }
+                    ) {
+                        GlassPill(
+                            backdrop = backdrop,
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                        ) {
+                            Text(
+                                text = if (pullRefreshing) {
+                                    "正在刷新…"
+                                } else if (pullOffset >= refreshThreshold) {
+                                    "松开刷新"
+                                } else {
+                                    "下拉刷新"
+                                },
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = HyperBriefColors.TextPrimary,
+                            )
                         }
                     }
                 }

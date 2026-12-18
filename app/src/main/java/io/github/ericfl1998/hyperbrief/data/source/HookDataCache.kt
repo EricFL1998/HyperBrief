@@ -2,6 +2,7 @@ package io.github.ericfl1998.hyperbrief.data.source
 
 import android.content.Context
 import io.github.ericfl1998.hyperbrief.data.model.CommuteData
+import io.github.ericfl1998.hyperbrief.data.model.ExpressParcel
 import io.github.ericfl1998.hyperbrief.data.model.MusicRecommendData
 import org.json.JSONObject
 import java.time.Instant
@@ -113,17 +114,31 @@ class HookDataCache(context: Context) {
         }.getOrNull()
     }
 
+    fun saveExpress(raw: String, now: Long = System.currentTimeMillis()): Boolean {
+        val parcels = ExpressSnapshotCodec.decode(raw)
+        if (parcels.isEmpty()) return false
+        val normalized = ExpressSnapshotCodec.encode(parcels)
+        val changed = prefs.getString(KEY_EXPRESS, null) != normalized
+        prefs.edit()
+            .putString(KEY_EXPRESS, normalized)
+            .putLong(KEY_EXPRESS_TIME, now)
+            .apply()
+        return changed
+    }
+
+    fun readExpress(
+        now: Long = System.currentTimeMillis(),
+        maxAgeMillis: Long = EXPRESS_MAX_AGE
+    ): List<ExpressParcel> {
+        val savedAt = prefs.getLong(KEY_EXPRESS_TIME, 0L)
+        if (savedAt <= 0L || now < savedAt || now - savedAt > maxAgeMillis) return emptyList()
+        return ExpressSnapshotCodec.decode(prefs.getString(KEY_EXPRESS, null))
+    }
+
     private fun routePrefs(): JSONObject =
         runCatching { JSONObject(routePreferences.getString(KEY_COMMUTE_ROUTES, "{}")) }.getOrElse { JSONObject() }
 
     private val routePreferences get() = appContext.getSharedPreferences(ROUTE_PREFS_NAME, Context.MODE_PRIVATE)
-
-    fun saveWeather(raw: String?) {
-        if (raw.isNullOrBlank()) return
-        prefs.edit().putString(KEY_WEATHER, raw).apply()
-    }
-
-    fun readWeather(): String? = prefs.getString(KEY_WEATHER, null)
 
     fun saveMusicRecommendation(raw: String, now: Long = System.currentTimeMillis(), provider: MusicProvider = MusicProvider.QQ_MUSIC): Boolean {
         val songs = MusicRecommendationCodec.decodeList(raw, provider)
@@ -166,7 +181,9 @@ class HookDataCache(context: Context) {
         const val PREFS_NAME = "hyperbrief_hook_cache"
         const val KEY_HEALTH_WIDGET = "health_widget"
         const val KEY_HEALTH_WIDGET_TIME = "health_widget_time"
-        const val KEY_WEATHER = "weather"
+        const val KEY_EXPRESS = "express_snapshot"
+        const val KEY_EXPRESS_TIME = "express_snapshot_time"
+        const val EXPRESS_MAX_AGE = 24 * 60 * 60_000L
         const val ROUTE_PREFS_NAME = "hyperbrief_commute_routes"
         const val KEY_COMMUTE_ROUTES = "routes"
         const val COMMUTE_ROUTE_MAX_AGE = 30 * 60_000L

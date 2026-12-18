@@ -10,6 +10,10 @@ class BriefingPreferences(context: Context) {
         get() = prefs.getBoolean(KEY_ALARM_LINKAGE, true)
         set(value) = prefs.edit().putBoolean(KEY_ALARM_LINKAGE, value).apply()
 
+    var onboardingCompleted: Boolean
+        get() = prefs.getBoolean(KEY_ONBOARDING_COMPLETED, false)
+        set(value) = prefs.edit().putBoolean(KEY_ONBOARDING_COMPLETED, value).apply()
+
     /** 开启时使用端侧模型，关闭时由超级小爱云端 LLM 生成简报决策。 */
     var localModelEnabled: Boolean
         get() = prefs.getBoolean(KEY_LOCAL_MODEL_ENABLED, false)
@@ -99,6 +103,7 @@ class BriefingPreferences(context: Context) {
     companion object {
         const val PREFS_NAME = "hyperbrief_preferences"
         const val KEY_ALARM_LINKAGE = "alarm_linkage_enabled"
+        const val KEY_ONBOARDING_COMPLETED = "onboarding_completed"
         const val KEY_LOCAL_MODEL_ENABLED = "local_model_enabled"
         const val KEY_LOCAL_MODEL_BACKEND = "local_model_backend"
         const val KEY_HEALTH_PROVIDER = "health_provider"
@@ -126,6 +131,7 @@ class BriefingPreferences(context: Context) {
         const val CARD_MIJIA = "mijia"
         const val CARD_MUSIC = "music"
         const val CARD_NEWS = "news"
+        const val CARD_EXPRESS = "express"
 
         private fun normalizeReminderTimes(values: List<String>): List<String> = values
             .map { parseTimeOrDefault(it, -1) }

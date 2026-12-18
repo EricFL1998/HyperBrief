@@ -155,6 +155,20 @@ class PreRenderCache(context: Context) {
                 put("articleUrls", JSONArray(card.data.articleUrls))
                 put("articles", JSONArray(card.data.articles.map(NewsAggregator::encode)))
             }
+            is ExpressCard -> obj.apply {
+                put("type", "express")
+                put("id", card.id)
+                put("parcels", JSONArray(card.parcels.map { parcel ->
+                    JSONObject()
+                        .put("order", parcel.order)
+                        .put("courier", parcel.courier)
+                        .put("companyCode", parcel.companyCode)
+                        .put("provider", parcel.provider)
+                        .put("status", parcel.status)
+                        .put("updatedAt", parcel.updatedAt)
+                        .put("displayOnCard", parcel.displayOnCard)
+                }))
+            }
         }
         return obj
     }
@@ -335,6 +349,24 @@ class PreRenderCache(context: Context) {
                     }.orEmpty(),
                     articles = NewsAggregator.decode(obj.optJSONArray("articles"))
                 )
+            )
+            "express" -> ExpressCard(
+                id = id,
+                parcels = obj.optJSONArray("parcels")?.let { array ->
+                    (0 until array.length()).mapNotNull { index ->
+                        val item = array.optJSONObject(index) ?: return@mapNotNull null
+                        val order = item.optString("order").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                        ExpressParcel(
+                            order = order,
+                            courier = item.optString("courier"),
+                            companyCode = item.optString("companyCode"),
+                            provider = item.optString("provider"),
+                            status = item.optString("status"),
+                            updatedAt = item.optLong("updatedAt", 0L),
+                            displayOnCard = item.optBoolean("displayOnCard")
+                        )
+                    }
+                }.orEmpty()
             )
             else -> null
         }

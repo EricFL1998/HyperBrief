@@ -22,7 +22,6 @@ class MainHookTest {
     private lateinit var mockHyperMindHook: HyperMindHook
     private lateinit var mockAmapHook: AmapCommuteHook
     private lateinit var mockHealthWidgetHook: HealthWidgetHook
-    private lateinit var mockWeatherDataHook: WeatherDataHook
     private lateinit var mainHook: MainHook
 
     @Before
@@ -37,15 +36,13 @@ class MainHookTest {
         mockHyperMindHook = mockk(relaxed = true)
         mockAmapHook = mockk(relaxed = true)
         mockHealthWidgetHook = mockk(relaxed = true)
-        mockWeatherDataHook = mockk(relaxed = true)
         mainHook = MainHook(
             mockSystemUiHook,
             mockVoiceAssistHook,
             mockDeskClockHook,
             mockHyperMindHook,
             mockAmapHook,
-            mockHealthWidgetHook,
-            mockWeatherDataHook
+            mockHealthWidgetHook
         )
     }
 

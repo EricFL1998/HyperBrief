@@ -4,7 +4,7 @@ import io.github.ericfl1998.hyperbrief.data.model.WeatherData
 import org.json.JSONObject
 
 /**
- * 天气数据在 hook 进程与本应用之间用 JSON 传递。
+ * 天气数据用于本地缓存与跨进程快照的 JSON 编解码。
  */
 object WeatherSnapshotCodec {
 

@@ -29,10 +29,8 @@
         <package android:name="com.xiaomi.aicr" />
         <package android:name="com.xiaomi.mibrain.speech" />
         <package android:name="com.xiaomi.smarthome" />
-        <package android:name="com.miui.weather2" />
         <package android:name="com.miui.personalassistant" />
         <package android:name="com.autonavi.minimap" />
-        <provider android:authorities="weather;weatherinfo" />
         <intent>
             <action android:name="android.intent.action.TTS_SERVICE" />
         </intent>

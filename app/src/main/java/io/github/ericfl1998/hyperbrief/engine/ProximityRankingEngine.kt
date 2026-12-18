@@ -2,6 +2,7 @@ package io.github.ericfl1998.hyperbrief.engine
 
 import io.github.ericfl1998.hyperbrief.data.model.BriefingCard
 import io.github.ericfl1998.hyperbrief.data.model.CommuteCard
+import io.github.ericfl1998.hyperbrief.data.model.ExpressCard
 import io.github.ericfl1998.hyperbrief.data.model.FlightCard
 import io.github.ericfl1998.hyperbrief.data.model.MeetingCard
 import io.github.ericfl1998.hyperbrief.data.model.MijiaCard
@@ -167,6 +168,7 @@ class ProximityRankingEngine {
                 is SleepCard -> 340.0
                 is MusicCard -> 320.0
                 is NewsCard -> 300.0
+                is ExpressCard -> 370.0
                 else -> 350.0
             }
         }
@@ -176,6 +178,7 @@ class ProximityRankingEngine {
             is MeetingCard -> 0.90
             is CommuteCard -> 0.82
             is WeatherCard -> 0.75
+            is ExpressCard -> 0.68
             is MijiaCard -> 0.66
             is SleepCard -> 0.62
             is MusicCard -> 0.56
@@ -236,6 +239,11 @@ class ProximityRankingEngine {
                     TimeSlot.AFTERNOON -> 0.85
                     TimeSlot.NIGHT -> 0.65
                 }
+                is ExpressCard -> when (slot) {
+                    TimeSlot.MORNING -> 0.7
+                    TimeSlot.AFTERNOON -> 0.75
+                    TimeSlot.NIGHT -> 0.5
+                }
                 else -> 0.5
             }
         }
@@ -248,6 +256,7 @@ class ProximityRankingEngine {
                     is NewsCard -> 0.8
                     is MusicCard -> 0.75
                     is MijiaCard -> 0.7
+                    is ExpressCard -> 0.65
                     is RainbowCard -> 0.55
                 }
                 TimeSlot.AFTERNOON -> when (card) {
@@ -255,12 +264,14 @@ class ProximityRankingEngine {
                     is WeatherCard -> 0.85
                     is RainbowCard -> 0.8
                     is MijiaCard -> 0.75
+                    is ExpressCard -> 0.75
                     is MusicCard -> 0.7
                     is SleepCard -> 0.35
                 }
                 TimeSlot.NIGHT -> when (card) {
                     is SleepCard, is MusicCard -> 1.0
                     is MijiaCard -> 0.85
+                    is ExpressCard -> 0.55
                     is NewsCard -> 0.8
                     is MeetingCard, is TrainCard, is FlightCard -> 0.75
                     is RainbowCard -> 0.7
@@ -282,6 +293,7 @@ class ProximityRankingEngine {
             is MijiaCard -> "mijia"
             is MusicCard -> "music"
             is NewsCard -> "news"
+            is ExpressCard -> "express"
             is RainbowCard -> "activity"
         }
 
@@ -291,6 +303,7 @@ class ProximityRankingEngine {
             is WeatherCard -> "weather"
             is CommuteCard -> "commute"
             is MijiaCard -> "home"
+            is ExpressCard -> "home"
             is MusicCard, is NewsCard -> "media"
         }
 

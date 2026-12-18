@@ -25,6 +25,7 @@ class BriefingAiPlannerTest {
         assertEquals(listOf("news", "device_b", "music", "weather"), planned.cards.map { it.id })
         assertEquals(songs.reversed(), planned.cards.filterIsInstance<MusicCard>().single().let { listOf(it.data) + it.recommendations })
         assertEquals(news.reversed(), planned.cards.filterIsInstance<NewsCard>().single().data.items)
+        assertEquals("先看新闻，再听音乐。", planned.speech)
         assertTrue(io.github.ericfl1998.hyperbrief.engine.XiaoAiSpeechGenerator().generateFromCards(TimeSlot.AFTERNOON, planned.cards).contains("新闻乙"))
     }
 
@@ -45,6 +46,15 @@ class BriefingAiPlannerTest {
         val response = """{"cards":["c2","c1","c0"],"music":["m1","m0"],"news":["n1","n0"]}"""
         val plan = BriefingAiPlanner.applyResponse(cards, response)!!
         assertEquals(listOf("news", "music", "weather"), plan.cards.map { it.id })
+        assertEquals("", plan.speech)
+    }
+
+    @Test
+    fun `prompt asks the model for a natural spoken summary`() {
+        val prompt = BriefingAiPlanner.buildPrompt(cards, TimeSlot.AFTERNOON, 1797576300000)
+        assertTrue(prompt.contains("speech"))
+        assertTrue(prompt.contains("口语"))
+        assertTrue(prompt.contains("不要逐条复述"))
     }
 
     @Test

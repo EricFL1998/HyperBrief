@@ -93,7 +93,8 @@ class BriefingViewModel @JvmOverloads constructor(
             BriefingPreferences.CARD_TRAVEL to preferences.isCardVisible(BriefingPreferences.CARD_TRAVEL),
             BriefingPreferences.CARD_MIJIA to preferences.isCardVisible(BriefingPreferences.CARD_MIJIA),
             BriefingPreferences.CARD_MUSIC to preferences.isCardVisible(BriefingPreferences.CARD_MUSIC),
-            BriefingPreferences.CARD_NEWS to preferences.isCardVisible(BriefingPreferences.CARD_NEWS)
+            BriefingPreferences.CARD_NEWS to preferences.isCardVisible(BriefingPreferences.CARD_NEWS),
+            BriefingPreferences.CARD_EXPRESS to preferences.isCardVisible(BriefingPreferences.CARD_EXPRESS)
         )
     }
 
@@ -108,17 +109,22 @@ class BriefingViewModel @JvmOverloads constructor(
                 is MijiaCard -> visibility[BriefingPreferences.CARD_MIJIA] != false
                 is MusicCard -> card.data.provider == preferences.musicProvider && visibility[BriefingPreferences.CARD_MUSIC] != false
                 is NewsCard -> visibility[BriefingPreferences.CARD_NEWS] != false
+                is ExpressCard -> visibility[BriefingPreferences.CARD_EXPRESS] != false
                 is MeetingCard -> true
             }
         }
     }
 
-    fun refresh() {
+    fun refresh() = refresh(force = false)
+
+    fun forceRefresh() = refresh(force = true)
+
+    private fun refresh(force: Boolean) {
         val now = System.currentTimeMillis()
         val feedbackRevision = RecommendationFeedbackStore(getApplication<Application>()).revision()
         val settings = "${preferences.healthProvider.key}:${preferences.musicProvider.key}:${preferences.localModelEnabled}:${preferences.localModelBackend.api}:${loadVisibility()}:$feedbackRevision"
         if (_uiState.value.isLoading) return
-        if (settings == lastRefreshSettings && now - lastRefreshAt in 0 until 15 * 60_000L) return
+        if (!force && settings == lastRefreshSettings && now - lastRefreshAt in 0 until 15 * 60_000L) return
         lastRefreshAt = now
         lastRefreshSettings = settings
         viewModelScope.launch {

@@ -62,7 +62,7 @@ object HyperBriefDimensions {
     val HeaderTopPadding: Dp = 20.dp
 
     // Samsung card dimensions
-    val WeatherCardHeight: Dp = 120.dp
+    val WeatherCardHeight: Dp = 88.dp
     val SleepContentMinHeight: Dp = 97.dp
     val MusicArtworkSize: Dp = 110.dp
 

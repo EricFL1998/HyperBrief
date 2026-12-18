@@ -44,6 +44,18 @@ class XiaoAiSpeechGenerator {
     }
 
     /**
+     * 规范化 LLM 生成的简报口语总结，保证无标记符号、无禁词且长度可控。
+     */
+    fun normalizeModelSpeech(raw: String): String {
+        val cleaned = sanitize(raw).replace("置顶", "重点关注").trim()
+        if (cleaned.isBlank()) return ""
+        val clipped = if (cleaned.length > 140) {
+            cleaned.take(140).substringBeforeLast('，').substringBeforeLast('。').ifBlank { cleaned.take(140) }
+        } else cleaned
+        return if (clipped.lastOrNull() in listOf('。', '！', '？', '…')) clipped else "$clipped。"
+    }
+
+    /**
      * 全量上下文播报入口（供上层直接传入 BriefingContext）
      */
     fun generateHolisticSpeech(context: BriefingContext): String = generate(context)
@@ -275,54 +287,72 @@ class XiaoAiSpeechGenerator {
             TimeSlot.AFTERNOON -> "下午好。"
             TimeSlot.NIGHT -> "晚上好。 $BEDTIME_HINT"
         }
-        val facts = cards.filter { slot == TimeSlot.MORNING || it !is SleepCard }.mapNotNull { card ->
-            when (card) {
-                is RainbowCard -> listOfNotNull(card.data.steps.takeIf { it > 0 }?.let {
-                    if (slot == TimeSlot.NIGHT) "今天走了 $it 步" else "截至目前已走 $it 步"
-                },
-                    card.data.activeMinutes.takeIf { it > 0 }?.let { "活动 $it 分钟" },
-                    card.data.calories.takeIf { it > 0 }?.let { "消耗 $it 千卡" })
-                    .takeIf { it.isNotEmpty() }?.joinToString("，", postfix = "。")
-                is SleepCard -> {
-                    val sleep = card.data
-                    val duration = listOfNotNull(
-                        (sleep.durationMinutes / 60).takeIf { it > 0 }?.let { "$it 小时" },
-                        (sleep.durationMinutes % 60).takeIf { it > 0 }?.let { "$it 分钟" }
-                    ).joinToString(" ")
-                    val details = listOfNotNull(duration.takeIf { it.isNotBlank() }?.let { "昨晚睡了 $it" },
-                        sleep.score.takeIf { it > 0 }?.let { "睡眠评分 $it 分" })
-                    details.takeIf { it.isNotEmpty() }?.joinToString("，", postfix = "。")
-                }
-                is WeatherCard -> listOf(buildWeatherText(card.data.condition, card.data.temp),
-                    card.data.alert.takeIf { it.isNotBlank() }?.let { "气象提醒：$it。" }.orEmpty()).joinToString(" ").trim()
-                is MeetingCard -> "日程 ${card.title} 将于 ${formatDateTime(card.startTime)} 开始。"
-                is TrainCard -> (
-                    "${formatDateTime(card.depTime)} 有 ${card.trainNo} 次列车行程。" +
-                        travelAdviceText(card.leaveByTime, card.commuteMinutes, card.trafficCondition)
-                    ).trim()
-                is FlightCard -> (
-                    "${formatDateTime(card.depTime)} 有 ${card.flightNo} 航班行程。" +
-                        travelAdviceText(card.leaveByTime, card.commuteMinutes, card.trafficCondition)
-                    ).trim()
-                is CommuteCard -> listOfNotNull(
-                    card.purpose.takeIf { it.isNotBlank() } ?: card.data.routeName.takeIf { it.isNotBlank() },
-                    card.data.durationMinutes.takeIf { it > 0 }?.let { "预计 $it 分钟" },
-                    card.data.condition.takeIf { it.isNotBlank() }?.let { "路况$it" },
-                    card.leaveByTime.takeIf { it > 0 }?.let { "建议 ${formatClock(it)} 从家里出发" }
-                        ?: card.data.suggestion.takeIf { it.isNotBlank() }
-                ).takeIf { it.isNotEmpty() }?.joinToString("，", prefix = "通勤：", postfix = "。")
-                is MijiaCard -> card.data.suggestionText.ifBlank { listOf(card.data.deviceName, card.data.actionName).filter(String::isNotBlank).joinToString(" ") }
-                    .takeIf { it.isNotBlank() }?.let { "米家提醒：$it。" }
-                is MusicCard -> card.data.takeIf { it.source != MusicSource.ENTRY && it.songTitle.isNotBlank() }?.let {
-                    val artist = it.artist.takeIf(String::isNotBlank)?.let { name -> "$name 的" }.orEmpty()
-                    val more = if (card.recommendations.isNotEmpty()) "等 ${card.recommendations.size + 1} 首歌曲" else ""
-                    if (it.source == MusicSource.MEDIA_SESSION) "可以继续收听${artist}《${it.songTitle}》。"
-                    else "推荐${artist}《${it.songTitle}》$more。"
-                }
-                is NewsCard -> card.data.items.firstOrNull()?.let { "今日要闻：${it.title}。" }
-            }
-        }.filter { it.isNotBlank() }
+        val maxFacts = if (slot == TimeSlot.MORNING) 3 else 2
+        val facts = cards.mapNotNull { card -> cardFact(slot, card) }
+            .filter { it.isNotBlank() }
+            .take(maxFacts)
         return sanitize((listOf(greeting) + facts).joinToString(" ")).replace("置顶", "重点关注")
+    }
+
+    private fun cardFact(slot: TimeSlot, card: BriefingCard): String? = when (card) {
+        is RainbowCard -> card.data.steps.takeIf { it > 0 }?.let {
+            if (slot == TimeSlot.NIGHT) "今天走了 $it 步。" else "目前走了 $it 步。"
+        }
+        is SleepCard -> if (slot != TimeSlot.MORNING) null else {
+            val sleep = card.data
+            val duration = listOfNotNull(
+                (sleep.durationMinutes / 60).takeIf { it > 0 }?.let { "$it 小时" },
+                (sleep.durationMinutes % 60).takeIf { it > 0 }?.let { "$it 分钟" }
+            ).joinToString(" ")
+            val details = listOfNotNull(duration.takeIf { it.isNotBlank() }?.let { "昨晚睡了 $it" },
+                sleep.score.takeIf { it > 0 }?.let { "睡眠评分 $it 分" })
+            details.takeIf { it.isNotEmpty() }?.joinToString("，", postfix = "。")
+        }
+        is WeatherCard -> buildWeatherText(card.data.condition, card.data.temp).takeIf { it.isNotBlank() }
+        is MeetingCard -> "你${relativeDay(card.startTime)} ${formatClock(card.startTime)} 有「${card.title.take(24)}」的安排，记得留意时间。"
+        is TrainCard -> (
+            "${formatDateTime(card.depTime)} 有 ${card.trainNo} 次列车行程。" +
+                travelAdviceText(card.leaveByTime, card.commuteMinutes, card.trafficCondition)
+            ).trim()
+        is FlightCard -> (
+            "${formatDateTime(card.depTime)} 有 ${card.flightNo} 航班行程。" +
+                travelAdviceText(card.leaveByTime, card.commuteMinutes, card.trafficCondition)
+            ).trim()
+        is CommuteCard -> listOfNotNull(
+            card.purpose.takeIf { it.isNotBlank() } ?: card.data.routeName.takeIf { it.isNotBlank() },
+            card.data.durationMinutes.takeIf { it > 0 }?.let { "预计 $it 分钟" },
+            card.data.condition.takeIf { it.isNotBlank() }?.let { "路况$it" },
+            card.leaveByTime.takeIf { it > 0 }?.let { "建议 ${formatClock(it)} 从家里出发" }
+                ?: card.data.suggestion.takeIf { it.isNotBlank() }
+        ).takeIf { it.isNotEmpty() }?.joinToString("，", prefix = "通勤：", postfix = "。")
+        is MijiaCard -> card.data.suggestionText.ifBlank { listOf(card.data.deviceName, card.data.actionName).filter(String::isNotBlank).joinToString(" ") }
+            .takeIf { it.isNotBlank() }?.let { "米家提醒：$it。" }
+        is MusicCard -> card.data.takeIf { it.source != MusicSource.ENTRY && it.songTitle.isNotBlank() }?.let {
+            val artist = it.artist.takeIf(String::isNotBlank)?.let { name -> "$name 的" }.orEmpty()
+            if (it.source == MusicSource.MEDIA_SESSION) "可以继续收听${artist}《${it.songTitle}》。"
+            else "推荐听${artist}《${it.songTitle}》。"
+        }
+        is NewsCard -> card.data.items.firstOrNull()?.let { "要闻：${it.title.take(30)}。" }
+        is ExpressCard -> card.parcels.firstOrNull()?.let { parcel ->
+            val courier = parcel.courier.removeSuffix("快递").ifBlank { "快递" }
+            val count = card.parcels.size
+            val arrived = listOf("待取", "取件", "驿站", "快递柜", "丰巢", "已到", "到达")
+                .any { parcel.status.contains(it) }
+            if (arrived) "你有 $count 个${courier}快递已经到了，记得去取。"
+            else "你有 $count 个${courier}快递在路上，记得留意取件。"
+        }
+    }
+
+    private fun relativeDay(time: Long, now: Long = System.currentTimeMillis()): String {
+        val zone = ZoneId.systemDefault()
+        val target = Instant.ofEpochMilli(time).atZone(zone).toLocalDate()
+        val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
+        return when (java.time.temporal.ChronoUnit.DAYS.between(today, target)) {
+            0L -> "今天"
+            1L -> "明天"
+            2L -> "后天"
+            else -> "${target.monthValue}月${target.dayOfMonth}日"
+        }
     }
 
     private fun formatDateTime(time: Long): String = Instant.ofEpochMilli(time).atZone(ZoneId.systemDefault())

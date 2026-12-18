@@ -45,7 +45,13 @@ class BriefingRepository(
         }
         val visibleCards = cards.filter(::isVisible)
         val currentSlot = timeSlotManager.getTimeSlot(System.currentTimeMillis())
-        return cached.copy(timeSlot = currentSlot, cards = visibleCards, speechText = speechGenerator.generateFromCards(currentSlot, visibleCards))
+        val sameCards = cached.cards.map { it.id } == visibleCards.map { it.id }
+        val speechText = if (sameCards && cached.timeSlot == currentSlot && cached.speechText.isNotBlank()) {
+            cached.speechText
+        } else {
+            speechGenerator.generateFromCards(currentSlot, visibleCards)
+        }
+        return cached.copy(timeSlot = currentSlot, cards = visibleCards, speechText = speechText)
     }
 
     suspend fun refreshBriefing(notify: Boolean = true): BriefingData = withContext(Dispatchers.IO) {
@@ -86,7 +92,7 @@ class BriefingRepository(
         )
 
         // 2. 天气
-        val weatherData = weatherClient.getWeather() ?: WeatherSnapshotCodec.decode(hookDataCache.readWeather())
+        val weatherData = weatherClient.getWeather()
 
         // 3. 通知收件箱里的建议（高德通勤 / 米家）
         val recentSuggestions = inbox.readAll().filter { now - it.timestamp in 0..SuggestionInbox.DEFAULT_MAX_AGE }.sortedByDescending { it.timestamp }
@@ -213,7 +219,10 @@ class BriefingRepository(
         } else null
 
         // 6. 汇总真实数据候选，交给简报决策引擎
+        val expressCard = hookDataCache.readExpress().filter { it.isPendingPickup }
+            .takeIf { it.isNotEmpty() }?.let { ExpressCard(parcels = it) }
         val rawCards = buildList {
+            expressCard?.let { add(it) }
             ringsData?.let { add(RainbowCard(data = it, provider = healthProvider)) }
             sleepRecord?.let { add(SleepCard(data = it, provider = healthProvider)) }
             weatherData?.let { add(WeatherCard(data = it)) }
@@ -254,9 +263,12 @@ class BriefingRepository(
             LocalModelEngine(context).planBriefing(visibleCandidates, currentSlot, now, feedback, profile)
         } else null
         val finalCards = BriefingPriority.prioritize(aiPlan?.cards ?: sortedCards, now).filter(::isVisible)
+        val modelSpeech = aiPlan?.speech?.takeIf { it.isNotBlank() }
+            ?.let { speechGenerator.normalizeModelSpeech(it) }
+            ?.takeIf { it.isNotBlank() }
         val newBriefingData = preliminary.copy(
             cards = finalCards,
-            speechText = speechGenerator.generateFromCards(currentSlot, finalCards)
+            speechText = modelSpeech ?: speechGenerator.generateFromCards(currentSlot, finalCards)
         )
         val latest = preRenderCache.getLatestBriefingData()
         if (latest.cards.isNotEmpty() && latest.generatedTimestamp > now) {
@@ -327,6 +339,7 @@ class BriefingRepository(
         is MijiaCard -> preferences.isCardVisible(BriefingPreferences.CARD_MIJIA)
         is MusicCard -> preferences.isCardVisible(BriefingPreferences.CARD_MUSIC)
         is NewsCard -> preferences.isCardVisible(BriefingPreferences.CARD_NEWS)
+        is ExpressCard -> preferences.isCardVisible(BriefingPreferences.CARD_EXPRESS)
     }
 
     private companion object {
