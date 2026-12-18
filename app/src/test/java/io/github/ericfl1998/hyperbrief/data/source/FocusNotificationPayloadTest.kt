@@ -162,6 +162,7 @@ class FocusNotificationPayloadTest {
         assertEquals("template_v2", template.getString("scene"))
         assertEquals(payload.title, template.getString("ticker"))
         assertEquals(payload.title, template.getJSONObject("baseInfo").getString("title"))
+        assertEquals("miui.focus.action_speak", template.getJSONArray("actions").getJSONObject(0).getString("action"))
         assertEquals(payload.summary, template.getJSONObject("baseInfo").getString("content"))
         val island = template.getJSONObject("param_island")
         assertTrue(island.has("smallIslandArea"))

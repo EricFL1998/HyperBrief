@@ -42,11 +42,13 @@ internal data class FocusNotificationPayload(
                 .put("title", title)
                 .put("content", summary)
                 .put("subContent", countText))
+            .put("actions", org.json.JSONArray().put(JSONObject().put("action", ACTION_SPEAK)))
         return JSONObject().put("param_v2", template).toString()
     }
 
     companion object {
         const val PICTURE_KEY = "miui.focus.pic_hyperbrief"
+        const val ACTION_SPEAK = "miui.focus.action_speak"
         private val TIME_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
 
         fun from(data: BriefingData, now: Long = System.currentTimeMillis()): FocusNotificationPayload? {

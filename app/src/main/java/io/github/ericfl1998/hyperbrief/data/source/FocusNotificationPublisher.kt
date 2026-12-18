@@ -76,6 +76,7 @@ class FocusNotificationPublisher(private val context: Context) {
             )
             val speakIntent = Intent(context, NotificationSpeakReceiver::class.java).apply {
                 action = NotificationSpeakReceiver.ACTION_SPEAK
+                addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
                 putExtra(NotificationSpeakReceiver.EXTRA_TEXT, payload.speechText.ifBlank { payload.detail })
             }
             val speakIntentPending = PendingIntent.getBroadcast(
@@ -100,10 +101,20 @@ class FocusNotificationPublisher(private val context: Context) {
                 .addAction(R.drawable.ic_notification_speak, "朗读", speakIntentPending)
             val pictures = Bundle().apply {
                 putParcelable(FocusNotificationPayload.PICTURE_KEY, Icon.createWithResource(context, R.drawable.ic_stat_hyperbrief))
+                putParcelable("miui.focus.pic_speak", Icon.createWithResource(context, R.drawable.ic_notification_speak))
+            }
+            val speakAction = android.app.Notification.Action.Builder(
+                Icon.createWithResource(context, R.drawable.ic_notification_speak),
+                "朗读",
+                speakIntentPending
+            ).build()
+            val focusActions = Bundle().apply {
+                putParcelable(FocusNotificationPayload.ACTION_SPEAK, speakAction)
             }
             builder.addExtras(Bundle().apply {
                 putString("miui.focus.param", payload.toFocusJson())
                 putBundle("miui.focus.pics", pictures)
+                putBundle("miui.focus.actions", focusActions)
             })
             try {
                 manager.notify(id, builder.build())
