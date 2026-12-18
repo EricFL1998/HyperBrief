@@ -22,6 +22,7 @@ class XiaoAiSpeechGenerator {
         // 表情符号、箭头、装饰性符号：播报里绝不能念出来
         private val EMOJI_REGEX = Regex("[\\p{So}\\p{Cn}\\p{Co}\\p{Cs}\\uFE0F\\u20E3]+")
         private val MULTIPLE_SPACES_REGEX = Regex("\\s+")
+        private val CLOCK_FORMATTER = DateTimeFormatter.ofPattern("HH:mm")
         private const val BEDTIME_HINT = "睡前可以调暗屏幕、开启勿扰，放松一下，准备休息。"
         // 仅清理列表序号（如 “1. xxx”），且排除 2.0 这类小数
         private val LIST_NUMBERS_REGEX = Regex("(^|\\s)\\d{1,2}[.、)）](?!\\d)\\s*")
@@ -295,8 +296,14 @@ class XiaoAiSpeechGenerator {
                 is WeatherCard -> listOf(buildWeatherText(card.data.condition, card.data.temp),
                     card.data.alert.takeIf { it.isNotBlank() }?.let { "气象提醒：$it。" }.orEmpty()).joinToString(" ").trim()
                 is MeetingCard -> "日程 ${card.title} 将于 ${formatDateTime(card.startTime)} 开始。"
-                is TrainCard -> "${formatDateTime(card.depTime)} 有 ${card.trainNo} 次列车行程。"
-                is FlightCard -> "${formatDateTime(card.depTime)} 有 ${card.flightNo} 航班行程。"
+                is TrainCard -> (
+                    "${formatDateTime(card.depTime)} 有 ${card.trainNo} 次列车行程。" +
+                        travelAdviceText(card.leaveByTime, card.commuteMinutes, card.trafficCondition)
+                    ).trim()
+                is FlightCard -> (
+                    "${formatDateTime(card.depTime)} 有 ${card.flightNo} 航班行程。" +
+                        travelAdviceText(card.leaveByTime, card.commuteMinutes, card.trafficCondition)
+                    ).trim()
                 is CommuteCard -> listOfNotNull(card.data.routeName.takeIf { it.isNotBlank() },
                     card.data.durationMinutes.takeIf { it > 0 }?.let { "预计 $it 分钟" },
                     card.data.condition.takeIf { it.isNotBlank() }, card.data.suggestion.takeIf { it.isNotBlank() })
@@ -317,6 +324,24 @@ class XiaoAiSpeechGenerator {
 
     private fun formatDateTime(time: Long): String = Instant.ofEpochMilli(time).atZone(ZoneId.systemDefault())
         .format(DateTimeFormatter.ofPattern("M月d日 HH:mm"))
+
+    private fun formatClock(time: Long): String =
+        Instant.ofEpochMilli(time).atZone(ZoneId.systemDefault()).format(CLOCK_FORMATTER)
+
+    private fun travelAdviceText(
+        leaveByTime: Long,
+        commuteMinutes: Int,
+        trafficCondition: String
+    ): String {
+        if (leaveByTime <= 0L) return ""
+        val parts = listOfNotNull(
+            "根据高德地图",
+            trafficCondition.takeIf { it.isNotBlank() }?.let { "路况$it" },
+            commuteMinutes.takeIf { it > 0 }?.let { "驾车约 $it 分钟" },
+            "建议 ${formatClock(leaveByTime)} 左右从家里出发"
+        )
+        return parts.joinToString("，", postfix = "。")
+    }
 
     private fun buildWeatherText(condition: String, temp: Int?): String {
         return when {

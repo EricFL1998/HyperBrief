@@ -88,11 +88,30 @@ class BriefingRepository(
         // 2. 天气
         val weatherData = weatherClient.getWeather() ?: WeatherSnapshotCodec.decode(hookDataCache.readWeather())
 
-        // 3. 行程（智能助理 travel_table_crgt）
+        // 3. 通知收件箱里的建议（高德通勤 / 米家）
+        val recentSuggestions = inbox.readAll().filter { now - it.timestamp in 0..SuggestionInbox.DEFAULT_MAX_AGE }.sortedByDescending { it.timestamp }
+        val commuteCandidates = recentSuggestions.filter { it.category == SuggestionCategory.COMMUTE }
+            .mapNotNull { CommuteSuggestionParser.parse(it.title, it.body) }.distinct().take(4)
+            .mapIndexed { index, data -> CommuteCard(id = "commute_$index", data = data) }
+        val mijiaCandidates = recentSuggestions.filter { it.category == SuggestionCategory.DEVICE }
+            .mapNotNull { buildMijiaCard(it) }.distinctBy { it.data.deviceName to it.data.actionName }.take(5)
+            .mapIndexed { index, card -> card.copy(id = "mijia_$index") }
+        val commuteCard = commuteCandidates.firstOrNull()
+        val mijiaCard = mijiaCandidates.firstOrNull()
+
+        // 4. 行程（智能助理），结合地图通勤时间反推建议出发时间
         val travel = assistantDb.readActiveTravel(now) ?: TravelSnapshotCodec.decode(
             context.getSharedPreferences(HookDataCache.PREFS_NAME, Context.MODE_PRIVATE).getString("travel_snapshot", null), now
         )
         val travelCard: BriefingCard? = travel?.let { ticket ->
+            val advice = TravelDepartureAdvisor.advise(
+                depTime = ticket.depTime,
+                isFlight = ticket.isFlight,
+                commutes = commuteCandidates.map { it.data }
+            )
+            val leaveBy = advice?.leaveByTime ?: 0L
+            val commuteMinutes = advice?.commuteMinutes ?: 0
+            val traffic = advice?.trafficCondition.orEmpty()
             if (ticket.isFlight) {
                 FlightCard(
                     id = "flight_${ticket.code}_${ticket.depTime}",
@@ -102,7 +121,10 @@ class BriefingRepository(
                     arrAirport = ticket.toStation,
                     boardingGate = ticket.gate,
                     counter = "",
-                    seat = ticket.seat
+                    seat = ticket.seat,
+                    leaveByTime = leaveBy,
+                    commuteMinutes = commuteMinutes,
+                    trafficCondition = traffic
                 )
             } else {
                 TrainCard(
@@ -113,24 +135,17 @@ class BriefingRepository(
                     toStation = ticket.toStation,
                     checkInGate = ticket.gate,
                     waitingRoom = ticket.waitingRoom,
-                    seat = ticket.seat
+                    seat = ticket.seat,
+                    leaveByTime = leaveBy,
+                    commuteMinutes = commuteMinutes,
+                    trafficCondition = traffic
                 )
             }
         }
 
-        // 4. 日程（系统日历）
+        // 5. 日程（系统日历）
         val meeting = calendarProvider.readNextEvent(now)
 
-        // 5. 通知收件箱里的建议（小爱建议 / 米家 / 音乐 / 新闻）
-        val recentSuggestions = inbox.readAll().filter { now - it.timestamp in 0..SuggestionInbox.DEFAULT_MAX_AGE }.sortedByDescending { it.timestamp }
-        val commuteCandidates = recentSuggestions.filter { it.category == SuggestionCategory.COMMUTE }
-            .mapNotNull { CommuteSuggestionParser.parse(it.title, it.body) }.distinct().take(4)
-            .mapIndexed { index, data -> CommuteCard(id = "commute_$index", data = data) }
-        val mijiaCandidates = recentSuggestions.filter { it.category == SuggestionCategory.DEVICE }
-            .mapNotNull { buildMijiaCard(it) }.distinctBy { it.data.deviceName to it.data.actionName }.take(5)
-            .mapIndexed { index, card -> card.copy(id = "mijia_$index") }
-        val commuteCard = commuteCandidates.firstOrNull()
-        val mijiaCard = mijiaCandidates.firstOrNull()
         val feedbackStore = RecommendationFeedbackStore(context)
         val feedback = feedbackStore.read()
         val profile = feedbackStore.profile()

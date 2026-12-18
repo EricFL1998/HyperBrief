@@ -80,6 +80,32 @@ class FocusNotificationPayloadTest {
     }
 
     @Test
+    fun `出行通知结合地图路况给出建议出发时间`() {
+        val dep = LocalDateTime.of(2026, 12, 19, 17, 26).atZone(zone).toInstant().toEpochMilli()
+        val leaveBy = LocalDateTime.of(2026, 12, 19, 16, 25).atZone(zone).toInstant().toEpochMilli()
+        val payload = requireNotNull(FocusNotificationPayload.from(
+            BriefingData(
+                cards = listOf(
+                    TrainCard(
+                        id = "train_TEST",
+                        trainNo = "TEST",
+                        depTime = dep,
+                        fromStation = "奉化",
+                        toStation = "上海",
+                        leaveByTime = leaveBy,
+                        commuteMinutes = 28,
+                        trafficCondition = "缓行"
+                    )
+                )
+            ),
+            now
+        ))
+        assertTrue(payload.summary.contains("路况缓行"))
+        assertTrue(payload.summary.contains("约 28 分钟"))
+        assertTrue(payload.summary.contains("建议 16:25 从家里出发"))
+    }
+
+    @Test
     fun `新闻作为当前最相关事项时摘要展示首条要闻标题`() {
         val headline = "国家金融监督管理总局：推动消费投诉处理从被动响应向主动防控转变"
         val payload = requireNotNull(FocusNotificationPayload.from(

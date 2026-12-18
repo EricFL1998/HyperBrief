@@ -245,6 +245,51 @@ class BriefingPipelineTest {
     }
 
     @Test
+    fun `出行卡片结合高德通勤路况生成建议出发时间并写入简报`() = runBlocking {
+        val now = System.currentTimeMillis()
+        val dep = now + 6 * 60 * 60_000L
+        val mockHealthDb = mockk<HealthDbHelper>(relaxed = true)
+        val mockAssistantDb = mockk<PersonalAssistantDb>(relaxed = true)
+        val mockWeather = mockk<WeatherProviderClient>(relaxed = true)
+        val timeSlotMgr = mockk<TimeSlotManager>()
+        every { timeSlotMgr.getTimeSlot(any<Long>()) } returns TimeSlot.AFTERNOON
+        every { mockWeather.getWeather() } returns WeatherData(temp = 18, condition = "晴")
+        every { mockAssistantDb.readActiveTravel(any()) } returns TravelTicketData(
+            ticketType = "TRAIN",
+            code = "TEST",
+            depTime = dep,
+            fromStation = "奉化",
+            toStation = "上海"
+        )
+        SuggestionInbox(mockContext).put(
+            SuggestionEntry(
+                category = SuggestionCategory.COMMUTE,
+                title = "通勤路况",
+                body = "预计 28 分钟 · 家 → 公司 · 缓行",
+                packageName = "com.autonavi.minimap",
+                timestamp = now
+            )
+        )
+        val repository = BriefingRepository(
+            context = mockContext,
+            healthDbHelper = mockHealthDb,
+            assistantDb = mockAssistantDb,
+            weatherClient = mockWeather,
+            timeSlotManager = timeSlotMgr
+        )
+
+        val briefing = repository.refreshBriefing(notify = false)
+        val train = briefing.cards.filterIsInstance<TrainCard>().single()
+        assertEquals(dep - (25 + 28 + 8) * 60_000L, train.leaveByTime)
+        assertEquals(28, train.commuteMinutes)
+        assertEquals("缓行", train.trafficCondition)
+        val expectedClock = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault())
+            .format(java.util.Date(train.leaveByTime))
+        assertTrue(briefing.speechText.contains(expectedClock))
+        assertTrue(briefing.speechText.contains("从家里出发"))
+    }
+
+    @Test
     fun `AlarmTriggerReceiver 收到闹钟关闭广播时能正常识别 Action`() {
         var callbackInvoked = false
         val testReceiver = object : AlarmTriggerReceiver() {

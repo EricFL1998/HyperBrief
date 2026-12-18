@@ -24,7 +24,10 @@ data class TrainCard(
     val toStation: String = "",
     val checkInGate: String = "",
     val waitingRoom: String = "",
-    val seat: String = ""
+    val seat: String = "",
+    val leaveByTime: Long = 0L,
+    val commuteMinutes: Int = 0,
+    val trafficCondition: String = ""
 ) : BriefingCard
 
 data class FlightCard(
@@ -36,7 +39,10 @@ data class FlightCard(
     val arrAirport: String = "",
     val boardingGate: String = "",
     val counter: String = "",
-    val seat: String = ""
+    val seat: String = "",
+    val leaveByTime: Long = 0L,
+    val commuteMinutes: Int = 0,
+    val trafficCondition: String = ""
 ) : BriefingCard
 
 data class WeatherCard(

@@ -69,8 +69,8 @@ class HyperBriefWidgetProvider : AppWidgetProvider() {
 
         internal fun cardTitle(card: BriefingCard): String? = when (card) {
             is MeetingCard -> "${card.title} ${formatTime(card.startTime)}".trim()
-            is TrainCard -> "${card.trainNo} ${card.fromStation}→${card.toStation}".trim()
-            is FlightCard -> "${card.flightNo} ${card.depAirport}→${card.arrAirport}".trim()
+            is TrainCard -> "${formatTime(card.depTime)} ${card.trainNo} ${card.fromStation}→${card.toStation}".trim()
+            is FlightCard -> "${formatTime(card.depTime)} ${card.flightNo} ${card.depAirport}→${card.arrAirport}".trim()
             is io.github.ericfl1998.hyperbrief.data.model.WeatherCard -> card.data.temp?.let { "${card.data.city} $it℃" }
             is io.github.ericfl1998.hyperbrief.data.model.SleepCard -> card.data.durationMinutes.takeIf { it > 0 }
                 ?.let { "${it / 60}h ${it % 60}m 睡眠" }

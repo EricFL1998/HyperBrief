@@ -68,7 +68,10 @@ class PreRenderCacheRoundTripTest {
                 toStation = "上海虹桥",
                 checkInGate = "14B",
                 waitingRoom = "2F",
-                seat = "05车12F"
+                seat = "05车12F",
+                leaveByTime = now - 61 * 60_000L,
+                commuteMinutes = 28,
+                trafficCondition = "缓行"
             ),
             FlightCard(
                 id = "flight_1",
@@ -79,7 +82,10 @@ class PreRenderCacheRoundTripTest {
                 arrAirport = "虹桥",
                 boardingGate = "B26",
                 counter = "H12",
-                seat = "32A"
+                seat = "32A",
+                leaveByTime = now - 170 * 60_000L,
+                commuteMinutes = 35,
+                trafficCondition = "拥堵"
             ),
             WeatherCard(
                 data = WeatherData(
@@ -167,10 +173,16 @@ class PreRenderCacheRoundTripTest {
         assertEquals("14B", train.checkInGate)
         assertEquals("2F", train.waitingRoom)
         assertEquals("05车12F", train.seat)
+        assertEquals(now - 61 * 60_000L, train.leaveByTime)
+        assertEquals(28, train.commuteMinutes)
+        assertEquals("缓行", train.trafficCondition)
 
         val flight = restored.cards.filterIsInstance<FlightCard>().single()
         assertEquals("H12", flight.counter)
         assertEquals("32A", flight.seat)
+        assertEquals(now - 170 * 60_000L, flight.leaveByTime)
+        assertEquals(35, flight.commuteMinutes)
+        assertEquals("拥堵", flight.trafficCondition)
 
         val weather = restored.cards.filterIsInstance<WeatherCard>().single().data
         assertEquals(0, weather.temp)

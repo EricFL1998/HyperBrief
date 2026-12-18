@@ -84,6 +84,9 @@ internal data class FocusNotificationPayload(
                 waitingRoom = card.waitingRoom,
                 platform = "",
                 seat = card.seat,
+                leaveByTime = card.leaveByTime,
+                commuteMinutes = card.commuteMinutes,
+                trafficCondition = card.trafficCondition,
                 isFlight = false,
                 now = now
             )
@@ -96,6 +99,9 @@ internal data class FocusNotificationPayload(
                 waitingRoom = "",
                 platform = "",
                 seat = card.seat,
+                leaveByTime = card.leaveByTime,
+                commuteMinutes = card.commuteMinutes,
+                trafficCondition = card.trafficCondition,
                 isFlight = true,
                 now = now
             )
@@ -139,6 +145,9 @@ internal data class FocusNotificationPayload(
             waitingRoom: String,
             platform: String,
             seat: String,
+            leaveByTime: Long,
+            commuteMinutes: Int,
+            trafficCondition: String,
             isFlight: Boolean,
             now: Long
         ): Digest? {
@@ -166,6 +175,15 @@ internal data class FocusNotificationPayload(
             }
             val summary = buildList {
                 add(departure)
+                if (leaveByTime > 0L) {
+                    val commute = buildString {
+                        append("根据地图")
+                        if (trafficCondition.isNotBlank()) append("路况${trafficCondition.trim()}，")
+                        if (commuteMinutes > 0) append("约 $commuteMinutes 分钟，")
+                        append("建议 ${timeLabel(leaveByTime)} 从家里出发")
+                    }
+                    add(commute)
+                }
                 if (gate.isNotBlank()) add((if (isFlight) "登机口 " else "检票口 ") + gate.trim().take(12))
                 if (waitingRoom.isNotBlank()) add("候车室 ${waitingRoom.trim().take(16)}")
                 if (platform.isNotBlank()) add("站台 ${platform.trim().take(10)}")

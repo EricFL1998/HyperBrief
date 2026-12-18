@@ -223,6 +223,30 @@ class XiaoAiSpeechGeneratorTest {
     }
 
     @Test
+    fun `简报播报突出出行出发时间并结合地图建议出发`() {
+        val dep = java.time.LocalDateTime.of(2026, 12, 19, 17, 26)
+            .atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val leaveBy = java.time.LocalDateTime.of(2026, 12, 19, 16, 25)
+            .atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val train = io.github.ericfl1998.hyperbrief.data.model.TrainCard(
+            id = "train_TEST",
+            trainNo = "TEST",
+            depTime = dep,
+            fromStation = "奉化",
+            toStation = "上海",
+            leaveByTime = leaveBy,
+            commuteMinutes = 28,
+            trafficCondition = "缓行"
+        )
+        val speech = generator.generateFromCards(TimeSlot.AFTERNOON, listOf(train))
+        assertTrue(speech.contains("17:26"))
+        assertTrue(speech.contains("高德地图"))
+        assertTrue(speech.contains("路况缓行"))
+        assertTrue(speech.contains("16:25"))
+        assertTrue(speech.contains("从家里出发"))
+    }
+
+    @Test
     fun `小数版本号不应被列表序号清洗规则误删`() {
         val speech = generator.generateMorningSpeech(
             userName = "轩晨",

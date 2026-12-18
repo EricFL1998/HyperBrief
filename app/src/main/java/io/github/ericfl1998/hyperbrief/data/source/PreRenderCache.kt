@@ -49,6 +49,9 @@ class PreRenderCache(context: Context) {
                 put("checkInGate", card.checkInGate)
                 put("waitingRoom", card.waitingRoom)
                 put("seat", card.seat)
+                put("leaveByTime", card.leaveByTime)
+                put("commuteMinutes", card.commuteMinutes)
+                put("trafficCondition", card.trafficCondition)
             }
             is FlightCard -> obj.apply {
                 put("type", "flight")
@@ -61,6 +64,9 @@ class PreRenderCache(context: Context) {
                 put("boardingGate", card.boardingGate)
                 put("counter", card.counter)
                 put("seat", card.seat)
+                put("leaveByTime", card.leaveByTime)
+                put("commuteMinutes", card.commuteMinutes)
+                put("trafficCondition", card.trafficCondition)
             }
             is WeatherCard -> obj.apply {
                 put("type", "weather")
@@ -206,7 +212,10 @@ class PreRenderCache(context: Context) {
                 toStation = obj.optString("toStation"),
                 checkInGate = obj.optString("checkInGate"),
                 waitingRoom = obj.optString("waitingRoom"),
-                seat = obj.optString("seat")
+                seat = obj.optString("seat"),
+                leaveByTime = obj.optLong("leaveByTime", 0L),
+                commuteMinutes = obj.optInt("commuteMinutes", 0),
+                trafficCondition = obj.optString("trafficCondition")
             )
             "flight" -> FlightCard(
                 id = id,
@@ -217,7 +226,10 @@ class PreRenderCache(context: Context) {
                 arrAirport = obj.optString("arrAirport"),
                 boardingGate = obj.optString("boardingGate"),
                 counter = obj.optString("counter"),
-                seat = obj.optString("seat")
+                seat = obj.optString("seat"),
+                leaveByTime = obj.optLong("leaveByTime", 0L),
+                commuteMinutes = obj.optInt("commuteMinutes", 0),
+                trafficCondition = obj.optString("trafficCondition")
             )
             "weather" -> WeatherCard(
                 id = id,
