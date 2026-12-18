@@ -137,6 +137,15 @@ class VoiceStateProvider : ContentProvider() {
                     result(accepted = true)
                 }
             }
+            METHOD_COMMUTE_ROUTE -> {
+                if (callingPackage != AmapRouteContract.PACKAGE || arg.isNullOrBlank()) {
+                    result(accepted = false)
+                } else {
+                    val saved = runCatching { HookDataCache(context).saveCommuteRoute(arg) }.getOrDefault(false)
+                    if (saved) AlarmRefreshTrigger.request(context, notify = false)
+                    result(accepted = saved)
+                }
+            }
             METHOD_MUSIC_RECOMMENDATION -> {
                 val raw = arg.orEmpty()
                 val provider = MusicProvider.entries.firstOrNull { callingPackage in it.packages }
@@ -307,6 +316,7 @@ class VoiceStateProvider : ContentProvider() {
         const val METHOD_ALARM_DISMISSED = "alarm_dismissed"
         const val METHOD_HYPERMIND = "hypermind"
         const val METHOD_COMMUTE = "commute"
+        const val METHOD_COMMUTE_ROUTE = "commute_route"
         const val METHOD_TRAVEL = "travel_snapshot"
         const val METHOD_MIJIA_DEVICES = "mijia_devices"
         const val METHOD_HEALTH_WIDGET = "health_widget"

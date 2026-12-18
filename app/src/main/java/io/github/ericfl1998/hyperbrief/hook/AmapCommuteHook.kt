@@ -127,5 +127,6 @@ open class AmapCommuteHook {
         } catch (t: Throwable) {
             XposedBridge.log("[HyperBrief-Hook] Amap commute hook failed: ${t.message}")
         }
+        AmapRouteHook.hook(classLoader)
     }
 }

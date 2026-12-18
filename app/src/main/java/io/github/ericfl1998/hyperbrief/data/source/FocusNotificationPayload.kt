@@ -108,7 +108,7 @@ internal data class FocusNotificationPayload(
             is WeatherCard -> weatherDigest(card.data)
             is SleepCard -> sleepDigest(card.data)
             is RainbowCard -> activityDigest(card.data)
-            is CommuteCard -> commuteDigest(card.data)
+            is CommuteCard -> commuteDigest(card)
             is MijiaCard -> mijiaDigest(card.data)
             is MusicCard -> musicDigest(card)
             is NewsCard -> newsDigest(card)
@@ -255,14 +255,18 @@ internal data class FocusNotificationPayload(
             return Digest(title, parts.joinToString("，"))
         }
 
-        private fun commuteDigest(data: CommuteData): Digest? {
+        private fun commuteDigest(card: CommuteCard): Digest? {
+            val data = card.data
             if (data.durationMinutes <= 0 && data.routeName.isBlank() && data.condition.isBlank() && data.suggestion.isBlank()) return null
-            val title = if (data.durationMinutes > 0) "通勤路况 · 预计 ${data.durationMinutes} 分钟" else "通勤路况"
-            val summary = listOf(data.routeName, data.condition, data.suggestion)
-                .map { it.trim() }
-                .filter { it.isNotBlank() }
-                .joinToString("，")
-                .ifBlank { "点击查看通勤详情" }
+            val label = card.purpose.trim().ifBlank { "通勤路况" }
+            val title = if (data.durationMinutes > 0) "$label · 预计 ${data.durationMinutes} 分钟" else label
+            val summary = buildList {
+                if (card.leaveByTime > 0L) add("建议 ${timeLabel(card.leaveByTime)} 从家里出发")
+                if (data.routeName.isNotBlank()) add(data.routeName.trim())
+                if (data.condition.isNotBlank()) add("路况${data.condition.trim()}")
+                if (data.durationMinutes > 0) add("约 ${data.durationMinutes} 分钟")
+                if (card.leaveByTime <= 0L && data.suggestion.isNotBlank()) add(data.suggestion.trim())
+            }.joinToString("，").ifBlank { "点击查看通勤详情" }
             return Digest(title, summary)
         }
 

@@ -17,12 +17,25 @@ internal data class TravelDepartureAdvice(
 internal object TravelDepartureAdvisor {
     const val TRAIN_ARRIVE_BEFORE_MINUTES = 25
     const val FLIGHT_ARRIVE_BEFORE_MINUTES = 120
+    const val EVENT_ARRIVE_BEFORE_MINUTES = 5
 
-    fun advise(depTime: Long, isFlight: Boolean, commutes: List<CommuteData>): TravelDepartureAdvice? {
-        if (depTime <= 0L) return null
+    fun advise(depTime: Long, isFlight: Boolean, commutes: List<CommuteData>): TravelDepartureAdvice? =
+        adviseWithPrep(
+            depTime,
+            if (isFlight) FLIGHT_ARRIVE_BEFORE_MINUTES else TRAIN_ARRIVE_BEFORE_MINUTES,
+            commutes
+        )
+
+    fun adviseForEvent(
+        startTime: Long,
+        commutes: List<CommuteData>,
+        arriveBeforeMinutes: Int = EVENT_ARRIVE_BEFORE_MINUTES
+    ): TravelDepartureAdvice? = adviseWithPrep(startTime, arriveBeforeMinutes, commutes)
+
+    private fun adviseWithPrep(targetTime: Long, prepMinutes: Int, commutes: List<CommuteData>): TravelDepartureAdvice? {
+        if (targetTime <= 0L) return null
         val commute = commutes.firstOrNull { it.durationMinutes > 0 } ?: return null
-        val prepMinutes = if (isFlight) FLIGHT_ARRIVE_BEFORE_MINUTES else TRAIN_ARRIVE_BEFORE_MINUTES
-        val arriveByTime = depTime - prepMinutes * 60_000L
+        val arriveByTime = targetTime - prepMinutes * 60_000L
         val buffer = trafficBufferMinutes(commute.condition, commute.durationMinutes)
         val leaveByTime = arriveByTime - (commute.durationMinutes + buffer) * 60_000L
         return TravelDepartureAdvice(

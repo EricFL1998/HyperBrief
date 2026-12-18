@@ -304,10 +304,13 @@ class XiaoAiSpeechGenerator {
                     "${formatDateTime(card.depTime)} 有 ${card.flightNo} 航班行程。" +
                         travelAdviceText(card.leaveByTime, card.commuteMinutes, card.trafficCondition)
                     ).trim()
-                is CommuteCard -> listOfNotNull(card.data.routeName.takeIf { it.isNotBlank() },
+                is CommuteCard -> listOfNotNull(
+                    card.purpose.takeIf { it.isNotBlank() } ?: card.data.routeName.takeIf { it.isNotBlank() },
                     card.data.durationMinutes.takeIf { it > 0 }?.let { "预计 $it 分钟" },
-                    card.data.condition.takeIf { it.isNotBlank() }, card.data.suggestion.takeIf { it.isNotBlank() })
-                    .takeIf { it.isNotEmpty() }?.joinToString("，", prefix = "通勤：", postfix = "。")
+                    card.data.condition.takeIf { it.isNotBlank() }?.let { "路况$it" },
+                    card.leaveByTime.takeIf { it > 0 }?.let { "建议 ${formatClock(it)} 从家里出发" }
+                        ?: card.data.suggestion.takeIf { it.isNotBlank() }
+                ).takeIf { it.isNotEmpty() }?.joinToString("，", prefix = "通勤：", postfix = "。")
                 is MijiaCard -> card.data.suggestionText.ifBlank { listOf(card.data.deviceName, card.data.actionName).filter(String::isNotBlank).joinToString(" ") }
                     .takeIf { it.isNotBlank() }?.let { "米家提醒：$it。" }
                 is MusicCard -> card.data.takeIf { it.source != MusicSource.ENTRY && it.songTitle.isNotBlank() }?.let {

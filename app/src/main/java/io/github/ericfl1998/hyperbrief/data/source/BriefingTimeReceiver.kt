@@ -14,12 +14,16 @@ open class BriefingTimeReceiver : BroadcastReceiver() {
         const val TAG = "BriefingTimeReceiver"
         const val ACTION_BRIEFING_TIME = "io.github.ericfl1998.hyperbrief.action.BRIEFING_TIME"
         const val ACTION_CONSOLIDATE_PREFERENCES = "io.github.ericfl1998.hyperbrief.action.CONSOLIDATE_PREFERENCES"
+        const val ACTION_SMART_NOTIFICATION = "io.github.ericfl1998.hyperbrief.action.SMART_NOTIFICATION"
         const val EXTRA_SLOT = "slot"
     }
 
     override fun onReceive(context: Context?, intent: Intent?) {
         if (context == null) return
         when (intent?.action) {
+            ACTION_SMART_NOTIFICATION -> {
+                SmartNotificationScheduler(context).handleAlarm()
+            }
             ACTION_CONSOLIDATE_PREFERENCES -> {
                 RecommendationFeedbackStore(context).consolidatePreferences()
                 BriefingScheduler(context).reschedule()

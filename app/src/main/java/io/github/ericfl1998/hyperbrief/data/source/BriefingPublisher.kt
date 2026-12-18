@@ -19,6 +19,10 @@ class BriefingPublisher(private val context: Context) {
         } catch (_: Throwable) {
         }
         try {
+            SmartNotificationScheduler(context).reschedule(data)
+        } catch (_: Throwable) {
+        }
+        try {
             BriefingScheduler(context).reschedule()
         } catch (_: Throwable) {
         }

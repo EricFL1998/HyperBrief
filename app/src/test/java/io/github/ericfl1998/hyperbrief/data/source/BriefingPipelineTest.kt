@@ -261,13 +261,10 @@ class BriefingPipelineTest {
             fromStation = "奉化",
             toStation = "上海"
         )
-        SuggestionInbox(mockContext).put(
-            SuggestionEntry(
-                category = SuggestionCategory.COMMUTE,
-                title = "通勤路况",
-                body = "预计 28 分钟 · 家 → 公司 · 缓行",
-                packageName = "com.autonavi.minimap",
-                timestamp = now
+        assertTrue(
+            HookDataCache(mockContext).saveCommuteRoute(
+                """{"routeKey":"travel:TEST:$dep","originName":"家","destinationName":"奉化站","durationMinutes":28,"condition":"缓行","suggestion":""}""",
+                now
             )
         )
         val repository = BriefingRepository(

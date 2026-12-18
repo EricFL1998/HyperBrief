@@ -99,22 +99,37 @@ class BriefingRepository(
         val commuteCard = commuteCandidates.firstOrNull()
         val mijiaCard = mijiaCandidates.firstOrNull()
 
-        // 4. 行程（智能助理），结合地图通勤时间反推建议出发时间
+        // 4. 行程（智能助理），用高德注入起终点查询“家 → 出发站/机场”的实时路线
+        val routeRequester = CommuteRouteRequester(context)
         val travel = assistantDb.readActiveTravel(now) ?: TravelSnapshotCodec.decode(
             context.getSharedPreferences(HookDataCache.PREFS_NAME, Context.MODE_PRIVATE).getString("travel_snapshot", null), now
         )
-        val travelCard: BriefingCard? = travel?.let { ticket ->
-            val advice = TravelDepartureAdvisor.advise(
+        val travelId = travel?.let { if (it.isFlight) "flight_${it.code}_${it.depTime}" else "train_${it.code}_${it.depTime}" }
+        val travelRouteKey = travel?.takeIf { it.depTime > now }?.let { "travel:${it.code}:${it.depTime}" }
+        if (travel != null && travelRouteKey != null && travel.fromStation.isNotBlank() &&
+            travel.depTime - now <= ROUTE_REQUEST_HORIZON_MS) {
+            routeRequester.request(
+                travelRouteKey,
+                travel.fromStation,
+                if (travel.isFlight) AmapRouteContract.KIND_FLIGHT else AmapRouteContract.KIND_TRAIN,
+                now
+            )
+        }
+        val travelRoute = travelRouteKey?.let { hookDataCache.readCommuteRoute(it, now) }
+        val travelAdvice = travel?.let { ticket ->
+            TravelDepartureAdvisor.advise(
                 depTime = ticket.depTime,
                 isFlight = ticket.isFlight,
-                commutes = commuteCandidates.map { it.data }
+                commutes = listOfNotNull(travelRoute?.toCommuteData())
             )
-            val leaveBy = advice?.leaveByTime ?: 0L
-            val commuteMinutes = advice?.commuteMinutes ?: 0
-            val traffic = advice?.trafficCondition.orEmpty()
+        }
+        val travelCard: BriefingCard? = travel?.let { ticket ->
+            val leaveBy = travelAdvice?.leaveByTime ?: 0L
+            val commuteMinutes = travelAdvice?.commuteMinutes ?: 0
+            val traffic = travelAdvice?.trafficCondition.orEmpty()
             if (ticket.isFlight) {
                 FlightCard(
-                    id = "flight_${ticket.code}_${ticket.depTime}",
+                    id = travelId.orEmpty(),
                     flightNo = ticket.code,
                     depTime = ticket.depTime,
                     depAirport = ticket.fromStation,
@@ -128,7 +143,7 @@ class BriefingRepository(
                 )
             } else {
                 TrainCard(
-                    id = "train_${ticket.code}_${ticket.depTime}",
+                    id = travelId.orEmpty(),
                     trainNo = ticket.code,
                     depTime = ticket.depTime,
                     fromStation = ticket.fromStation,
@@ -142,9 +157,35 @@ class BriefingRepository(
                 )
             }
         }
+        val travelCommuteCard = travelCommuteCard(
+            travel = travel,
+            travelId = travelId,
+            route = travelRoute,
+            advice = travelAdvice,
+            now = now
+        )
 
-        // 5. 日程（系统日历）
+        // 5. 日程（系统日历）；有地点时同样查询“家 → 地点”的实时路线
         val meeting = calendarProvider.readNextEvent(now)
+        val meetingRouteKey = meeting?.takeIf { it.startTime > now && it.location.isNotBlank() }?.let { "meeting:${it.id}" }
+        if (meeting != null && meetingRouteKey != null && meeting.startTime - now <= ROUTE_REQUEST_HORIZON_MS) {
+            routeRequester.request(meetingRouteKey, meeting.location, AmapRouteContract.KIND_EVENT, now)
+        }
+        val meetingRoute = meetingRouteKey?.let { hookDataCache.readCommuteRoute(it, now) }
+        val meetingAdvice = meeting?.let {
+            TravelDepartureAdvisor.adviseForEvent(it.startTime, listOfNotNull(meetingRoute?.toCommuteData()))
+        }
+        val meetingCard = meeting?.copy(
+            leaveByTime = meetingAdvice?.leaveByTime ?: 0L,
+            commuteMinutes = meetingAdvice?.commuteMinutes ?: 0,
+            trafficCondition = meetingAdvice?.trafficCondition.orEmpty()
+        )
+        val meetingCommuteCard = meetingCommuteCard(
+            meeting = meetingCard,
+            route = meetingRoute,
+            advice = meetingAdvice,
+            now = now
+        )
 
         val feedbackStore = RecommendationFeedbackStore(context)
         val feedback = feedbackStore.read()
@@ -176,9 +217,11 @@ class BriefingRepository(
             ringsData?.let { add(RainbowCard(data = it, provider = healthProvider)) }
             sleepRecord?.let { add(SleepCard(data = it, provider = healthProvider)) }
             weatherData?.let { add(WeatherCard(data = it)) }
+            travelCommuteCard?.let { add(it) }
+            meetingCommuteCard?.let { add(it) }
             commuteCard?.let { add(it) }
             travelCard?.let { add(it) }
-            meeting?.let { add(it) }
+            meetingCard?.let { add(it) }
             mijiaCard?.let { add(it) }
             musicCard?.let { add(it) }
             newsCard?.let { add(it) }
@@ -192,9 +235,11 @@ class BriefingRepository(
         val fallbackCards = rankingEngine.rankCards(rawCards, now, currentSlot, profile.interestRates).map { card ->
             if (card is NewsCard) card.copy(data = NewsItemData.fromArticles(card.data.items.take(6))) else card
         }
-        val modelCandidates = rawCards.filterNot { it is CommuteCard || it is MijiaCard } + commuteCandidates + mijiaCandidates
+        val targetedCommuteCandidates = rawCards.filterIsInstance<CommuteCard>().filter { it.targetId.isNotBlank() }
+        val modelCandidates = rawCards.filterNot { it is CommuteCard || it is MijiaCard } +
+            targetedCommuteCandidates + commuteCandidates + mijiaCandidates
         val visibleCandidates = modelCandidates.filter(::isVisible)
-        val sortedCards = fallbackCards.filter(::isVisible)
+        val sortedCards = BriefingPriority.prioritize(fallbackCards.filter(::isVisible), now)
 
         val draftSpeech = speechGenerator.generateFromCards(currentSlot, sortedCards)
         val preliminary = BriefingData(
@@ -208,10 +253,11 @@ class BriefingRepository(
         val aiPlan = if (visibleCandidates.isNotEmpty()) {
             LocalModelEngine(context).planBriefing(visibleCandidates, currentSlot, now, feedback, profile)
         } else null
-        val newBriefingData = if (aiPlan != null) preliminary.copy(
-            cards = aiPlan.cards,
-            speechText = speechGenerator.generateFromCards(currentSlot, aiPlan.cards)
-        ) else preliminary
+        val finalCards = BriefingPriority.prioritize(aiPlan?.cards ?: sortedCards, now).filter(::isVisible)
+        val newBriefingData = preliminary.copy(
+            cards = finalCards,
+            speechText = speechGenerator.generateFromCards(currentSlot, finalCards)
+        )
         val latest = preRenderCache.getLatestBriefingData()
         if (latest.cards.isNotEmpty() && latest.generatedTimestamp > now) {
             if (notify) publisher.publish(latest, notify = true)
@@ -222,16 +268,70 @@ class BriefingRepository(
         newBriefingData
     }
 
+    private fun travelCommuteCard(
+        travel: TravelTicketData?,
+        travelId: String?,
+        route: CommuteRouteSnapshot?,
+        advice: TravelDepartureAdvice?,
+        now: Long
+    ): CommuteCard? {
+        if (travel == null || travelId == null || route == null || advice == null) return null
+        if (now !in (advice.leaveByTime - COMMUTE_CARD_LEAD_MS)..travel.depTime) return null
+        val destination = route.destinationName.ifBlank { travel.fromStation }.take(18)
+        return CommuteCard(
+            id = "commute_travel_${travel.code}_${travel.depTime}",
+            data = CommuteData(
+                durationMinutes = route.durationMinutes,
+                routeName = "家 → $destination",
+                condition = route.condition,
+                suggestion = "建议 ${formatClock(advice.leaveByTime)} 从家里出发"
+            ),
+            purpose = "前往${destination.take(16)}",
+            targetId = travelId,
+            targetTime = travel.depTime,
+            leaveByTime = advice.leaveByTime
+        )
+    }
+
+    private fun meetingCommuteCard(
+        meeting: MeetingCard?,
+        route: CommuteRouteSnapshot?,
+        advice: TravelDepartureAdvice?,
+        now: Long
+    ): CommuteCard? {
+        if (meeting == null || route == null || advice == null) return null
+        if (now !in (advice.leaveByTime - COMMUTE_CARD_LEAD_MS)..meeting.startTime) return null
+        val destination = route.destinationName.ifBlank { meeting.location }.take(18)
+        return CommuteCard(
+            id = "commute_meeting_${meeting.id}",
+            data = CommuteData(
+                durationMinutes = route.durationMinutes,
+                routeName = "家 → $destination",
+                condition = route.condition,
+                suggestion = "建议 ${formatClock(advice.leaveByTime)} 从家里出发"
+            ),
+            purpose = "前往${destination.take(16)}",
+            targetId = meeting.id,
+            targetTime = meeting.startTime,
+            leaveByTime = advice.leaveByTime
+        )
+    }
+
     private fun isVisible(card: BriefingCard): Boolean = when (card) {
         is MeetingCard -> true
         is RainbowCard -> preferences.isCardVisible(BriefingPreferences.CARD_RINGS)
         is SleepCard -> preferences.isCardVisible(BriefingPreferences.CARD_SLEEP)
         is WeatherCard -> preferences.isCardVisible(BriefingPreferences.CARD_WEATHER)
-        is CommuteCard -> preferences.isCardVisible(BriefingPreferences.CARD_COMMUTE)
+        is CommuteCard -> card.targetId.isNotBlank() || preferences.isCardVisible(BriefingPreferences.CARD_COMMUTE)
         is TrainCard, is FlightCard -> preferences.isCardVisible(BriefingPreferences.CARD_TRAVEL)
         is MijiaCard -> preferences.isCardVisible(BriefingPreferences.CARD_MIJIA)
         is MusicCard -> preferences.isCardVisible(BriefingPreferences.CARD_MUSIC)
         is NewsCard -> preferences.isCardVisible(BriefingPreferences.CARD_NEWS)
+    }
+
+    private companion object {
+        const val ROUTE_REQUEST_HORIZON_MS = 6 * 60 * 60 * 1000L
+        const val COMMUTE_CARD_LEAD_MS = 45 * 60 * 1000L
     }
 
     private fun buildMijiaCard(entry: SuggestionEntry?): MijiaCard? {

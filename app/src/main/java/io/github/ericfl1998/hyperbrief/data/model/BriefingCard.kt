@@ -12,7 +12,10 @@ data class MeetingCard(
     val title: String,
     val startTime: Long,
     val endTime: Long = startTime + 3600000L,
-    val location: String = ""
+    val location: String = "",
+    val leaveByTime: Long = 0L,
+    val commuteMinutes: Int = 0,
+    val trafficCondition: String = ""
 ) : BriefingCard
 
 data class TrainCard(
@@ -80,7 +83,11 @@ data class NewsCard(
 
 data class CommuteCard(
     override val id: String = "commute",
-    val data: CommuteData = CommuteData()
+    val data: CommuteData = CommuteData(),
+    val purpose: String = "",
+    val targetId: String = "",
+    val targetTime: Long = 0L,
+    val leaveByTime: Long = 0L
 ) : BriefingCard
 
 data class SleepRecord(

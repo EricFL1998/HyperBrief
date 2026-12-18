@@ -37,6 +37,9 @@ class PreRenderCache(context: Context) {
                 put("startTime", card.startTime)
                 put("endTime", card.endTime)
                 put("location", card.location)
+                put("leaveByTime", card.leaveByTime)
+                put("commuteMinutes", card.commuteMinutes)
+                put("trafficCondition", card.trafficCondition)
             }
             is TrainCard -> obj.apply {
                 put("type", "train")
@@ -114,6 +117,10 @@ class PreRenderCache(context: Context) {
                 put("routeSummary", card.data.routeSummary)
                 put("trafficCondition", card.data.trafficCondition)
                 put("avoidCongestionSuggestion", card.data.avoidCongestionSuggestion)
+                put("purpose", card.purpose)
+                put("targetId", card.targetId)
+                put("targetTime", card.targetTime)
+                put("leaveByTime", card.leaveByTime)
             }
             is MijiaCard -> obj.apply {
                 put("type", "mijia")
@@ -201,7 +208,10 @@ class PreRenderCache(context: Context) {
                 title = obj.optString("title"),
                 startTime = obj.optLong("startTime"),
                 endTime = obj.optLong("endTime"),
-                location = obj.optString("location")
+                location = obj.optString("location"),
+                leaveByTime = obj.optLong("leaveByTime", 0L),
+                commuteMinutes = obj.optInt("commuteMinutes", 0),
+                trafficCondition = obj.optString("trafficCondition")
             )
             "train" -> TrainCard(
                 id = id,
@@ -280,7 +290,11 @@ class PreRenderCache(context: Context) {
                     routeName = obj.optString("routeSummary"),
                     condition = obj.optString("trafficCondition"),
                     suggestion = obj.optString("avoidCongestionSuggestion")
-                )
+                ),
+                purpose = obj.optString("purpose"),
+                targetId = obj.optString("targetId"),
+                targetTime = obj.optLong("targetTime", 0L),
+                leaveByTime = obj.optLong("leaveByTime", 0L)
             )
             "mijia" -> MijiaCard(
                 id = id,

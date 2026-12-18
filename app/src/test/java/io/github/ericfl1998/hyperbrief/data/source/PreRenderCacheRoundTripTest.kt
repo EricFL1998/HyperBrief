@@ -57,7 +57,10 @@ class PreRenderCacheRoundTripTest {
                 title = "项目终审会",
                 startTime = now,
                 endTime = now + 5400000L,
-                location = "5 号楼 302"
+                location = "5 号楼 302",
+                leaveByTime = now - 20 * 60_000L,
+                commuteMinutes = 18,
+                trafficCondition = "畅通"
             ),
             TrainCard(
                 id = "train_1",
@@ -118,7 +121,11 @@ class PreRenderCacheRoundTripTest {
                     routeName = "四环主路",
                     condition = "缓行",
                     suggestion = "建议 08:35 前出发"
-                )
+                ),
+                purpose = "前往奉化站",
+                targetId = "train_1",
+                targetTime = now,
+                leaveByTime = now - 61 * 60_000L
             ),
             MijiaCard(
                 data = MijiaActionData(
@@ -168,6 +175,14 @@ class PreRenderCacheRoundTripTest {
         assertEquals("项目终审会", meeting.title)
         assertEquals(now + 5400000L, meeting.endTime)
         assertEquals("5 号楼 302", meeting.location)
+        assertEquals(now - 20 * 60_000L, meeting.leaveByTime)
+        assertEquals(18, meeting.commuteMinutes)
+        assertEquals("畅通", meeting.trafficCondition)
+        val commute = restored.cards.filterIsInstance<CommuteCard>().single()
+        assertEquals("前往奉化站", commute.purpose)
+        assertEquals("train_1", commute.targetId)
+        assertEquals(now, commute.targetTime)
+        assertEquals(now - 61 * 60_000L, commute.leaveByTime)
 
         val train = restored.cards.filterIsInstance<TrainCard>().single()
         assertEquals("14B", train.checkInGate)

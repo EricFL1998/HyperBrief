@@ -29,6 +29,17 @@ class TravelDepartureAdvisorTest {
     }
 
     @Test
+    fun `有地点的日程根据地图通勤时间计算建议出发时间`() {
+        val start = 1797677400000L
+        val advice = TravelDepartureAdvisor.adviseForEvent(
+            start,
+            listOf(CommuteData(durationMinutes = 28, condition = "缓行"))
+        )!!
+        assertEquals(start - (5 + 28 + 8) * 60_000L, advice.leaveByTime)
+        assertEquals(28, advice.commuteMinutes)
+    }
+
+    @Test
     fun `航班预留更多值机时间且拥堵路况增加缓冲`() {
         val smooth = TravelDepartureAdvisor.advise(
             dep, isFlight = true,

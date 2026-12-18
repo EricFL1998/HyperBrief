@@ -24,6 +24,14 @@ class FocusNotificationPublisher(private val context: Context) {
         }
     }
 
+    internal fun publishSmart(payload: FocusNotificationPayload): Boolean = synchronized(notificationLock) {
+        if (visibleBriefings == 0 && BriefingPreferences(context).briefingNotificationsEnabled) {
+            post(payload, NOTIFICATION_ID, System.currentTimeMillis())
+        } else {
+            false
+        }
+    }
+
     fun preview(): Boolean = synchronized(notificationLock) {
         post(
             FocusNotificationPayload("简报提醒预览", "点击查看今日简报", "通知预览", "正在预览超级岛简报通知"),

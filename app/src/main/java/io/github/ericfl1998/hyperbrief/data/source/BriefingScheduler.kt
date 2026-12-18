@@ -22,6 +22,7 @@ class BriefingScheduler(private val context: Context) {
         if (!prefs.scheduleEnabled) return
         val triggerAt = nextReminderAt(prefs.reminderTimes, now) ?: return
         scheduleReminder(triggerAt)
+        runCatching { SmartNotificationScheduler(context).reschedule() }
     }
 
     fun cancelAll() {

@@ -268,7 +268,11 @@ fun BriefingScreen(
                                 is RainbowCard -> HealthActivityCard(card = card, backdrop = backdrop)
                                 is SleepCard -> HealthSleepCard(card = card, backdrop = backdrop)
                                 is WeatherCard -> Weather1x1Widget(data = card.data, backdrop = backdrop)
-                                is CommuteCard -> Commute1x1Widget(data = card.data, backdrop = backdrop)
+                                is CommuteCard -> Commute1x1Widget(
+                                    data = card.data,
+                                    backdrop = backdrop,
+                                    title = card.purpose.ifBlank { "通勤路况" }
+                                )
                                 is TrainCard, is FlightCard -> TravelTicketWidget(card = card, backdrop = backdrop)
                                 is MijiaCard -> MijiaCompactCard(
                                     data = card.data,

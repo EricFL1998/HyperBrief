@@ -1,9 +1,28 @@
 package io.github.ericfl1998.hyperbrief.data.source
 
 import android.content.Context
+import io.github.ericfl1998.hyperbrief.data.model.CommuteData
 import io.github.ericfl1998.hyperbrief.data.model.MusicRecommendData
+import org.json.JSONObject
 import java.time.Instant
 import java.time.ZoneId
+
+data class CommuteRouteSnapshot(
+    val routeKey: String,
+    val originName: String,
+    val destinationName: String,
+    val durationMinutes: Int,
+    val condition: String,
+    val suggestion: String,
+    val updatedAt: Long,
+) {
+    fun toCommuteData(): CommuteData = CommuteData(
+        durationMinutes = durationMinutes,
+        routeName = "家 → ${destinationName.take(18)}",
+        condition = condition,
+        suggestion = suggestion
+    )
+}
 
 /**
  * LSPosed hook 从其它进程回传的原始数据快照。
@@ -11,7 +30,8 @@ import java.time.ZoneId
  * 读取官方组件渲染结果后回传，这里按 key 落盘供预排流水线使用。
  */
 class HookDataCache(context: Context) {
-    private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    private val appContext = context
+    private val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     fun saveHealthWidget(raw: String?, providerKey: String = HealthProvider.XIAOMI.key): Boolean {
         if (raw.isNullOrBlank()) return false
@@ -54,6 +74,49 @@ class HookDataCache(context: Context) {
 
     private fun healthKey(providerKey: String): String =
         if (providerKey == HealthProvider.XIAOMI.key) KEY_HEALTH_WIDGET else "${KEY_HEALTH_WIDGET}_$providerKey"
+
+    fun saveCommuteRoute(raw: String, now: Long = System.currentTimeMillis()): Boolean {
+        return runCatching {
+            val payload = JSONObject(raw)
+            val routeKey = payload.optString("routeKey").trim()
+            val duration = payload.optInt("durationMinutes")
+            if (routeKey.isBlank() || duration <= 0) return false
+            val routes = routePrefs()
+            routes.put(routeKey, payload.apply { put("updatedAt", now) })
+            val keys = routes.keys().asSequence().toList()
+                .sortedBy { routes.optJSONObject(it)?.optLong("updatedAt", 0L) ?: 0L }
+            if (keys.size > 12) keys.take(keys.size - 12).forEach { routes.remove(it) }
+            routePreferences.edit().putString(KEY_COMMUTE_ROUTES, routes.toString()).apply()
+            true
+        }.getOrDefault(false)
+    }
+
+    fun readCommuteRoute(
+        routeKey: String,
+        now: Long = System.currentTimeMillis(),
+        maxAgeMillis: Long = COMMUTE_ROUTE_MAX_AGE
+    ): CommuteRouteSnapshot? {
+        if (routeKey.isBlank()) return null
+        return runCatching {
+            val entry = routePrefs().optJSONObject(routeKey) ?: return null
+            val updatedAt = entry.optLong("updatedAt", 0L)
+            if (updatedAt <= 0L || now < updatedAt || now - updatedAt > maxAgeMillis) return null
+            CommuteRouteSnapshot(
+                routeKey = routeKey,
+                originName = entry.optString("originName"),
+                destinationName = entry.optString("destinationName"),
+                durationMinutes = entry.optInt("durationMinutes"),
+                condition = entry.optString("condition"),
+                suggestion = entry.optString("suggestion"),
+                updatedAt = updatedAt
+            ).takeIf { it.durationMinutes > 0 }
+        }.getOrNull()
+    }
+
+    private fun routePrefs(): JSONObject =
+        runCatching { JSONObject(routePreferences.getString(KEY_COMMUTE_ROUTES, "{}")) }.getOrElse { JSONObject() }
+
+    private val routePreferences get() = appContext.getSharedPreferences(ROUTE_PREFS_NAME, Context.MODE_PRIVATE)
 
     fun saveWeather(raw: String?) {
         if (raw.isNullOrBlank()) return
@@ -104,5 +167,8 @@ class HookDataCache(context: Context) {
         const val KEY_HEALTH_WIDGET = "health_widget"
         const val KEY_HEALTH_WIDGET_TIME = "health_widget_time"
         const val KEY_WEATHER = "weather"
+        const val ROUTE_PREFS_NAME = "hyperbrief_commute_routes"
+        const val KEY_COMMUTE_ROUTES = "routes"
+        const val COMMUTE_ROUTE_MAX_AGE = 30 * 60_000L
     }
 }

@@ -10,6 +10,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.ericfl1998.hyperbrief.data.model.CommuteData
@@ -29,7 +30,8 @@ import top.yukonga.miuix.kmp.symbol.toImageVector
 fun Commute1x1Widget(
     data: CommuteData = CommuteData(),
     backdrop: Backdrop? = null,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    title: String = "通勤路况"
 ) {
     val hasDuration = data.durationMinutes > 0
     val condition = data.condition
@@ -65,10 +67,12 @@ fun Commute1x1Widget(
                     tint = HyperBriefColors.TextPrimary,
                 )
                 Text(
-                    text = "通勤路况",
+                    text = title,
                     fontSize = 16.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = HyperBriefColors.TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
             GlassPill(

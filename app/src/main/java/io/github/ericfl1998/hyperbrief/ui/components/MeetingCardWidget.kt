@@ -144,6 +144,23 @@ fun MeetingCardWidget(
                     modifier = Modifier.padding(top = 6.dp),
                 )
             }
+
+            if (card.leaveByTime > 0) {
+                val clock = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(card.leaveByTime))
+                val details = listOfNotNull(
+                    card.commuteMinutes.takeIf { it > 0 }?.let { "约 $it 分钟" },
+                    card.trafficCondition.takeIf { it.isNotBlank() }?.let { "路况$it" }
+                ).joinToString(" · ")
+                Text(
+                    text = "建议 $clock 从家里出发" + if (details.isNotBlank()) " · $details" else "",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = HyperBriefColors.EmeraldGreen,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            }
         }
     }
 }
