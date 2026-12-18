@@ -24,6 +24,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -34,6 +36,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,18 +58,23 @@ import io.github.ericfl1998.hyperbrief.ui.components.GlassPill
 import io.github.ericfl1998.hyperbrief.ui.components.HyperBriefGlassCard
 import io.github.ericfl1998.hyperbrief.ui.components.SparkleGlyph
 import io.github.ericfl1998.hyperbrief.ui.theme.HyperBriefColors
+import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 
+private const val ONBOARDING_PAGE_COUNT = 4
+
 /**
- * 首次启动的欢迎 / 引导页：介绍 HyperBrief 的能力，并在进入简报前请求必要权限。
+ * 首次启动的多页欢迎引导：欢迎 → 智能编排 → 生活互联 → 权限。
  */
 @Composable
 fun OnboardingScreen(onFinish: () -> Unit) {
     val context = LocalContext.current
     val backdrop = rememberLayerBackdrop()
     val timeSlot = remember { TimeSlotManager().getCurrentTimeSlot() }
+    val pagerState = rememberPagerState(pageCount = { ONBOARDING_PAGE_COUNT })
+    val scope = rememberCoroutineScope()
     var revision by remember { mutableIntStateOf(0) }
     var stage by remember { mutableIntStateOf(0) }
 
@@ -126,164 +134,377 @@ fun OnboardingScreen(onFinish: () -> Unit) {
         )
 
         Column(modifier = Modifier.fillMaxSize()) {
-            Column(
+            HorizontalPager(
+                state = pagerState,
                 modifier = Modifier
                     .weight(1f)
-                    .verticalScroll(rememberScrollState())
-                    .statusBarsPadding()
-                    .padding(horizontal = 20.dp)
-                    .padding(top = 24.dp, bottom = 128.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    SparkleGlyph(modifier = Modifier.size(56.dp))
-                    Text(
-                        text = "HyperBrief",
-                        fontSize = 34.sp,
-                        lineHeight = 38.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = HyperBriefColors.TextPrimary,
-                    )
-                    Text(
-                        text = "重要的事，在合适的时间出现",
-                        fontSize = 20.sp,
-                        lineHeight = 26.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = HyperBriefColors.TextPrimary,
-                        textAlign = TextAlign.Center,
-                    )
-                    Text(
-                        text = "三星 Now Brief 式智能简报，由 AI 根据你的日程、健康、出行、快递、音乐与资讯实时编排。",
-                        fontSize = 13.sp,
-                        lineHeight = 19.sp,
-                        color = HyperBriefColors.TextSecondary,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(horizontal = 8.dp),
-                    )
-                }
-
-                OnboardingPreviewCard(backdrop)
-
-                FeatureOverviewCard(backdrop)
-
-                HyperBriefGlassCard(
-                    backdrop = backdrop,
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                ) {
-                    Text(
-                        text = "LSPosed 提示",
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = HyperBriefColors.TextPrimary,
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = "首次使用请在 LSPosed 中启用 HyperBrief 模块并勾选作用域，然后重启系统界面、智能助理、超级小爱等相关应用。",
-                        fontSize = 12.sp,
-                        lineHeight = 18.sp,
-                        color = HyperBriefColors.TextSecondary,
-                    )
-                }
-
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = "开启完整体验所需的权限",
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = HyperBriefColors.TextPrimary,
-                        modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 4.dp),
-                    )
-                    HyperBriefGlassCard(
+                    .fillMaxWidth()
+                    .statusBarsPadding(),
+            ) { page ->
+                when (page) {
+                    0 -> WelcomePage(backdrop)
+                    1 -> FeaturePage(
                         backdrop = backdrop,
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        OnboardingPermissionRow(
-                            title = "通知",
-                            subtitle = if (notificationGranted) "已授权 · 简报与出发提醒" else "用于发送简报与智能提醒",
-                            granted = notificationGranted,
-                            backdrop = backdrop,
-                        ) { notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) }
+                        eyebrow = "01 · 智能编排",
+                        title = "此刻最重要的事，由 AI 排好",
+                        subtitle = "模型会根据时间、出行、居家和天气场景动态调整卡片顺序。",
+                        features = listOf(
+                            "动态卡片排序" to "快出门时把天气与通勤提前；到家后有待取快递时把快递顶上来",
+                            "本地模型 / 超级小爱" to "Qwen、MiMo 或云端小爱引擎，按场景与偏好实时决策",
+                            "健康与睡眠" to "支持小米、三星、OPPO、vivo 健康，包含步数、热量与睡眠分期",
+                        ),
+                    )
+                    2 -> FeaturePage(
+                        backdrop = backdrop,
+                        eyebrow = "02 · 生活互联",
+                        title = "生活里的信息，一屏串起来",
+                        subtitle = "把分散在系统与第三方应用里的重要信息，整理成简洁的玻璃卡片。",
+                        features = listOf(
+                            "出行与通勤" to "日程、火车、航班结合高德路况，给出从家出发的合适时间",
+                            "音乐与资讯" to "QQ音乐 / 网易云 / 酷狗与多源新闻，点赞点踩让推荐越用越懂你",
+                            "快递与智能家居" to "只展示未取快递，接入小爱建议物流与米家设备建议",
+                            "小米超级岛" to "出发前、日程前的智能提醒，与超级岛胶囊实时同步",
+                        ),
+                    )
+                    else -> PermissionsPage(
+                        backdrop = backdrop,
+                        notificationGranted = notificationGranted,
+                        calendarGranted = calendarGranted,
+                        healthApplicable = healthApplicable,
+                        healthGranted = healthGranted,
+                        healthGrantedCount = healthGrantedCount,
+                        listenerGranted = listenerGranted,
+                        batteryUnrestricted = batteryUnrestricted,
+                        onRequestNotification = { notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) },
+                        onRequestCalendar = { calendarLauncher.launch(Manifest.permission.READ_CALENDAR) },
+                        onRequestHealth = { healthLauncher.launch(HealthConnectReader.permissions) },
+                        onOpenListener = { context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) },
+                        onOpenBattery = { context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) },
+                    )
+                }
+            }
 
-                        OnboardingPermissionRow(
-                            title = "日程",
-                            subtitle = if (calendarGranted) "已授权 · 读取系统日历" else "用于展示即将到来的日程与出发建议",
-                            granted = calendarGranted,
-                            backdrop = backdrop,
-                        ) { calendarLauncher.launch(Manifest.permission.READ_CALENDAR) }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    repeat(ONBOARDING_PAGE_COUNT) { index ->
+                        val selected = pagerState.currentPage == index
+                        Box(
+                            modifier = Modifier
+                                .height(6.dp)
+                                .width(if (selected) 18.dp else 6.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (selected) HyperBriefColors.EmeraldGreen
+                                    else HyperBriefColors.TextTertiary.copy(alpha = 0.35f)
+                                ),
+                        )
+                    }
+                }
 
-                        if (healthApplicable) {
-                            OnboardingPermissionRow(
-                                title = "健康数据",
-                                subtitle = if (healthGranted) "已授权 · 步数、热量与睡眠" else "通过 Health Connect 读取 $healthGrantedCount/${HealthConnectReader.permissions.size} 项",
-                                granted = healthGranted,
-                                backdrop = backdrop,
-                            ) { healthLauncher.launch(HealthConnectReader.permissions) }
-                        }
-
-                        OnboardingPermissionRow(
-                            title = "通知使用权",
-                            subtitle = if (listenerGranted) "已授权 · 小爱建议、快递、音乐与米家提醒" else "用于读取小爱建议、快递物流、音乐和米家建议",
-                            granted = listenerGranted,
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (pagerState.currentPage > 0) {
+                        GlassPill(
                             backdrop = backdrop,
+                            onClick = { scope.launch { pagerState.animateScrollToPage(pagerState.currentPage - 1) } },
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
                         ) {
-                            context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                            Text(
+                                text = "上一步",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = HyperBriefColors.TextSecondary,
+                            )
                         }
-
-                        OnboardingPermissionRow(
-                            title = "后台保活",
-                            subtitle = if (batteryUnrestricted) "已设为不限制 · 后台定时刷新" else "将电池策略设为不限制，避免简报被系统清理",
-                            granted = batteryUnrestricted,
+                    }
+                    if (pagerState.currentPage < ONBOARDING_PAGE_COUNT - 1) {
+                        GlassPill(
                             backdrop = backdrop,
+                            onClick = onFinish,
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
                         ) {
-                            context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                            Text(
+                                text = "跳过",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = HyperBriefColors.TextSecondary,
+                            )
+                        }
+                        GlassPill(
+                            backdrop = backdrop,
+                            modifier = Modifier.weight(1f),
+                            onClick = {
+                                scope.launch { pagerState.animateScrollToPage(pagerState.currentPage + 1) }
+                            },
+                            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
+                            tint = HyperBriefColors.EmeraldGreen.copy(alpha = 0.18f),
+                        ) {
+                            Text(
+                                text = "下一步",
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = HyperBriefColors.TextPrimary,
+                                modifier = Modifier.fillMaxWidth(),
+                                textAlign = TextAlign.Center,
+                            )
+                        }
+                    } else {
+                        GlassPill(
+                            backdrop = backdrop,
+                            onClick = onFinish,
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+                        ) {
+                            Text(
+                                text = "稍后再说",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = HyperBriefColors.TextSecondary,
+                            )
+                        }
+                        GlassPill(
+                            backdrop = backdrop,
+                            modifier = Modifier.weight(1f),
+                            onClick = { if (stage == 0) stage = 1 },
+                            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
+                            tint = HyperBriefColors.EmeraldGreen.copy(alpha = 0.18f),
+                        ) {
+                            Text(
+                                text = if (stage in 1..3) "正在请求权限…" else "授权并开始",
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = HyperBriefColors.TextPrimary,
+                                modifier = Modifier.fillMaxWidth(),
+                                textAlign = TextAlign.Center,
+                            )
                         }
                     }
                 }
             }
         }
+    }
+}
 
-        Row(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = 20.dp, vertical = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically,
+@Composable
+private fun OnboardingPageContainer(content: @Composable () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp)
+            .padding(top = 18.dp, bottom = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        content()
+    }
+}
+
+@Composable
+private fun WelcomePage(backdrop: Backdrop?) {
+    OnboardingPageContainer {
+        Spacer(modifier = Modifier.height(10.dp))
+        SparkleGlyph(modifier = Modifier.size(60.dp))
+        Text(
+            text = "HyperBrief",
+            fontSize = 36.sp,
+            lineHeight = 40.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = HyperBriefColors.TextPrimary,
+        )
+        Text(
+            text = "重要的事，在合适的时间出现",
+            fontSize = 21.sp,
+            lineHeight = 27.sp,
+            fontWeight = FontWeight.Medium,
+            color = HyperBriefColors.TextPrimary,
+            textAlign = TextAlign.Center,
+        )
+        Text(
+            text = "三星 Now Brief 式智能简报，由 AI 根据你的日程、健康、出行、快递、音乐与资讯实时编排。",
+            fontSize = 13.sp,
+            lineHeight = 19.sp,
+            color = HyperBriefColors.TextSecondary,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(horizontal = 8.dp),
+        )
+        Spacer(modifier = Modifier.height(2.dp))
+        OnboardingPreviewCard(backdrop)
+    }
+}
+
+@Composable
+private fun FeaturePage(
+    backdrop: Backdrop?,
+    eyebrow: String,
+    title: String,
+    subtitle: String,
+    features: List<Pair<String, String>>,
+) {
+    OnboardingPageContainer {
+        Spacer(modifier = Modifier.height(14.dp))
+        Text(
+            text = eyebrow,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = HyperBriefColors.EmeraldGreen,
+            letterSpacing = 1.sp,
+        )
+        Text(
+            text = title,
+            fontSize = 26.sp,
+            lineHeight = 33.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = HyperBriefColors.TextPrimary,
+            textAlign = TextAlign.Center,
+        )
+        Text(
+            text = subtitle,
+            fontSize = 13.sp,
+            lineHeight = 20.sp,
+            color = HyperBriefColors.TextSecondary,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(horizontal = 6.dp),
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        HyperBriefGlassCard(
+            backdrop = backdrop,
+            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(15.dp),
         ) {
-            GlassPill(
+            features.forEach { (featureTitle, desc) ->
+                Row(horizontalArrangement = Arrangement.spacedBy(11.dp), verticalAlignment = Alignment.Top) {
+                    Box(
+                        modifier = Modifier
+                            .padding(top = 6.dp)
+                            .size(7.dp)
+                            .clip(CircleShape)
+                            .background(HyperBriefColors.EmeraldGreen),
+                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(featureTitle, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = HyperBriefColors.TextPrimary)
+                        Text(desc, fontSize = 12.sp, lineHeight = 18.sp, color = HyperBriefColors.TextSecondary)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PermissionsPage(
+    backdrop: Backdrop?,
+    notificationGranted: Boolean,
+    calendarGranted: Boolean,
+    healthApplicable: Boolean,
+    healthGranted: Boolean,
+    healthGrantedCount: Int,
+    listenerGranted: Boolean,
+    batteryUnrestricted: Boolean,
+    onRequestNotification: () -> Unit,
+    onRequestCalendar: () -> Unit,
+    onRequestHealth: () -> Unit,
+    onOpenListener: () -> Unit,
+    onOpenBattery: () -> Unit,
+) {
+    OnboardingPageContainer {
+        Spacer(modifier = Modifier.height(12.dp))
+        Text(
+            text = "03 · 最后一步",
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = HyperBriefColors.EmeraldGreen,
+            letterSpacing = 1.sp,
+        )
+        Text(
+            text = "开启完整体验",
+            fontSize = 26.sp,
+            lineHeight = 33.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = HyperBriefColors.TextPrimary,
+            textAlign = TextAlign.Center,
+        )
+        Text(
+            text = "授予以下权限后，HyperBrief 才能读取日程、健康和通知建议，并持续在后台刷新。",
+            fontSize = 13.sp,
+            lineHeight = 19.sp,
+            color = HyperBriefColors.TextSecondary,
+            textAlign = TextAlign.Center,
+        )
+
+        HyperBriefGlassCard(
+            backdrop = backdrop,
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        ) {
+            Text(
+                text = "LSPosed 提示",
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = HyperBriefColors.TextPrimary,
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = "首次使用请在 LSPosed 中启用 HyperBrief 模块并勾选作用域，然后重启系统界面、智能助理、超级小爱等相关应用。",
+                fontSize = 12.sp,
+                lineHeight = 18.sp,
+                color = HyperBriefColors.TextSecondary,
+            )
+        }
+
+        HyperBriefGlassCard(
+            backdrop = backdrop,
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(13.dp),
+        ) {
+            OnboardingPermissionRow(
+                title = "通知",
+                subtitle = if (notificationGranted) "已授权 · 简报与出发提醒" else "用于发送简报与智能提醒",
+                granted = notificationGranted,
                 backdrop = backdrop,
-                onClick = onFinish,
-                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 13.dp),
-            ) {
-                Text(
-                    text = "稍后再说",
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = HyperBriefColors.TextSecondary,
+                onAction = onRequestNotification,
+            )
+            OnboardingPermissionRow(
+                title = "日程",
+                subtitle = if (calendarGranted) "已授权 · 读取系统日历" else "用于展示即将到来的日程与出发建议",
+                granted = calendarGranted,
+                backdrop = backdrop,
+                onAction = onRequestCalendar,
+            )
+            if (healthApplicable) {
+                OnboardingPermissionRow(
+                    title = "健康数据",
+                    subtitle = if (healthGranted) "已授权 · 步数、热量与睡眠"
+                    else "通过 Health Connect 读取 $healthGrantedCount/${HealthConnectReader.permissions.size} 项",
+                    granted = healthGranted,
+                    backdrop = backdrop,
+                    onAction = onRequestHealth,
                 )
             }
-            GlassPill(
+            OnboardingPermissionRow(
+                title = "通知使用权",
+                subtitle = if (listenerGranted) "已授权 · 小爱建议、快递、音乐与米家提醒"
+                else "用于读取小爱建议、快递物流、音乐和米家建议",
+                granted = listenerGranted,
                 backdrop = backdrop,
-                modifier = Modifier.weight(1f),
-                onClick = { if (stage == 0) stage = 1 },
-                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 13.dp),
-                tint = HyperBriefColors.EmeraldGreen.copy(alpha = 0.18f),
-            ) {
-                Text(
-                    text = if (stage in 1..3) "正在请求权限…" else "授权并开始",
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = HyperBriefColors.TextPrimary,
-                    modifier = Modifier.fillMaxWidth(),
-                    textAlign = TextAlign.Center,
-                )
-            }
+                onAction = onOpenListener,
+            )
+            OnboardingPermissionRow(
+                title = "后台保活",
+                subtitle = if (batteryUnrestricted) "已设为不限制 · 后台定时刷新"
+                else "将电池策略设为不限制，避免简报被系统清理",
+                granted = batteryUnrestricted,
+                backdrop = backdrop,
+                onAction = onOpenBattery,
+            )
         }
     }
 }
@@ -304,7 +525,7 @@ private fun OnboardingPreviewCard(backdrop: Backdrop?) {
         }
         PreviewLine("晴 8°", "宁波市 · 明天有雨")
         PreviewLine("18:50", "观看复仇者联盟5 · 建议 17:40 从家出发")
-        PreviewLine("待取件", "中通快递 · 79056146023126")
+        PreviewLine("在途", "中通快递 · 留意物流更新")
         PreviewLine("为你推荐", "《有没有一首歌会让你想起我》· 周华健")
     }
 }
@@ -333,38 +554,6 @@ private fun PreviewLine(badge: String, text: String) {
             color = HyperBriefColors.TextSecondary,
             maxLines = 1,
         )
-    }
-}
-
-@Composable
-private fun FeatureOverviewCard(backdrop: Backdrop?) {
-    val features = listOf(
-        "AI 决策排序" to "本地模型 / 小爱引擎按此刻相关性筛选，只展示重要的事",
-        "健康与睡眠" to "支持小米、三星、OPPO、vivo 健康，睡眠分期与活动数据",
-        "出行与通勤" to "日程、火车、航班结合高德路况，提示从家出发的合适时间",
-        "音乐与资讯" to "QQ音乐 / 网易云 / 酷狗，多源新闻，点赞点踩越用越懂你",
-        "超级岛通知" to "出发前、日程前的智能提醒，与小米超级岛胶囊实时同步",
-    )
-    HyperBriefGlassCard(
-        backdrop = backdrop,
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(11.dp),
-    ) {
-        features.forEach { (title, desc) ->
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
-                Box(
-                    modifier = Modifier
-                        .padding(top = 6.dp)
-                        .size(6.dp)
-                        .clip(CircleShape)
-                        .background(HyperBriefColors.EmeraldGreen),
-                )
-                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                    Text(title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = HyperBriefColors.TextPrimary)
-                    Text(desc, fontSize = 12.sp, lineHeight = 17.sp, color = HyperBriefColors.TextSecondary)
-                }
-            }
-        }
     }
 }
 
