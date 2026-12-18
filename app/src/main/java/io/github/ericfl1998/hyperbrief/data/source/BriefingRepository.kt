@@ -259,10 +259,11 @@ class BriefingRepository(
         )
         val existing = preRenderCache.getLatestBriefingData()
         if (existing.cards.isEmpty()) preRenderCache.saveBriefingData(preliminary)
+        val situation = BriefingSituation.from(rawCards, now, recentSuggestions)
         val aiPlan = if (visibleCandidates.isNotEmpty()) {
-            LocalModelEngine(context).planBriefing(visibleCandidates, currentSlot, now, feedback, profile)
+            LocalModelEngine(context).planBriefing(visibleCandidates, currentSlot, now, feedback, profile, situation)
         } else null
-        val finalCards = BriefingPriority.prioritize(aiPlan?.cards ?: sortedCards, now).filter(::isVisible)
+        val finalCards = BriefingPriority.finalize(aiPlan?.cards, sortedCards, now).filter(::isVisible)
         val modelSpeech = aiPlan?.speech?.takeIf { it.isNotBlank() }
             ?.let { speechGenerator.normalizeModelSpeech(it) }
             ?.takeIf { it.isNotBlank() }

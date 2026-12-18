@@ -17,6 +17,12 @@ internal object BriefingPriority {
     /**
      * 快要出发的出行/日程：对应通勤卡排第一，目标卡紧随其后，其余保持原顺序。
      */
+    /**
+     * LLM 已决定最终顺序时直接采用；只有没有模型结果时才使用确定性兜底排序。
+     */
+    fun finalize(aiCards: List<BriefingCard>?, fallbackCards: List<BriefingCard>, now: Long): List<BriefingCard> =
+        aiCards ?: prioritize(fallbackCards, now)
+
     fun prioritize(cards: List<BriefingCard>, now: Long): List<BriefingCard> {
         val urgent = cards.filterIsInstance<CommuteCard>()
             .filter {

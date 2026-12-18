@@ -1,0 +1,148 @@
+package io.github.ericfl1998.hyperbrief.data.source
+
+import io.github.ericfl1998.hyperbrief.data.model.BriefingCard
+import io.github.ericfl1998.hyperbrief.data.model.CommuteCard
+import io.github.ericfl1998.hyperbrief.data.model.ExpressCard
+import io.github.ericfl1998.hyperbrief.data.model.FlightCard
+import io.github.ericfl1998.hyperbrief.data.model.MeetingCard
+import io.github.ericfl1998.hyperbrief.data.model.TrainCard
+import io.github.ericfl1998.hyperbrief.data.model.WeatherCard
+import java.time.DayOfWeek
+import java.time.Instant
+import java.time.ZoneId
+
+/**
+ * 传给 LLM 的当前场景信号，用于动态调整卡片排序。
+ * 仅基于可观察数据推断（时间、日程、通勤、快递、天气、通知收件箱），不编造定位结果。
+ */
+internal data class BriefingSituation(
+    val leavingSoon: Boolean = false,
+    val leaveBy: Long = 0L,
+    val leaveWithinMinutes: Int? = null,
+    val leaveReason: String = "",
+    val atHome: Boolean = false,
+    val homeReason: String = "",
+    val pendingParcels: Int = 0,
+    val parcelCouriers: List<String> = emptyList(),
+    val weatherBad: Boolean = false,
+    val weatherSummary: String = ""
+) {
+    val cacheKey: String
+        get() = listOf(leavingSoon, leaveBy / 60_000L, atHome, pendingParcels, weatherBad).joinToString(":")
+
+    fun promptText(now: Long): String = buildString {
+        appendLine("当前场景信号（根据时间、日程、通勤、快递与天气推断）：")
+        if (leavingSoon) {
+            val within = leaveWithinMinutes?.let { "，约 $it 分钟后" }.orEmpty()
+            appendLine("- 即将出门：是，预计 ${formatClock(leaveBy)} 出发$within（$leaveReason）。外出前应把天气卡明显前移，尤其有降水、降温、大风或预警时；对应的通勤/行程卡保持在顶部附近。")
+        } else {
+            appendLine("- 即将出门：否，接下来 2 小时内没有明确的出发安排。")
+        }
+        if (atHome) {
+            appendLine("- 居家状态：可能已到家（$homeReason）。如果有待取快递，请把快递卡提到前面，优先于音乐、新闻、活动等。")
+        } else {
+            appendLine("- 居家状态：白天在外或无法判断居家，不因快递刻意抬高排序。")
+        }
+        if (pendingParcels > 0) {
+            appendLine("- 待取快递：$pendingParcels 个${if (parcelCouriers.isNotEmpty()) "（${parcelCouriers.joinToString("、")}）" else ""}。")
+        } else {
+            appendLine("- 待取快递：无。")
+        }
+        appendLine("- 天气情况：${weatherSummary.ifBlank { "无天气数据" }}${if (weatherBad) "（有雨雪/降温/预警等风险）" else ""}。")
+    }.trim()
+
+    companion object {
+        private const val UPCOMING_WINDOW_MS = 2 * 60 * 60_000L
+        private const val HOME_SUGGESTION_WINDOW_MS = 3 * 60 * 60_000L
+
+        fun from(
+            cards: List<BriefingCard>,
+            now: Long,
+            suggestions: List<SuggestionEntry> = emptyList()
+        ): BriefingSituation {
+            val departures = mutableListOf<Triple<Long, String, String>>()
+            cards.filterIsInstance<CommuteCard>().forEach { card ->
+                if (card.targetId.isNotBlank() && card.targetTime > now && card.targetTime - now <= UPCOMING_WINDOW_MS) {
+                    val leaveBy = when {
+                        card.leaveByTime in now..(now + UPCOMING_WINDOW_MS) -> card.leaveByTime
+                        card.leaveByTime in 1L..now -> now
+                        else -> card.targetTime
+                    }
+                    departures.add(Triple(leaveBy, card.purpose.ifBlank { card.data.routeName }, "通勤"))
+                }
+            }
+            cards.forEach { card ->
+                when (card) {
+                    is TrainCard -> if (card.depTime > now && card.depTime - now <= UPCOMING_WINDOW_MS) {
+                        val leaveBy = if (card.leaveByTime in now..(now + UPCOMING_WINDOW_MS)) card.leaveByTime
+                        else if (card.leaveByTime in 1L..now) now else card.depTime
+                        departures.add(Triple(leaveBy, "火车 ${card.trainNo}", "火车"))
+                    }
+                    is FlightCard -> if (card.depTime > now && card.depTime - now <= UPCOMING_WINDOW_MS) {
+                        val leaveBy = if (card.leaveByTime in now..(now + UPCOMING_WINDOW_MS)) card.leaveByTime
+                        else if (card.leaveByTime in 1L..now) now else card.depTime
+                        departures.add(Triple(leaveBy, "航班 ${card.flightNo}", "航班"))
+                    }
+                    is MeetingCard -> if ((card.location.isNotBlank() || card.leaveByTime > 0L) &&
+                        card.startTime > now && card.startTime - now <= UPCOMING_WINDOW_MS) {
+                        val leaveBy = if (card.leaveByTime in now..(now + UPCOMING_WINDOW_MS)) card.leaveByTime
+                        else if (card.leaveByTime in 1L..now) now else card.startTime
+                        departures.add(Triple(leaveBy, "日程「${card.title.take(20)}」", "日程"))
+                    }
+                    else -> Unit
+                }
+            }
+            val next = departures.minByOrNull { it.first }
+
+            val local = Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault())
+            val weekend = local.dayOfWeek == DayOfWeek.SATURDAY || local.dayOfWeek == DayOfWeek.SUNDAY
+            val evening = local.hour >= 18 || local.hour < 7
+            val goHomeRecent = suggestions.any { entry ->
+                if (now - entry.timestamp !in 0..HOME_SUGGESTION_WINDOW_MS) return@any false
+                val route = CommuteSuggestionParser.parse(entry.title, entry.body)?.routeName.orEmpty()
+                val text = "${entry.title} ${entry.body}"
+                route.contains("→ 家") || route.contains("到家") || route.contains("回家") ||
+                    text.contains("回家") || text.contains("到家")
+            }
+            val atHome = goHomeRecent || evening || weekend
+            val homeReason = when {
+                goHomeRecent -> "最近有返程/到家提示"
+                evening -> "晚间居家时段"
+                weekend -> "周末居家时段"
+                else -> ""
+            }
+
+            val parcels = cards.filterIsInstance<ExpressCard>().flatMap { it.parcels }.filter { it.isPendingPickup }
+            val couriers = parcels.map { it.courier.removeSuffix("快递").ifBlank { "快递" } }.distinct().take(3)
+
+            val weather = cards.filterIsInstance<WeatherCard>().firstOrNull()?.data
+            val badKeywords = listOf("雨", "雪", "雷", "大风", "暴", "沙", "尘", "霾", "雾", "冰雹")
+            val weatherBad = weather != null && (
+                weather.alert.isNotBlank() ||
+                    badKeywords.any { weather.condition.contains(it) } ||
+                    (weather.tempMin != null && weather.tempMin <= 5) ||
+                    (weather.tempMax != null && weather.tempMax >= 33)
+                )
+            val weatherSummary = listOfNotNull(
+                weather?.city?.takeIf { it.isNotBlank() },
+                weather?.condition?.takeIf { it.isNotBlank() },
+                weather?.temp?.let { "$it℃" },
+                weather?.let { if (it.tempMin != null && it.tempMax != null) "${it.tempMin}~${it.tempMax}℃" else null },
+                weather?.alert?.takeIf { it.isNotBlank() }?.let { "预警：${it.take(40)}" }
+            ).joinToString("，")
+
+            return BriefingSituation(
+                leavingSoon = next != null,
+                leaveBy = next?.first ?: 0L,
+                leaveWithinMinutes = next?.let { ((it.first - now) / 60_000L).toInt().coerceAtLeast(0) },
+                leaveReason = next?.second ?: "",
+                atHome = atHome,
+                homeReason = homeReason,
+                pendingParcels = parcels.size,
+                parcelCouriers = couriers,
+                weatherBad = weatherBad,
+                weatherSummary = weatherSummary
+            )
+        }
+    }
+}
