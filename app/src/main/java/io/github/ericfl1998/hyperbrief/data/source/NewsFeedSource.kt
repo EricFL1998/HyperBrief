@@ -25,6 +25,12 @@ import javax.xml.parsers.SAXParserFactory
 
 internal data class NewsFeedDefinition(val key: String, val name: String, val url: String, val hosts: Set<String>)
 
+data class NewsSourceOption(
+    val key: String,
+    val name: String,
+    val url: String
+)
+
 internal object NewsFeedParser {
     private val compactDate = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss Z", Locale.US)
 
@@ -127,9 +133,25 @@ internal object NewsAggregator {
 internal class NewsFeedSource(context: Context) {
     private val prefs = context.getSharedPreferences("hyperbrief_news_feed", Context.MODE_PRIVATE)
 
+    fun enabledSourceKeys(): Set<String> = SOURCES.map { it.key }.filter(::isSourceEnabled).toSet()
+
+    fun isSourceEnabled(key: String): Boolean = key !in prefs.getStringSet(KEY_DISABLED_SOURCES, emptySet()).orEmpty()
+
+    fun setSourceEnabled(key: String, enabled: Boolean) {
+        val current = prefs.getStringSet(KEY_DISABLED_SOURCES, emptySet()).orEmpty().toMutableSet()
+        val changed = if (enabled) current.remove(key) else current.add(key)
+        if (changed) {
+            prefs.edit().putStringSet(KEY_DISABLED_SOURCES, current).apply()
+            if (!enabled) {
+                prefs.edit().remove("items_$key").remove("checked_$key").apply()
+            }
+        }
+    }
+
     suspend fun read(now: Long, notifications: List<SuggestionEntry> = emptyList()): NewsItemData? = lock.withLock {
+        val activeSources = SOURCES.filter { isSourceEnabled(it.key) }
         val feeds = coroutineScope {
-            SOURCES.map { feed -> async(Dispatchers.IO) { readFeed(feed, now) } }.map { it.await() }.flatten()
+            activeSources.map { feed -> async(Dispatchers.IO) { readFeed(feed, now) } }.map { it.await() }.flatten()
         }
         val notices = notifications.filter { it.category == SuggestionCategory.NEWS }.map { entry ->
             val source = NEWS_APPS[entry.packageName] ?: entry.packageName
@@ -157,13 +179,20 @@ internal class NewsFeedSource(context: Context) {
         return runCatching { NewsAggregator.decode(JSONArray(raw)) }.getOrDefault(emptyList())
     }
 
-    private companion object {
-        val lock = Mutex()
-        val SOURCES = listOf(
+    companion object {
+        fun options(): List<NewsSourceOption> = SOURCES.map { NewsSourceOption(it.key, it.name, it.url) }
+
+        private const val KEY_DISABLED_SOURCES = "disabled_sources"
+        private val lock = Mutex()
+        private val SOURCES = listOf(
             NewsFeedDefinition("chinanews", "中国新闻网", "https://www.chinanews.com/rss/scroll-news.xml", setOf("www.chinanews.com.cn", "www.chinanews.com")),
             NewsFeedDefinition("ithome", "IT之家", "https://www.ithome.com/rss/", setOf("www.ithome.com", "m.ithome.com")),
             NewsFeedDefinition("36kr", "36氪", "https://www.36kr.com/feed", setOf("36kr.com", "www.36kr.com")),
-            NewsFeedDefinition("solidot", "Solidot", "https://www.solidot.org/index.rss", setOf("www.solidot.org", "solidot.org"))
+            NewsFeedDefinition("solidot", "Solidot", "https://www.solidot.org/index.rss", setOf("www.solidot.org", "solidot.org")),
+            NewsFeedDefinition("sspai", "少数派", "https://sspai.com/feed", setOf("sspai.com", "www.sspai.com")),
+            NewsFeedDefinition("ifanr", "爱范儿", "https://www.ifanr.com/feed", setOf("www.ifanr.com", "ifanr.com")),
+            NewsFeedDefinition("cnbeta", "cnBeta", "https://www.cnbeta.com.tw/backend.php", setOf("www.cnbeta.com.tw", "cnbeta.com.tw")),
+            NewsFeedDefinition("nytimes", "纽约时报中文网", "https://cn.nytimes.com/rss/", setOf("cn.nytimes.com"))
         )
         val NEWS_APPS = mapOf("com.ss.android.article.news" to "今日头条", "com.tencent.news" to "腾讯新闻",
             "com.netease.newsreader.activity" to "网易新闻", "com.ifeng.news2" to "凤凰新闻",

@@ -42,6 +42,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.ericfl1998.hyperbrief.data.source.AlarmRefreshTrigger
 import io.github.ericfl1998.hyperbrief.data.source.BriefingPreferences
 import io.github.ericfl1998.hyperbrief.data.source.BriefingScheduler
 import io.github.ericfl1998.hyperbrief.data.source.FocusNotificationPublisher
@@ -50,6 +51,7 @@ import io.github.ericfl1998.hyperbrief.data.source.LocalModelSupport
 import io.github.ericfl1998.hyperbrief.data.source.LocalModelBackend
 import io.github.ericfl1998.hyperbrief.data.source.LocalModelSupportStatus
 import io.github.ericfl1998.hyperbrief.data.source.MusicProvider
+import io.github.ericfl1998.hyperbrief.data.source.NewsFeedSource
 import io.github.ericfl1998.hyperbrief.data.source.ServiceProviderDetector
 import io.github.ericfl1998.hyperbrief.engine.TimeSlotManager
 import io.github.ericfl1998.hyperbrief.ui.components.BriefingBackground
@@ -89,6 +91,8 @@ fun SettingsScreen(onBack: () -> Unit) {
     val backdrop = rememberLayerBackdrop()
     val timeSlot = remember { TimeSlotManager().getCurrentTimeSlot() }
     val modelStatus = remember { LocalModelSupport.detect(context) }
+    val newsSource = remember { NewsFeedSource(context) }
+    val newsOptions = remember { NewsFeedSource.options() }
 
     var localModelEnabled by remember {
         mutableStateOf(prefs.localModelEnabled && modelStatus.supported)
@@ -102,6 +106,7 @@ fun SettingsScreen(onBack: () -> Unit) {
     var reminderTimes by remember { mutableStateOf(prefs.reminderTimes) }
     var selectedVoice by remember { mutableStateOf(prefs.voice) }
     val voiceOptions = listOf("甜美女声", "茉莉", "青涩少年", "智雅知性")
+    var enabledNewsSources by remember { mutableStateOf(newsSource.enabledSourceKeys()) }
 
     var showRings by remember { mutableStateOf(prefs.isCardVisible(BriefingPreferences.CARD_RINGS)) }
     var showSleep by remember { mutableStateOf(prefs.isCardVisible(BriefingPreferences.CARD_SLEEP)) }
@@ -113,6 +118,11 @@ fun SettingsScreen(onBack: () -> Unit) {
     var showNews by remember { mutableStateOf(prefs.isCardVisible(BriefingPreferences.CARD_NEWS)) }
     var showExpress by remember { mutableStateOf(prefs.isCardVisible(BriefingPreferences.CARD_EXPRESS)) }
     var showDestinationWeather by remember { mutableStateOf(prefs.isCardVisible(BriefingPreferences.CARD_DESTINATION_WEATHER)) }
+
+    var expandedSections by remember { mutableStateOf(setOf<String>()) }
+    fun toggleSection(key: String) {
+        expandedSections = if (key in expandedSections) expandedSections - key else expandedSections + key
+    }
 
     Box(modifier = Modifier.fillMaxSize()) {
         BriefingBackground(
@@ -159,9 +169,14 @@ fun SettingsScreen(onBack: () -> Unit) {
                     }
                 }
 
-                item(key = "local_model_title") { SectionTitle("智能引擎") }
-                item(key = "local_model_card") {
-                    SettingsCard(backdrop) {
+                item(key = "local_model") {
+                    SettingsSection(
+                        title = "智能引擎",
+                        subtitle = if (localModelEnabled && modelStatus.supported) "${selectedModel.label} · 端侧推理" else "超级小爱 LLM · 云端推理",
+                        backdrop = backdrop,
+                        expanded = "local_model" in expandedSections,
+                        onToggle = { toggleSection("local_model") },
+                    ) {
                         LocalModelSection(
                             status = modelStatus,
                             enabled = localModelEnabled,
@@ -178,10 +193,14 @@ fun SettingsScreen(onBack: () -> Unit) {
                     }
                 }
 
-                // 2. 健康数据提供商
-                item(key = "health_provider_title") { SectionTitle("健康数据提供商") }
-                item(key = "health_provider_card") {
-                    SettingsCard(backdrop) {
+                item(key = "health_provider") {
+                    SettingsSection(
+                        title = "健康数据提供商",
+                        subtitle = healthProvider.displayName,
+                        backdrop = backdrop,
+                        expanded = "health_provider" in expandedSections,
+                        onToggle = { toggleSection("health_provider") },
+                    ) {
                         Column {
                             HealthProvider.entries.forEach { provider ->
                                 val installedPackage = remember(provider) {
@@ -205,10 +224,14 @@ fun SettingsScreen(onBack: () -> Unit) {
                     }
                 }
 
-                // 3. 音乐服务提供商
-                item(key = "music_provider_title") { SectionTitle("音乐服务提供商") }
-                item(key = "music_provider_card") {
-                    SettingsCard(backdrop) {
+                item(key = "music_provider") {
+                    SettingsSection(
+                        title = "音乐服务提供商",
+                        subtitle = musicProvider.displayName,
+                        backdrop = backdrop,
+                        expanded = "music_provider" in expandedSections,
+                        onToggle = { toggleSection("music_provider") },
+                    ) {
                         Column {
                             MusicProvider.entries.forEach { provider ->
                                 val installedPackage = remember(provider) {
@@ -232,14 +255,52 @@ fun SettingsScreen(onBack: () -> Unit) {
                     }
                 }
 
-                item(key = "data_permissions_title") { SectionTitle("数据读取权限") }
-                item(key = "data_permissions_card") {
-                    SettingsCard(backdrop) { DataSourcePermissions(backdrop) }
+                item(key = "news_sources") {
+                    SettingsSection(
+                        title = "新闻源选择",
+                        subtitle = "${enabledNewsSources.size}/${newsOptions.size} 个来源已开启",
+                        backdrop = backdrop,
+                        expanded = "news_sources" in expandedSections,
+                        onToggle = { toggleSection("news_sources") },
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            newsOptions.forEach { option ->
+                                val enabled = option.key in enabledNewsSources
+                                SettingSwitchRow(
+                                    title = option.name,
+                                    subtitle = "${option.url.removePrefix("https://").substringBefore("/")} · ${if (enabled) "已开启" else "已关闭，不参与简报" }",
+                                    checked = enabled,
+                                    onCheckedChange = { checked ->
+                                        newsSource.setSourceEnabled(option.key, checked)
+                                        enabledNewsSources = newsSource.enabledSourceKeys()
+                                        AlarmRefreshTrigger.request(context, notify = false)
+                                    },
+                                )
+                            }
+                        }
+                    }
                 }
 
-                item(key = "trigger_title") { SectionTitle("触发与联动") }
-                item(key = "trigger_card") {
-                    SettingsCard(backdrop) {
+                item(key = "data_permissions") {
+                    SettingsSection(
+                        title = "数据读取权限",
+                        subtitle = "日历 · 健康数据 · 通知使用权",
+                        backdrop = backdrop,
+                        expanded = "data_permissions" in expandedSections,
+                        onToggle = { toggleSection("data_permissions") },
+                    ) {
+                        DataSourcePermissions(backdrop)
+                    }
+                }
+
+                item(key = "trigger") {
+                    SettingsSection(
+                        title = "触发与联动",
+                        subtitle = if (alarmLinkageEnabled) "闹钟联动已开启" else "闹钟联动已关闭",
+                        backdrop = backdrop,
+                        expanded = "trigger" in expandedSections,
+                        onToggle = { toggleSection("trigger") },
+                    ) {
                         SettingSwitchRow(
                             title = "闹钟联动触发",
                             subtitle = "关闭早晨闹钟后，自动在负一屏与前台开启今日晨报",
@@ -252,9 +313,14 @@ fun SettingsScreen(onBack: () -> Unit) {
                     }
                 }
 
-                item(key = "schedule_title") { SectionTitle("简报提醒") }
-                item(key = "schedule_card") {
-                    SettingsCard(backdrop) {
+                item(key = "schedule") {
+                    SettingsSection(
+                        title = "简报提醒",
+                        subtitle = reminderTimes.joinToString(" / "),
+                        backdrop = backdrop,
+                        expanded = "schedule" in expandedSections,
+                        onToggle = { toggleSection("schedule") },
+                    ) {
                         ReminderSettings(
                             times = reminderTimes,
                             backdrop = backdrop,
@@ -267,9 +333,14 @@ fun SettingsScreen(onBack: () -> Unit) {
                     }
                 }
 
-                item(key = "briefing_notification_title") { SectionTitle("简报通知") }
-                item(key = "briefing_notification_card") {
-                    SettingsCard(backdrop) {
+                item(key = "briefing_notification") {
+                    SettingsSection(
+                        title = "简报通知",
+                        subtitle = if (briefingNotificationsEnabled) "超级岛提醒已开启" else "超级岛提醒已关闭",
+                        backdrop = backdrop,
+                        expanded = "briefing_notification" in expandedSections,
+                        onToggle = { toggleSection("briefing_notification") },
+                    ) {
                         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             SettingSwitchRow(
                                 title = "超级岛简报提醒",
@@ -279,7 +350,7 @@ fun SettingsScreen(onBack: () -> Unit) {
                                     briefingNotificationsEnabled = it
                                     prefs.briefingNotificationsEnabled = it
                                     if (!it) FocusNotificationPublisher(context).cancel()
-                                }
+                                },
                             )
                             GlassPill(
                                 backdrop = backdrop,
@@ -296,9 +367,14 @@ fun SettingsScreen(onBack: () -> Unit) {
                     }
                 }
 
-                item(key = "voice_title") { SectionTitle("小爱播报音色") }
-                item(key = "voice_card") {
-                    SettingsCard(backdrop) {
+                item(key = "voice") {
+                    SettingsSection(
+                        title = "小爱播报音色",
+                        subtitle = selectedVoice,
+                        backdrop = backdrop,
+                        expanded = "voice" in expandedSections,
+                        onToggle = { toggleSection("voice") },
+                    ) {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text(
                                 text = "优先使用系统离线语音引擎朗读，不可用时回退到超级小爱播报",
@@ -338,9 +414,14 @@ fun SettingsScreen(onBack: () -> Unit) {
                     }
                 }
 
-                item(key = "cards_title") { SectionTitle("组件显示管理") }
-                item(key = "cards_card") {
-                    SettingsCard(backdrop) {
+                item(key = "cards") {
+                    SettingsSection(
+                        title = "组件显示管理",
+                        subtitle = "选择在简报中显示的卡片",
+                        backdrop = backdrop,
+                        expanded = "cards" in expandedSections,
+                        onToggle = { toggleSection("cards") },
+                    ) {
                         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             SettingSwitchRow(
                                 title = "活力三环",
@@ -416,7 +497,7 @@ fun SettingsScreen(onBack: () -> Unit) {
                             )
                             SettingSwitchRow(
                                 title = "早间要闻",
-                                subtitle = "澎湃新闻端侧热点精选",
+                                subtitle = "多来源端侧热点精选",
                                 checked = showNews,
                                 onCheckedChange = {
                                     showNews = it
@@ -437,6 +518,69 @@ fun SettingsScreen(onBack: () -> Unit) {
                 }
 
                 item { Spacer(modifier = Modifier.height(24.dp)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsSection(
+    title: String,
+    subtitle: String,
+    backdrop: top.yukonga.miuix.kmp.blur.Backdrop?,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    Box(modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
+        HyperBriefGlassCard(
+            backdrop = backdrop,
+            contentPadding = PaddingValues(0.dp),
+            verticalArrangement = Arrangement.Top,
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onToggle)
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        text = title,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = HyperBriefColors.TextPrimary,
+                    )
+                    Text(
+                        text = subtitle,
+                        fontSize = 12.sp,
+                        color = HyperBriefColors.TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Text(
+                    text = if (expanded) "收起" else "展开",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = HyperBriefColors.EmeraldGreen,
+                )
+            }
+            if (expanded) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 16.dp, bottom = 16.dp)
+                ) {
+                    content()
+                }
             }
         }
     }
@@ -619,17 +763,6 @@ private fun ProviderRow(
             }
         }
     }
-}
-
-@Composable
-private fun SectionTitle(title: String) {
-    Text(
-        text = title,
-        fontSize = 14.sp,
-        fontWeight = FontWeight.SemiBold,
-        color = HyperBriefColors.TextSecondary,
-        modifier = Modifier.padding(start = 24.dp, end = 16.dp, top = 14.dp, bottom = 6.dp),
-    )
 }
 
 @Composable
