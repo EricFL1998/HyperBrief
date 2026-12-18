@@ -3,5 +3,5 @@
     <string name="app_name">HyperBrief</string>
     <string name="widget_title">今日简报</string>
     <string name="widget_summary">点击生成今日简报</string>
-    <string name="widget_description">显示今日简报摘要，点击进入全屏简报</string>
+    <string name="widget_description">Now Brief 风格玻璃小组件：显示当前最重要的事项与快捷提醒</string>
 </resources>
