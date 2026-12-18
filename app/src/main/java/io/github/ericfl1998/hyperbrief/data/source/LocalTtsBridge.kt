@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import android.util.Log
 import java.util.Locale
 import java.util.UUID
@@ -23,6 +24,8 @@ class LocalTtsBridge(context: Context) {
     private var tts: TextToSpeech? = null
     private var pendingText: String? = null
     private var pendingFallback: (() -> Unit)? = null
+    private var pendingDone: (() -> Unit)? = null
+    private var activeDone: (() -> Unit)? = null
     private var initTimeout: Runnable? = null
 
     private val initListener = TextToSpeech.OnInitListener { status -> onInit(status) }
@@ -83,6 +86,14 @@ class LocalTtsBridge(context: Context) {
             failPending()
             return
         }
+        runCatching {
+            engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                override fun onStart(utteranceId: String?) = Unit
+                override fun onDone(utteranceId: String?) = notifyCompleted()
+                override fun onError(utteranceId: String?) = notifyCompleted()
+                override fun onError(utteranceId: String?, errorCode: Int) = notifyCompleted()
+            })
+        }
         val supported = try {
             val result = engine.setLanguage(Locale.SIMPLIFIED_CHINESE)
             if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
@@ -109,6 +120,8 @@ class LocalTtsBridge(context: Context) {
             pendingText = null
             fallback = pendingFallback
             pendingFallback = null
+            activeDone = pendingDone
+            pendingDone = null
         }
         Log.i(TAG, "TextToSpeech ready")
         if (textToSpeak != null && !speakNow(textToSpeak)) {
@@ -123,14 +136,16 @@ class LocalTtsBridge(context: Context) {
         synchronized(lock) { return state == State.INITIALIZING || state == State.READY }
     }
 
-    fun speak(text: String, onFailure: (() -> Unit)? = null): Boolean {
+    fun speak(text: String, onFailure: (() -> Unit)? = null, onDone: (() -> Unit)? = null): Boolean {
         if (text.isBlank()) return false
         ensureInitialized()
         var fallbackNow: (() -> Unit)? = null
         val accepted = synchronized(lock) {
             when (state) {
                 State.READY -> {
+                    activeDone = onDone
                     if (speakNow(text)) return true
+                    activeDone = null
                     state = State.FAILED
                     fallbackNow = onFailure
                     false
@@ -138,6 +153,7 @@ class LocalTtsBridge(context: Context) {
                 State.INITIALIZING -> {
                     pendingText = text
                     pendingFallback = onFailure
+                    pendingDone = onDone
                     true
                 }
                 else -> {
@@ -157,6 +173,8 @@ class LocalTtsBridge(context: Context) {
         synchronized(lock) {
             pendingText = null
             pendingFallback = null
+            pendingDone = null
+            activeDone = null
         }
         runCatching { tts?.stop() }
     }
@@ -166,10 +184,21 @@ class LocalTtsBridge(context: Context) {
             state = State.RELEASED
             pendingText = null
             pendingFallback = null
+            pendingDone = null
+            activeDone = null
             cancelTimeoutLocked()
             tts.also { tts = null }
         }
         runCatching { engine?.shutdown() }
+    }
+
+    private fun notifyCompleted() {
+        val done = synchronized(lock) {
+            val callback = activeDone
+            activeDone = null
+            callback
+        }
+        if (done != null) mainHandler.post { runCatching { done() } }
     }
 
     private fun speakNow(text: String): Boolean {
@@ -186,6 +215,8 @@ class LocalTtsBridge(context: Context) {
             if (state == State.RELEASED) return
             state = State.FAILED
             pendingText = null
+            pendingDone = null
+            activeDone = null
             cancelTimeoutLocked()
             fallback = pendingFallback
             pendingFallback = null

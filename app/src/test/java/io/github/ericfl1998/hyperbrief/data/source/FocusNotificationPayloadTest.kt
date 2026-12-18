@@ -29,6 +29,14 @@ class FocusNotificationPayloadTest {
     }
 
     @Test
+    fun `单行摘要压缩为一行内可完整显示的文案`() {
+        val line = FocusNotificationPayload.compactLine(
+            "晚上好，宁波小雨只有8℃，注意保暖。圆通和中通两个快递都还在路上，留意物流更新；明天18:50去看《复仇者联盟5》，别忘了时间。"
+        )
+        assertEquals("宁波小雨只有8℃，注意保暖。", line)
+    }
+
+    @Test
     fun `存在简报正文时通知内容直接使用简报正文`() {
         val start = LocalDateTime.of(2026, 12, 19, 18, 50).atZone(zone).toInstant().toEpochMilli()
         val end = LocalDateTime.of(2026, 12, 19, 19, 50).atZone(zone).toInstant().toEpochMilli()
@@ -53,7 +61,7 @@ class FocusNotificationPayloadTest {
         assertEquals("3 项内容", payload.countText)
         val baseInfo = JSONObject(payload.toFocusJson()).getJSONObject("param_v2").getJSONObject("baseInfo")
         assertEquals(payload.title, baseInfo.getString("title"))
-        assertEquals(speech, baseInfo.getString("content"))
+        assertEquals(FocusNotificationPayload.compactLine(speech), baseInfo.getString("content"))
     }
 
     @Test
@@ -162,8 +170,9 @@ class FocusNotificationPayloadTest {
         assertEquals("template_v2", template.getString("scene"))
         assertEquals(payload.title, template.getString("ticker"))
         assertEquals(payload.title, template.getJSONObject("baseInfo").getString("title"))
-        assertEquals("miui.focus.action_speak", template.getJSONArray("actions").getJSONObject(0).getString("action"))
-        assertEquals(payload.summary, template.getJSONObject("baseInfo").getString("content"))
+        assertEquals("miui.focus.action_speak", template.getJSONObject("hintInfo").getJSONObject("actionInfo").getString("action"))
+        assertFalse(template.has("actions"))
+        assertEquals(FocusNotificationPayload.compactLine(payload.summary), template.getJSONObject("baseInfo").getString("content"))
         val island = template.getJSONObject("param_island")
         assertTrue(island.has("smallIslandArea"))
         val big = island.getJSONObject("bigIslandArea")

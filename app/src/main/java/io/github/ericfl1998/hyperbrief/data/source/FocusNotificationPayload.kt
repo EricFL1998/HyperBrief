@@ -13,7 +13,8 @@ internal data class FocusNotificationPayload(
     val detail: String,
     val speechText: String = ""
 ) {
-    fun toFocusJson(): String {
+    fun toFocusJson(speaking: Boolean = false): String {
+        val compactSummary = compactLine(summary)
         fun picture() = JSONObject().put("type", 1).put("pic", PICTURE_KEY)
         val island = JSONObject()
             .put("islandProperty", 1)
@@ -40,16 +41,73 @@ internal data class FocusNotificationPayload(
             .put("baseInfo", JSONObject()
                 .put("type", 2)
                 .put("title", title)
-                .put("content", summary)
+                .put("content", compactSummary)
                 .put("subContent", countText))
-            .put("actions", org.json.JSONArray().put(JSONObject().put("action", ACTION_SPEAK)))
+            .put("hintInfo", JSONObject()
+                .put("type", 1)
+                .put("title", if (speaking) "正在朗读" else "朗读简报")
+                .put("actionInfo", JSONObject()
+                    .put("action", ACTION_SPEAK)
+                    .put("actionIcon", "miui.focus.pic_speak")
+                    .put("actionTitle", if (speaking) "正在朗读" else "朗读")
+                    .put("actionIntentType", 1)))
         return JSONObject().put("param_v2", template).toString()
     }
 
     companion object {
         const val PICTURE_KEY = "miui.focus.pic_hyperbrief"
         const val ACTION_SPEAK = "miui.focus.action_speak"
+        private const val COMPACT_MAX_UNITS = 30
+        private val GREETING_PREFIX = Regex("^(早上好|上午好|中午好|下午好|傍晚好|晚上好|夜深了|晚安)[，,。.!！\\s]+")
+        private val SEGMENT = Regex("[^，,。.!！？?；;：:]+[，,。.!！？?；;：:]?")
         private val TIME_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
+
+        /** 超级通知内容只有一行，压缩为能在单行内完整显示的摘要。 */
+        fun compactLine(text: String): String {
+            val normalized = text.replace(Regex("\\s+"), " ").trim()
+            if (normalized.isEmpty() || displayUnits(normalized) <= COMPACT_MAX_UNITS) return normalized
+            val body = normalized.replaceFirst(GREETING_PREFIX, "").trim().ifBlank { normalized }
+            if (displayUnits(body) <= COMPACT_MAX_UNITS) return body
+            val result = buildString {
+                var units = 0
+                for (segment in SEGMENT.findAll(body).map { it.value }) {
+                    val width = displayUnits(segment)
+                    if (units + width > COMPACT_MAX_UNITS) break
+                    append(segment)
+                    units += width
+                }
+            }.trimEnd('，', ',', '；', ';', '：', ':')
+            if (result.isNotEmpty()) {
+                val withEnd = if (result.last() in "。！？!?") result else "$result。"
+                return if (displayUnits(withEnd) <= COMPACT_MAX_UNITS) withEnd else result + "…"
+            }
+            var units = 0
+            val clipped = buildString {
+                for (cp in body.codePoints().toArray()) {
+                    val width = charUnits(cp)
+                    if (units + width > COMPACT_MAX_UNITS - 2) break
+                    appendCodePoint(cp)
+                    units += width
+                }
+            }.toString()
+            return clipped + "…"
+        }
+
+        private fun displayUnits(value: String): Int = value.codePoints().toArray().sumOf(::charUnits)
+
+        private fun charUnits(codePoint: Int): Int {
+            if (codePoint == 0x2026) return 2
+            if (codePoint == ' '.code) return 1
+            val wide = codePoint in 0x1100..0x115F ||
+                codePoint in 0x2E80..0xA4CF ||
+                codePoint in 0xAC00..0xD7A3 ||
+                codePoint in 0xF900..0xFAFF ||
+                codePoint in 0xFE30..0xFE4F ||
+                codePoint in 0xFF00..0xFF60 ||
+                codePoint in 0xFFE0..0xFFE6 ||
+                codePoint in 0x20000..0x3FFFD
+            return if (wide) 2 else 1
+        }
 
         fun from(data: BriefingData, now: Long = System.currentTimeMillis()): FocusNotificationPayload? {
             if (data.cards.isEmpty()) return null
