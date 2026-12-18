@@ -1,6 +1,6 @@
 # HyperBrief
 
-面向小米 HyperOS 的智能简报应用，使用 Jetpack Compose、Miuix Glass 和 LSPosed，将设备上的日常信息汇总为分时段简报。
+面向小米 HyperOS 的智能简报应用，使用 Jetpack Compose、Miuix Glass 和 LSPosed（LibXposed API 102），将设备上的日常信息汇总为分时段简报。
 
 ## 功能
 
@@ -52,4 +52,4 @@
 ./gradlew :app:assembleDebug -PhyperbriefQwenOnly=true
 ```
 
-项目使用 Miuix 和 Xposed API 82，最低 Android 版本为 API 31。各厂商私有接口的可用性取决于设备及系统、应用版本；APK、系统模型与厂商应用由使用者自行安装。
+项目使用 Miuix 和 LibXposed API 102，最低 Android 版本为 API 31。各厂商私有接口的可用性取决于设备及系统、应用版本；APK、系统模型与厂商应用由使用者自行安装。

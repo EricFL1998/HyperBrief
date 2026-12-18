@@ -3,9 +3,6 @@ package io.github.ericfl1998.hyperbrief.hook
 import android.database.Cursor
 import io.github.ericfl1998.hyperbrief.data.source.HealthCursorFields
 import io.github.ericfl1998.hyperbrief.data.source.HealthProvider
-import de.robv.android.xposed.XC_MethodHook
-import de.robv.android.xposed.XposedBridge
-import de.robv.android.xposed.XposedHelpers
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -35,7 +32,7 @@ internal object VivoHealthDataHook {
             "com.vivo.health.widget.sleep.logic.HealthWidgetProvider",
             listOf("e", "f", "h")
         ) { cursor -> HealthCursorFields.fromVivoSleep(cursorRow(cursor)) }
-        XposedBridge.log("[HyperBrief-Hook] vivo Health data models hooked")
+        Lx.log("[HyperBrief-Hook] vivo Health data models hooked")
     }
 
     private fun hookActivityCursor(
@@ -44,21 +41,18 @@ internal object VivoHealthDataHook {
         methods: List<String>,
         extract: (Cursor) -> List<String>
     ) {
-        val clazz = XposedHelpers.findClassIfExists(className, classLoader) ?: return
+        val clazz = Lx.findClass(className, classLoader) ?: return
         methods.forEach { method ->
             try {
-                XposedBridge.hookAllMethods(clazz, method, object : XC_MethodHook() {
-                    override fun afterHookedMethod(param: MethodHookParam) {
-                        if (param.hasThrowable()) return
-                        val cursor = param.result as? Cursor ?: return
-                        runCatching {
-                            val fields = extract(cursor)
-                            if (fields.isNotEmpty()) {
-                                HealthWidgetBridge.push(fields, HealthProvider.VIVO.key)
-                            }
-                        }.onFailure { XposedBridge.log("[HyperBrief-Hook] vivo cursor $method failed: ${it.message}") }
-                    }
-                })
+                Lx.hookAfterAllMethods(clazz, method) { _, result ->
+                    val cursor = result as? Cursor ?: return@hookAfterAllMethods
+                    runCatching {
+                        val fields = extract(cursor)
+                        if (fields.isNotEmpty()) {
+                            HealthWidgetBridge.push(fields, HealthProvider.VIVO.key)
+                        }
+                    }.onFailure { Lx.log("[HyperBrief-Hook] vivo cursor $method failed: ${it.message}") }
+                }
             } catch (_: Throwable) {
             }
         }
@@ -76,37 +70,31 @@ internal object VivoHealthDataHook {
     }
 
     private fun hookOverview(classLoader: ClassLoader) {
-        val clazz = XposedHelpers.findClassIfExists("com.vivo.health.main.api.model.MainOverviewDTO", classLoader) ?: return
+        val clazz = Lx.findClass("com.vivo.health.main.api.model.MainOverviewDTO", classLoader) ?: return
         listOf("setStep", "setTargetStep", "setTotalCal", "setTotalMile", "setSleep").forEach { method ->
             try {
-                XposedBridge.hookAllMethods(clazz, method, object : XC_MethodHook() {
-                    override fun afterHookedMethod(param: MethodHookParam) {
-                        if (param.hasThrowable()) return
-                        runCatching { publishOverview(param.thisObject) }
-                            .onFailure { XposedBridge.log("[HyperBrief-Hook] vivo overview $method failed: ${it.message}") }
-                    }
-                })
+                Lx.hookAfterAllMethods(clazz, method) { chain, _ ->
+                    runCatching { publishOverview(chain.thisObject) }
+                        .onFailure { Lx.log("[HyperBrief-Hook] vivo overview $method failed: ${it.message}") }
+                }
             } catch (_: Throwable) {
             }
         }
     }
 
     private fun hookSleepDaily(classLoader: ClassLoader) {
-        val clazz = XposedHelpers.findClassIfExists("com.vivo.health.physical.business.sleep.model.SleepDailyData", classLoader) ?: return
-        XposedBridge.hookAllConstructors(clazz, object : XC_MethodHook() {
-            override fun afterHookedMethod(param: MethodHookParam) {
-                if (param.hasThrowable()) return
-                runCatching { publishSleepDaily(param.thisObject) }
-                    .onFailure { XposedBridge.log("[HyperBrief-Hook] vivo SleepDailyData failed: ${it.message}") }
-            }
-        })
+        val clazz = Lx.findClass("com.vivo.health.physical.business.sleep.model.SleepDailyData", classLoader) ?: return
+        Lx.hookAfterAllConstructors(clazz) { chain, _ ->
+            runCatching { publishSleepDaily(chain.thisObject) }
+                .onFailure { Lx.log("[HyperBrief-Hook] vivo SleepDailyData failed: ${it.message}") }
+        }
     }
 
     private fun publishOverview(model: Any) {
         val step = int(model, "getStep")
         val target = int(model, "getTargetStep")
         val calorie = float(model, "getTotalCal")?.let { it.takeIf { v -> v.isFinite() && v >= 0f }?.roundToInt() }
-        val sleepBean = runCatching { XposedHelpers.callMethod(model, "getSleep") }.getOrNull()
+        val sleepBean = runCatching { Lx.callMethod(model, "getSleep") }.getOrNull()
         val sleepScore = sleepBean?.let { int(it, "getScore") }
         val sleepTimeRaw = sleepBean?.let { long(it, "getTime") } ?: 0L
         val sleepMinutes = normalizeMinutes(sleepTimeRaw)
@@ -126,7 +114,7 @@ internal object VivoHealthDataHook {
         val totalRaw = long(model, "getTotalDuration") ?: return
         val total = normalizeMinutes(totalRaw)
         if (total <= 0) return
-        val dateText = runCatching { XposedHelpers.callMethod(model, "getDate") as? String }.getOrNull().orEmpty()
+        val dateText = runCatching { Lx.callMethod(model, "getDate") as? String }.getOrNull().orEmpty()
         val timestamp = long(model, "getTimestamp") ?: 0L
         val exitTime = long(model, "getExitTime") ?: 0L
         val today = LocalDate.now()
@@ -175,11 +163,11 @@ internal object VivoHealthDataHook {
     }
 
     private fun int(model: Any, method: String): Int? =
-        runCatching { (XposedHelpers.callMethod(model, method) as? Number)?.toInt() }.getOrNull()
+        runCatching { (Lx.callMethod(model, method) as? Number)?.toInt() }.getOrNull()
 
     private fun long(model: Any, method: String): Long? =
-        runCatching { (XposedHelpers.callMethod(model, method) as? Number)?.toLong() }.getOrNull()
+        runCatching { (Lx.callMethod(model, method) as? Number)?.toLong() }.getOrNull()
 
     private fun float(model: Any, method: String): Float? =
-        runCatching { (XposedHelpers.callMethod(model, method) as? Number)?.toFloat() }.getOrNull()
+        runCatching { (Lx.callMethod(model, method) as? Number)?.toFloat() }.getOrNull()
 }

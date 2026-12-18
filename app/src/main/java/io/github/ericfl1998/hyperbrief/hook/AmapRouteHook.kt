@@ -4,9 +4,6 @@ import android.content.Context
 import android.content.Intent
 import android.os.Handler
 import android.os.Looper
-import de.robv.android.xposed.XC_MethodHook
-import de.robv.android.xposed.XposedBridge
-import de.robv.android.xposed.XposedHelpers
 import io.github.ericfl1998.hyperbrief.data.source.AmapRouteContract
 import io.github.ericfl1998.hyperbrief.data.source.CommuteSuggestionParser
 import io.github.ericfl1998.hyperbrief.data.source.VoiceStateProvider
@@ -49,27 +46,27 @@ internal object AmapRouteQuery {
         val destination = intent.getStringExtra(AmapRouteContract.EXTRA_DESTINATION).orEmpty().trim()
         val kind = intent.getStringExtra(AmapRouteContract.EXTRA_KIND).orEmpty().trim()
         if (routeKey.isEmpty() || destination.isEmpty()) return
-        XposedBridge.log("$TAG Amap route query start key=$routeKey kind=$kind")
+        Lx.log("$TAG Amap route query start key=$routeKey kind=$kind")
 
         executor.execute {
             runCatching {
                 val origin = resolveOrigin(context, classLoader)
                 if (origin == null) {
-                    XposedBridge.log("$TAG Amap route query skipped: origin unavailable")
+                    Lx.log("$TAG Amap route query skipped: origin unavailable")
                     return@execute
                 }
                 mainHandler.post {
                     runCatching {
                         searchDestination(classLoader, destinationQueries(destination, kind), origin, kind) { destinationPoi ->
                             if (destinationPoi == null) {
-                                XposedBridge.log("$TAG Amap route query: destination not resolved")
+                                Lx.log("$TAG Amap route query: destination not resolved")
                             } else {
                                 requestRoute(context, classLoader, routeKey, origin, destinationPoi, destination)
                             }
                         }
-                    }.onFailure { XposedBridge.log("$TAG Amap search failed: ${it.javaClass.simpleName}: ${it.message}") }
+                    }.onFailure { Lx.log("$TAG Amap search failed: ${it.javaClass.simpleName}: ${it.message}") }
                 }
-            }.onFailure { XposedBridge.log("$TAG Amap route query failed: ${it.javaClass.simpleName}: ${it.message}") }
+            }.onFailure { Lx.log("$TAG Amap route query failed: ${it.javaClass.simpleName}: ${it.message}") }
         }
     }
 
@@ -169,7 +166,7 @@ internal object AmapRouteQuery {
             getBundleService(bsm, classLoader, "com.amap.bundle.searchservice.api.ISearchService")
         }.getOrNull()
         if (service == null) {
-            XposedBridge.log("$TAG Amap search service unavailable")
+            Lx.log("$TAG Amap search service unavailable")
             onResult(null)
             return
         }
@@ -220,7 +217,7 @@ internal object AmapRouteQuery {
                 activeOriginLat = null
             }.onFailure {
                 val cause = (it as? java.lang.reflect.InvocationTargetException)?.targetException ?: it
-                XposedBridge.log("$TAG Amap search invoke failed: ${cause.javaClass.simpleName}: ${cause.message}\n${cause.stackTraceToString().take(1400)}")
+                Lx.log("$TAG Amap search invoke failed: ${cause.javaClass.simpleName}: ${cause.message}\n${cause.stackTraceToString().take(1400)}")
                 attemptNext()
             }
         }
@@ -311,7 +308,7 @@ internal object AmapRouteQuery {
         runCatching {
             val network = networkService(classLoader)
             if (network == null) {
-                XposedBridge.log("$TAG Amap network service unavailable")
+                Lx.log("$TAG Amap network service unavailable")
                 return
             }
             val requestClass = Class.forName("com.autonavi.bundle.desktopwidget.DwNetworkRequest", false, classLoader)
@@ -338,7 +335,7 @@ internal object AmapRouteQuery {
                     }
                     "onFail" -> {
                         val error = args?.firstOrNull()
-                        XposedBridge.log("$TAG Amap route request failed: ${error?.javaClass?.simpleName}: $error")
+                        Lx.log("$TAG Amap route request failed: ${error?.javaClass?.simpleName}: $error")
                         null
                     }
                     "hashCode" -> System.identityHashCode(proxy)
@@ -352,8 +349,8 @@ internal object AmapRouteQuery {
             } ?: findMethod(network.javaClass, "post", 2) ?: error("network post missing")
             post.isAccessible = true
             post.invoke(network, request, callback)
-            XposedBridge.log("$TAG Amap route request posted key=$routeKey")
-        }.onFailure { XposedBridge.log("$TAG Amap route request error: ${it.javaClass.simpleName}: ${it.message}") }
+            Lx.log("$TAG Amap route request posted key=$routeKey")
+        }.onFailure { Lx.log("$TAG Amap route request error: ${it.javaClass.simpleName}: ${it.message}") }
     }
 
     private fun handleRouteResponse(
@@ -365,12 +362,12 @@ internal object AmapRouteQuery {
         raw: String?
     ) {
         if (raw.isNullOrBlank()) {
-            XposedBridge.log("$TAG Amap route response empty")
+            Lx.log("$TAG Amap route response empty")
             return
         }
         val route = parseInjectedRoute(raw)
         if (route == null) {
-            XposedBridge.log("$TAG Amap route response unparsed: ${raw.take(600)}")
+            Lx.log("$TAG Amap route response unparsed: ${raw.take(600)}")
             return
         }
         val payload = JSONObject()
@@ -390,8 +387,8 @@ internal object AmapRouteQuery {
                     payload,
                     null
                 )?.getBoolean(VoiceStateProvider.EXTRA_ACCEPTED) == true
-                XposedBridge.log("$TAG Amap route result accepted=$accepted duration=${route.durationMinutes} condition=${route.condition}")
-            }.onFailure { XposedBridge.log("$TAG Amap route result push failed: ${it.message}") }
+                Lx.log("$TAG Amap route result accepted=$accepted duration=${route.durationMinutes} condition=${route.condition}")
+            }.onFailure { Lx.log("$TAG Amap route result push failed: ${it.message}") }
         }
     }
 
@@ -523,7 +520,7 @@ internal object AmapRouteQuery {
             val field = target.javaClass.getField(name)
             field.isAccessible = true
             field.set(target, value)
-        }.onFailure { XposedBridge.log("$TAG DwNetworkRequest field $name failed: ${it.message}") }
+        }.onFailure { Lx.log("$TAG DwNetworkRequest field $name failed: ${it.message}") }
     }
 
     private fun findMethod(type: Class<*>, name: String, parameterCount: Int): java.lang.reflect.Method? =
@@ -534,50 +531,44 @@ internal object AmapRouteHook {
     private const val TAG = "[HyperBrief-Hook]"
 
     fun hook(classLoader: ClassLoader) {
-        val receiverCallback = object : XC_MethodHook() {
-            override fun beforeHookedMethod(param: MethodHookParam) {
-                val context = param.args.getOrNull(0) as? Context ?: return
-                val intent = param.args.getOrNull(1) as? Intent ?: return
-                if (intent.action == AmapRouteContract.ACTION_QUERY_ROUTE) {
-                    AmapRouteQuery.handle(context, intent, classLoader)
-                }
-            }
-        }
         for (receiverName in listOf(
             "com.amap.bundle.desktopwidget_dynamic.ability.base.DWAbsProvider",
             AmapRouteContract.WAKEUP_RECEIVER
         )) {
             try {
-                val receiverClass = XposedHelpers.findClass(receiverName, classLoader)
-                XposedHelpers.findAndHookMethod(
-                    receiverClass,
+                val receiverClass = Lx.requireClass(receiverName, classLoader)
+                Lx.hookMethod(
+                    receiverName,
+                    classLoader,
                     "onReceive",
-                    Context::class.java,
-                    Intent::class.java,
-                    receiverCallback
-                )
-                XposedBridge.log("$TAG Amap route receiver hooked: ${receiverClass.simpleName}")
+                    arrayOf(Context::class.java, Intent::class.java)
+                ) { chain ->
+                    val context = chain.getArg(0) as? Context
+                    val intent = chain.getArg(1) as? Intent
+                    if (context != null && intent != null && intent.action == AmapRouteContract.ACTION_QUERY_ROUTE) {
+                        AmapRouteQuery.handle(context, intent, classLoader)
+                    }
+                    chain.proceed()
+                } ?: throw NoSuchMethodException("$receiverName#onReceive")
+                Lx.log("$TAG Amap route receiver hooked: ${receiverClass.simpleName}")
             } catch (t: Throwable) {
-                XposedBridge.log("$TAG Amap route receiver hook failed: $receiverName: ${t.message}")
+                Lx.log("$TAG Amap route receiver hook failed: $receiverName: ${t.message}")
             }
         }
         try {
-            val mapTool = XposedHelpers.findClass("com.amap.bundle.maptool.MapToolService", classLoader)
-            XposedBridge.hookAllMethods(
-                mapTool,
-                "getMapPointFromLatestLocation",
-                object : XC_MethodHook() {
-                    override fun beforeHookedMethod(param: MethodHookParam) {
-                        val lon = AmapRouteQuery.activeOriginLon ?: return
-                        val lat = AmapRouteQuery.activeOriginLat ?: return
-                        val geoPoint = AmapRouteQuery.geoPoint(classLoader, lon, lat) ?: return
-                        param.result = geoPoint
-                    }
+            val mapTool = Lx.requireClass("com.amap.bundle.maptool.MapToolService", classLoader)
+            Lx.hookAllMethods(mapTool, "getMapPointFromLatestLocation") { chain ->
+                val lon = AmapRouteQuery.activeOriginLon
+                val lat = AmapRouteQuery.activeOriginLat
+                if (lon != null && lat != null) {
+                    val geoPoint = AmapRouteQuery.geoPoint(classLoader, lon, lat)
+                    if (geoPoint != null) return@hookAllMethods geoPoint
                 }
-            )
-            XposedBridge.log("$TAG Amap map tool fallback hooked")
+                chain.proceed()
+            }
+            Lx.log("$TAG Amap map tool fallback hooked")
         } catch (t: Throwable) {
-            XposedBridge.log("$TAG Amap map tool hook failed: ${t.message}")
+            Lx.log("$TAG Amap map tool hook failed: ${t.message}")
         }
     }
 }

@@ -1,13 +1,9 @@
 package io.github.ericfl1998.hyperbrief.hook
 
-import android.app.AndroidAppHelper
 import android.app.Application
 import android.app.Instrumentation
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
-import de.robv.android.xposed.XC_MethodHook
-import de.robv.android.xposed.XposedBridge
-import de.robv.android.xposed.XposedHelpers
 import io.github.ericfl1998.hyperbrief.data.source.ExpressSnapshotCodec
 import io.github.ericfl1998.hyperbrief.data.source.VoiceStateProvider
 import java.util.concurrent.Executors
@@ -25,36 +21,32 @@ internal object ExpressDataHook {
 
     fun hook(classLoader: ClassLoader) {
         try {
-            XposedHelpers.findAndHookMethod(
-                Instrumentation::class.java,
-                "callApplicationOnCreate",
-                Application::class.java,
-                object : XC_MethodHook() {
-                    override fun afterHookedMethod(param: MethodHookParam) {
-                        val app = param.args.firstOrNull() as? Application ?: return
-                        refresh(app)
+            Lx.findMethod(Instrumentation::class.java, "callApplicationOnCreate", Application::class.java)
+                ?.let { method ->
+                    Lx.hook(method) { chain ->
+                        val result = chain.proceed()
+                        (chain.getArg(0) as? Application)?.let { refresh(it) }
+                        result
                     }
                 }
-            )
-            val callback = object : XC_MethodHook() {
-                override fun afterHookedMethod(param: MethodHookParam) {
-                    val db = param.thisObject as? SQLiteDatabase ?: return
-                    val path = runCatching { db.path }.getOrNull().orEmpty()
-                    if (!path.endsWith("express.db")) return
-                    val context = AndroidAppHelper.currentApplication() ?: return
-                    refresh(context)
-                }
-            }
             listOf(
                 "insert", "insertOrThrow", "insertWithOnConflict",
                 "replace", "replaceOrThrow", "update", "updateWithOnConflict",
                 "delete", "execSQL"
             ).forEach { method ->
-                runCatching { XposedBridge.hookAllMethods(SQLiteDatabase::class.java, method, callback) }
+                runCatching {
+                    Lx.hookAfterAllMethods(SQLiteDatabase::class.java, method) { chain, _ ->
+                        val db = chain.thisObject as? SQLiteDatabase ?: return@hookAfterAllMethods
+                        val path = runCatching { db.path }.getOrNull().orEmpty()
+                        if (!path.endsWith("express.db")) return@hookAfterAllMethods
+                        val context = Lx.currentApplication() ?: return@hookAfterAllMethods
+                        refresh(context)
+                    }
+                }
             }
-            XposedBridge.log("[HyperBrief-Hook] Express database hooked")
+            Lx.log("[HyperBrief-Hook] Express database hooked")
         } catch (t: Throwable) {
-            XposedBridge.log("[HyperBrief-Hook] Express hook failed: ${t.message}")
+            Lx.log("[HyperBrief-Hook] Express hook failed: ${t.message}")
         }
     }
 
@@ -72,9 +64,9 @@ internal object ExpressDataHook {
                 if (accepted) {
                     lastRaw = raw
                     val count = ExpressSnapshotCodec.decode(raw).size
-                    XposedBridge.log("[HyperBrief-Hook] Express snapshot sent ($count parcels)")
+                    Lx.log("[HyperBrief-Hook] Express snapshot sent ($count parcels)")
                 }
-            }.onFailure { XposedBridge.log("[HyperBrief-Hook] Express snapshot failed: ${it.message}") }
+            }.onFailure { Lx.log("[HyperBrief-Hook] Express snapshot failed: ${it.message}") }
         }
     }
 

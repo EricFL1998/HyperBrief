@@ -25,8 +25,8 @@ android {
         applicationId = "io.github.ericfl1998.hyperbrief"
         minSdk = 31
         targetSdk = 34
-        versionCode = 3
-        versionName = "1.0.1"
+        versionCode = 4
+        versionName = "1.0.2"
         buildConfigField("boolean", "QWEN_ONLY", providers.gradleProperty("hyperbriefQwenOnly").map { it.toBoolean() }.orElse(false).get().toString())
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -77,6 +77,7 @@ android {
 
     packaging {
         resources {
+            merges += "META-INF/xposed/*"
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
     }

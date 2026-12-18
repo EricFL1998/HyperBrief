@@ -1,6 +1,5 @@
 package io.github.ericfl1998.hyperbrief.hook
 
-import android.app.AndroidAppHelper
 import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.os.Bundle
@@ -9,20 +8,15 @@ import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
-import android.widget.TextView
 import android.widget.RemoteViews
+import android.widget.TextView
 import io.github.ericfl1998.hyperbrief.data.source.HealthProvider
 import io.github.ericfl1998.hyperbrief.data.source.VoiceStateProvider
-import de.robv.android.xposed.XC_MethodHook
-import de.robv.android.xposed.XposedBridge
-import de.robv.android.xposed.XposedHelpers
 import java.util.concurrent.Executors
 
 /**
- * 小米运动健康的睡眠与三环数据没有公开读取接口（status provider 需要签名权限、
- * DB 为私有加密结构）。官方小组件本身会把真实数值渲染成文本，这里 hook
- * `AppWidgetManager.updateAppWidget`，在健康进程内把 RemoteViews 展开后
- * 提取文本，回传给 HyperBrief 还原为睡眠 / 三环卡片。
+ * 官方小组件本身会把真实数值渲染成文本，这里 hook `AppWidgetManager.updateAppWidget`，
+ * 在健康进程内把 RemoteViews 展开后提取文本，回传给 HyperBrief 还原为健康卡片。
  */
 internal object HealthWidgetTextExtractor {
 
@@ -71,7 +65,7 @@ internal object HealthWidgetBridge {
         val payload = texts.joinToString("|")
         if (payload == lastPayload) return
         val context: Context = try {
-            AndroidAppHelper.currentApplication()
+            Lx.currentApplication()
         } catch (_: Throwable) {
             null
         } ?: return
@@ -86,28 +80,7 @@ internal object HealthWidgetBridge {
                 )
                 if (result?.getBoolean(VoiceStateProvider.EXTRA_ACCEPTED) == true) lastPayload = payload
             } catch (t: Throwable) {
-                XposedBridge.log("[HyperBrief-Hook] Health widget push failed: ${t.message}")
-            }
-        }
-    }
-}
-
-open class HealthWidgetUpdateCallback(
-    private val providerKey: String = HealthProvider.XIAOMI.key,
-) : XC_MethodHook() {
-
-    override fun afterHookedMethod(param: MethodHookParam) {
-        val remoteViews = param.args?.firstOrNull { it is RemoteViews } as? RemoteViews ?: return
-        val context: Context = try {
-            AndroidAppHelper.currentApplication()
-        } catch (_: Throwable) {
-            null
-        } ?: return
-
-        Handler(Looper.getMainLooper()).post {
-            val texts = HealthWidgetTextExtractor.extract(context, remoteViews, providerKey)
-            if (texts.isNotEmpty()) {
-                HealthWidgetBridge.push(texts, providerKey)
+                Lx.log("[HyperBrief-Hook] Health widget push failed: ${t.message}")
             }
         }
     }
@@ -125,11 +98,24 @@ open class HealthWidgetHook {
         if (providerKey == HealthProvider.OPPO.key) OppoHealthDataHook.hook(classLoader)
         if (providerKey == HealthProvider.VIVO.key) VivoHealthDataHook.hook(classLoader)
         try {
-            val clazz = XposedHelpers.findClass("android.appwidget.AppWidgetManager", classLoader)
-            XposedBridge.hookAllMethods(clazz, "updateAppWidget", HealthWidgetUpdateCallback(providerKey))
-            XposedBridge.log("[HyperBrief-Hook] Health widget update hooked: $providerKey")
+            val clazz = Lx.requireClass("android.appwidget.AppWidgetManager", classLoader)
+            Lx.hookAfterAllMethods(clazz, "updateAppWidget") { chain, _ ->
+                val remoteViews = chain.args.firstOrNull { it is RemoteViews } as? RemoteViews ?: return@hookAfterAllMethods
+                val context: Context = try {
+                    Lx.currentApplication()
+                } catch (_: Throwable) {
+                    null
+                } ?: return@hookAfterAllMethods
+                Handler(Looper.getMainLooper()).post {
+                    val texts = HealthWidgetTextExtractor.extract(context, remoteViews, providerKey)
+                    if (texts.isNotEmpty()) {
+                        HealthWidgetBridge.push(texts, providerKey)
+                    }
+                }
+            }
+            Lx.log("[HyperBrief-Hook] Health widget update hooked: $providerKey")
         } catch (t: Throwable) {
-            XposedBridge.log("[HyperBrief-Hook] Health widget hook failed: ${t.message}")
+            Lx.log("[HyperBrief-Hook] Health widget hook failed: ${t.message}")
         }
     }
 }

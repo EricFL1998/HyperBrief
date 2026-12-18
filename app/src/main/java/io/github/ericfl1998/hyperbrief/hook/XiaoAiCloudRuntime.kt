@@ -2,7 +2,6 @@ package io.github.ericfl1998.hyperbrief.hook
 
 import android.content.Context
 import io.github.ericfl1998.hyperbrief.data.source.LocalModelBackend
-import de.robv.android.xposed.XposedBridge
 import java.lang.reflect.Proxy
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -15,7 +14,7 @@ internal object XiaoAiCloudRuntime {
         fun fail(error: Throwable) {
             if (finished.compareAndSet(false, true)) {
                 val cause = error.cause ?: error
-                XposedBridge.log("[HyperBrief-Hook] XiaoAi LLM failed: ${cause.javaClass.simpleName}, ${cause.message?.take(160)}")
+                Lx.log("[HyperBrief-Hook] XiaoAi LLM failed: ${cause.javaClass.simpleName}, ${cause.message?.take(160)}")
                 LocalModelRuntime.sendError(context, requestId, backend, cause.javaClass.simpleName)
             }
         }

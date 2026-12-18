@@ -1,10 +1,6 @@
 package io.github.ericfl1998.hyperbrief.hook
 
-import android.content.Context
-import io.github.ericfl1998.hyperbrief.data.source.VoiceStateProvider
-import de.robv.android.xposed.XC_MethodHook
-import de.robv.android.xposed.XposedBridge
-import de.robv.android.xposed.XposedHelpers
+import io.github.libxposed.api.XposedInterface.Chain
 
 sealed interface SpeakAction {
     object Mute : SpeakAction
@@ -65,43 +61,12 @@ class VoiceAssistSpeechHandler(
     }
 }
 
-private fun XC_MethodHook.MethodHookParam.applyAction(handler: VoiceAssistSpeechHandler) {
-    val text = args?.getOrNull(0) as? String
-    when (val action = handler.processSpeak(text)) {
-        is SpeakAction.Mute -> {
-            // 静音：直接拦截本次 speak，不让底层进入音频合成
-            result = null
-        }
-        is SpeakAction.Override -> {
-            args?.let { values ->
-                if (values.isNotEmpty()) {
-                    values[0] = action.text
-                }
-            }
-        }
-        is SpeakAction.PassThrough -> Unit
-    }
-}
-
-open class SpeechSynthesizerHookCallback(
-    private val handler: VoiceAssistSpeechHandler = VoiceAssistSpeechHandler()
-) : XC_MethodHook() {
-
-    override fun beforeHookedMethod(param: MethodHookParam) {
-        val text = param.args?.getOrNull(0) as? String
-        XposedBridge.log("[HyperBrief-Hook] SpeechSynthesizer.speak: length=${text?.length}")
-        param.applyAction(handler)
-    }
-}
-
-open class TtsManagerHookCallback(
-    private val handler: VoiceAssistSpeechHandler = VoiceAssistSpeechHandler()
-) : XC_MethodHook() {
-
-    override fun beforeHookedMethod(param: MethodHookParam) {
-        val text = param.args?.getOrNull(0) as? String
-        XposedBridge.log("[HyperBrief-Hook] TtsManager.speak: length=${text?.length}")
-        param.applyAction(handler)
+private fun Chain.interceptSpeak(handler: VoiceAssistSpeechHandler): Any? {
+    val text = getArg(0) as? String
+    return when (val action = handler.processSpeak(text)) {
+        is SpeakAction.Mute -> null
+        is SpeakAction.Override -> proceed(arrayOf<Any?>(action.text))
+        is SpeakAction.PassThrough -> proceed()
     }
 }
 
@@ -120,29 +85,25 @@ open class VoiceAssistHook(
 
     private fun hookSpeechSynthesizer(classLoader: ClassLoader) {
         try {
-            XposedHelpers.findAndHookMethod(
-                "com.xiaomi.ai.api.SpeechSynthesizer",
-                classLoader,
-                "speak",
-                String::class.java,
-                SpeechSynthesizerHookCallback(handler)
-            )
+            Lx.hookMethod("com.xiaomi.ai.api.SpeechSynthesizer", classLoader, "speak", arrayOf(String::class.java)) { chain ->
+                val text = chain.getArg(0) as? String
+                Lx.log("[HyperBrief-Hook] SpeechSynthesizer.speak: length=${text?.length}")
+                chain.interceptSpeak(handler)
+            } ?: throw NoSuchMethodException("SpeechSynthesizer#speak")
         } catch (t: Throwable) {
-            XposedBridge.log("[HyperBrief-Hook] SpeechSynthesizer hook failed: ${t.message}")
+            Lx.log("[HyperBrief-Hook] SpeechSynthesizer hook failed: ${t.message}")
         }
     }
 
     private fun hookVoiceAssistFallback(classLoader: ClassLoader) {
         try {
-            XposedHelpers.findAndHookMethod(
-                "com.xiaomi.voiceassist.tts.TtsManager",
-                classLoader,
-                "speak",
-                String::class.java,
-                TtsManagerHookCallback(handler)
-            )
+            Lx.hookMethod("com.xiaomi.voiceassist.tts.TtsManager", classLoader, "speak", arrayOf(String::class.java)) { chain ->
+                val text = chain.getArg(0) as? String
+                Lx.log("[HyperBrief-Hook] TtsManager.speak: length=${text?.length}")
+                chain.interceptSpeak(handler)
+            } ?: throw NoSuchMethodException("TtsManager#speak")
         } catch (t: Throwable) {
-            XposedBridge.log("[HyperBrief-Hook] TtsManager fallback hook failed: ${t.message}")
+            Lx.log("[HyperBrief-Hook] TtsManager fallback hook failed: ${t.message}")
         }
     }
 }

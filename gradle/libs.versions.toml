@@ -9,7 +9,7 @@ json = "20240303"
 junit = "4.13.2"
 mockk = "1.13.12"
 miuix = "0.9.5-rc03"
-xposed = "82"
+xposed = "102.0.0"
 navigationevent = "1.2.0"
 
 [libraries]
@@ -26,7 +26,7 @@ junit = { module = "junit:junit", version.ref = "junit" }
 mockk = { module = "io.mockk:mockk", version.ref = "mockk" }
 kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "coroutines" }
 json = { module = "org.json:json", version.ref = "json" }
-xposed-api = { module = "de.robv.android.xposed:api", version.ref = "xposed" }
+xposed-api = { module = "io.github.libxposed:api", version.ref = "xposed" }
 androidx-navigationevent-compose = { module = "androidx.navigationevent:navigationevent-compose", version.ref = "navigationevent" }
 
 [plugins]

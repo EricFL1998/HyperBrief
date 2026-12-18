@@ -1,9 +1,7 @@
 package io.github.ericfl1998.hyperbrief.hook
 
+import android.content.pm.ApplicationInfo
 import io.github.ericfl1998.hyperbrief.data.source.HealthProvider
-import de.robv.android.xposed.IXposedHookLoadPackage
-import de.robv.android.xposed.XposedBridge
-import de.robv.android.xposed.callbacks.XC_LoadPackage
 
 class MainHook(
     internal val systemUiHook: SystemUiHook,
@@ -13,7 +11,7 @@ class MainHook(
     internal val amapHook: AmapCommuteHook,
     internal val healthWidgetHook: HealthWidgetHook,
     internal val localModelHook: LocalModelHook = LocalModelHook()
-) : IXposedHookLoadPackage {
+) {
 
     constructor() : this(
         SystemUiHook(),
@@ -25,28 +23,28 @@ class MainHook(
         LocalModelHook()
     )
 
-    override fun handleLoadPackage(lpparam: XC_LoadPackage.LoadPackageParam?) {
+    fun handleLoadPackage(lpparam: HookPackage?) {
         if (lpparam == null) return
 
         when (lpparam.packageName) {
             PACKAGE_SYSTEMUI -> runGuarded("SystemUiHook") {
-                XposedBridge.log("[HyperBrief-Hook] Loading hook for SystemUI: ${lpparam.processName}")
+                Lx.log("[HyperBrief-Hook] Loading hook for SystemUI: ${lpparam.processName}")
                 systemUiHook.hook(lpparam.classLoader)
             }
             PACKAGE_VOICEASSIST -> runGuarded("VoiceAssistHook") {
-                XposedBridge.log("[HyperBrief-Hook] Loading hook for VoiceAssist: ${lpparam.processName}")
+                Lx.log("[HyperBrief-Hook] Loading hook for VoiceAssist: ${lpparam.processName}")
                 voiceAssistHook.hook(lpparam.classLoader)
             }
             PACKAGE_DESKCLOCK -> runGuarded("DeskClockHook") {
-                XposedBridge.log("[HyperBrief-Hook] Loading hook for DeskClock: ${lpparam.processName}")
+                Lx.log("[HyperBrief-Hook] Loading hook for DeskClock: ${lpparam.processName}")
                 deskClockHook.hook(lpparam.classLoader)
             }
             PACKAGE_AICR -> runGuarded("HyperMindHook") {
-                XposedBridge.log("[HyperBrief-Hook] Loading hook for HyperMind: ${lpparam.processName}")
+                Lx.log("[HyperBrief-Hook] Loading hook for HyperMind: ${lpparam.processName}")
                 hyperMindHook.hook(lpparam.classLoader)
             }
             PACKAGE_AI_SERVICE -> runGuarded("LocalModelHook") {
-                XposedBridge.log("[HyperBrief-Hook] Loading hook for AIService local model: ${lpparam.processName}")
+                Lx.log("[HyperBrief-Hook] Loading hook for AIService local model: ${lpparam.processName}")
                 localModelHook.hook(lpparam.classLoader)
             }
             "com.miui.personalassistant" -> runGuarded("PersonalAssistantHooks") {
@@ -55,7 +53,7 @@ class MainHook(
             }
             "com.xiaomi.smarthome" -> runGuarded("MijiaDeviceHook") { MijiaDeviceHook.hook(lpparam.classLoader) }
             PACKAGE_AMAP -> runGuarded("AmapCommuteHook") {
-                XposedBridge.log("[HyperBrief-Hook] Loading hook for Amap commute: ${lpparam.processName}")
+                Lx.log("[HyperBrief-Hook] Loading hook for Amap commute: ${lpparam.processName}")
                 amapHook.hook(lpparam.classLoader)
             }
             PACKAGE_QQ_MUSIC -> runGuarded("QQMusicRecommendationHook") {
@@ -68,19 +66,19 @@ class MainHook(
                 if (lpparam.processName == lpparam.packageName) VendorMusicRecommendationHook().hookKugou(lpparam.classLoader)
             }
             PACKAGE_HEALTH -> runGuarded("HealthWidgetHook") {
-                XposedBridge.log("[HyperBrief-Hook] Loading hook for Health widget: ${lpparam.processName}")
+                Lx.log("[HyperBrief-Hook] Loading hook for Health widget: ${lpparam.processName}")
                 healthWidgetHook.hook(lpparam.classLoader)
             }
             PACKAGE_SAMSUNG_HEALTH -> runGuarded("HealthWidgetHook") {
-                XposedBridge.log("[HyperBrief-Hook] Loading hook for Samsung Health widget: ${lpparam.processName}")
+                Lx.log("[HyperBrief-Hook] Loading hook for Samsung Health widget: ${lpparam.processName}")
                 healthWidgetHook.hook(lpparam.classLoader, HealthProvider.SAMSUNG.key)
             }
             PACKAGE_OPPO_HEALTH, PACKAGE_OPPO_HEALTH_HEYTAP, PACKAGE_OPPO_HEALTH_OPLUS -> runGuarded("HealthWidgetHook") {
-                XposedBridge.log("[HyperBrief-Hook] Loading hook for OPPO Health widget: ${lpparam.processName}")
+                Lx.log("[HyperBrief-Hook] Loading hook for OPPO Health widget: ${lpparam.processName}")
                 healthWidgetHook.hook(lpparam.classLoader, HealthProvider.OPPO.key)
             }
             PACKAGE_VIVO_HEALTH -> runGuarded("HealthWidgetHook") {
-                XposedBridge.log("[HyperBrief-Hook] Loading hook for vivo Health widget: ${lpparam.processName}")
+                Lx.log("[HyperBrief-Hook] Loading hook for vivo Health widget: ${lpparam.processName}")
                 healthWidgetHook.hook(lpparam.classLoader, HealthProvider.VIVO.key)
             }
         }
@@ -90,9 +88,16 @@ class MainHook(
         try {
             block()
         } catch (t: Throwable) {
-            XposedBridge.log("[HyperBrief-Hook] Error in $name: ${t.message}")
+            Lx.log("[HyperBrief-Hook] Error in $name: ${t.message}")
         }
     }
+
+    data class HookPackage(
+        val packageName: String,
+        val processName: String,
+        val classLoader: ClassLoader,
+        val appInfo: ApplicationInfo? = null
+    )
 
     companion object {
         const val PACKAGE_SYSTEMUI = "com.android.systemui"

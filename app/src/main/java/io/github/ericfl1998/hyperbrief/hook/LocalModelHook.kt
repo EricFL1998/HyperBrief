@@ -10,9 +10,6 @@ import android.os.Looper
 import io.github.ericfl1998.hyperbrief.data.source.BriefingAiPlanner
 import io.github.ericfl1998.hyperbrief.data.source.LocalModelBackend
 import io.github.ericfl1998.hyperbrief.data.source.VoiceStateProvider
-import de.robv.android.xposed.XC_MethodHook
-import de.robv.android.xposed.XposedBridge
-import de.robv.android.xposed.XposedHelpers
 import org.json.JSONObject
 import java.lang.reflect.Proxy
 import java.util.concurrent.Executors
@@ -27,18 +24,17 @@ open class LocalModelHook {
 
     open fun hook(classLoader: ClassLoader) {
         try {
-            XposedHelpers.findAndHookMethod(
-                Instrumentation::class.java, "callApplicationOnCreate", Application::class.java,
-                object : XC_MethodHook() {
-                    override fun afterHookedMethod(param: MethodHookParam) {
-                        val app = param.args.firstOrNull() as? Application ?: return
-                        if (Application.getProcessName() == app.packageName) LocalModelBridge.start(app, classLoader)
-                    }
-                },
-            )
-            XposedBridge.log("[HyperBrief-Hook] LocalModel lifecycle hook installed")
+            val method = Lx.findMethod(Instrumentation::class.java, "callApplicationOnCreate", Application::class.java)
+                ?: throw NoSuchMethodException("Instrumentation#callApplicationOnCreate")
+            Lx.hook(method) { chain ->
+                val result = chain.proceed()
+                val app = chain.args.firstOrNull() as? Application
+                if (app != null && Application.getProcessName() == app.packageName) LocalModelBridge.start(app, classLoader)
+                result
+            }
+            Lx.log("[HyperBrief-Hook] LocalModel lifecycle hook installed")
         } catch (t: Throwable) {
-            XposedBridge.log("[HyperBrief-Hook] LocalModel Application hook failed: ${t.message}")
+            Lx.log("[HyperBrief-Hook] LocalModel Application hook failed: ${t.message}")
         }
     }
 }
@@ -69,11 +65,11 @@ internal object LocalModelBridge {
                 },
             )
             executor.execute { pollPending(context, classLoader) }
-            XposedBridge.log("[HyperBrief-Hook] LocalModel observer ready")
+            Lx.log("[HyperBrief-Hook] LocalModel observer ready")
         } catch (t: Throwable) {
             started = false
             Handler(Looper.getMainLooper()).postDelayed({ start(context, classLoader) }, 3_000L)
-            XposedBridge.log("[HyperBrief-Hook] LocalModel observer failed: ${t.message}")
+            Lx.log("[HyperBrief-Hook] LocalModel observer failed: ${t.message}")
         }
     }
 
@@ -83,7 +79,7 @@ internal object LocalModelBridge {
             state.deadline <= System.currentTimeMillis()) return
         if (state.requestId.isBlank() || state.requestId == lastRequestId) return
         lastRequestId = state.requestId
-        XposedBridge.log("[HyperBrief-Hook] LocalModel ${state.backend.label} inference requested (${state.prompt.length} characters)")
+        Lx.log("[HyperBrief-Hook] LocalModel ${state.backend.label} inference requested (${state.prompt.length} characters)")
         try {
             if (state.backend == LocalModelBackend.XIAOAI) {
                 XiaoAiCloudRuntime.generate(context, classLoader, state.requestId, state.prompt, state.deadline)
@@ -91,7 +87,7 @@ internal object LocalModelBridge {
                 LocalModelRuntime.generate(context, classLoader, state.requestId, state.prompt, state.backend, state.deadline)
             }
         } catch (t: Throwable) {
-            XposedBridge.log("[HyperBrief-Hook] LocalModel generate failed: ${t.message}")
+            Lx.log("[HyperBrief-Hook] LocalModel generate failed: ${t.message}")
             LocalModelRuntime.sendError(context, state.requestId, state.backend, t.message ?: t.javaClass.simpleName)
         }
     }
@@ -108,11 +104,11 @@ internal object LocalModelBridge {
                     deadline = cursor.getStringOrEmpty(VoiceStateProvider.COLUMN_MODEL_DEADLINE).toLongOrNull() ?: 0L,
                 )
             } ?: run {
-                XposedBridge.log("[HyperBrief-Hook] LocalModel state unavailable")
+                Lx.log("[HyperBrief-Hook] LocalModel state unavailable")
                 null
             }
         } catch (t: Throwable) {
-            XposedBridge.log("[HyperBrief-Hook] LocalModel query failed: ${t.message}")
+            Lx.log("[HyperBrief-Hook] LocalModel query failed: ${t.message}")
             null
         }
     }
@@ -240,7 +236,7 @@ internal object LocalModelRuntime {
         val code = callInt(taskResponse, "getCode")
         val specCode = body?.let { callInt(it, "getSpecCode") }
         val raw = if (ok) extractText(taskResponse) ?: tokens.toString() else null
-        XposedBridge.log("[HyperBrief-Hook] LocalModel ${backend.label} task completed status=${callInt(taskResponse, "getStatus")} code=$code spec=$specCode, streamed=${tokens.length}")
+        Lx.log("[HyperBrief-Hook] LocalModel ${backend.label} task completed status=${callInt(taskResponse, "getStatus")} code=$code spec=$specCode, streamed=${tokens.length}")
         if (!raw.isNullOrBlank()) sendResult(context, requestId, backend, raw)
         else sendError(context, requestId, backend, "LLM returned no complete plan (code=$code, spec=$specCode)")
     }
@@ -350,9 +346,9 @@ internal object LocalModelRuntime {
                 requestId,
                 extras,
             )?.getBoolean(VoiceStateProvider.EXTRA_ACCEPTED) == true
-            XposedBridge.log("[HyperBrief-Hook] LocalModel ${backend.label} response accepted=$accepted, length=${result.length}, error=$error")
+            Lx.log("[HyperBrief-Hook] LocalModel ${backend.label} response accepted=$accepted, length=${result.length}, error=$error")
         } catch (t: Throwable) {
-            XposedBridge.log("[HyperBrief-Hook] LocalModel response failed: ${t.message}")
+            Lx.log("[HyperBrief-Hook] LocalModel response failed: ${t.message}")
         }
     }
 }

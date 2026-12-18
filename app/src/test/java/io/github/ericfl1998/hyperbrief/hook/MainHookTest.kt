@@ -1,14 +1,8 @@
 package io.github.ericfl1998.hyperbrief.hook
 
-import de.robv.android.xposed.XposedBridge
-import de.robv.android.xposed.callbacks.XC_LoadPackage
-import io.mockk.clearAllMocks
 import io.mockk.every
-import io.mockk.just
+import io.mockk.clearAllMocks
 import io.mockk.mockk
-import io.mockk.mockkStatic
-import io.mockk.runs
-import io.mockk.unmockkStatic
 import io.mockk.verify
 import org.junit.After
 import org.junit.Before
@@ -26,10 +20,6 @@ class MainHookTest {
 
     @Before
     fun setUp() {
-        mockkStatic(XposedBridge::class)
-        every { XposedBridge.log(any<String>()) } just runs
-        every { XposedBridge.log(any<Throwable>()) } just runs
-
         mockSystemUiHook = mockk(relaxed = true)
         mockVoiceAssistHook = mockk(relaxed = true)
         mockDeskClockHook = mockk(relaxed = true)
@@ -49,18 +39,12 @@ class MainHookTest {
     @After
     fun tearDown() {
         clearAllMocks()
-        unmockkStatic(XposedBridge::class)
     }
 
     private fun createLoadPackageParam(
         pkgName: String,
         classLoader: ClassLoader,
-    ): XC_LoadPackage.LoadPackageParam {
-        val param = mockk<XC_LoadPackage.LoadPackageParam>(relaxed = true)
-        param.packageName = pkgName
-        param.classLoader = classLoader
-        return param
-    }
+    ): MainHook.HookPackage = MainHook.HookPackage(pkgName, pkgName, classLoader)
 
     @Test
     fun handleLoadPackage_whenPackageIsSystemUi_invokesSystemUiHook() {

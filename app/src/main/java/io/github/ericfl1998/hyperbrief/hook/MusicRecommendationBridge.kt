@@ -1,8 +1,6 @@
 package io.github.ericfl1998.hyperbrief.hook
 
-import android.app.AndroidAppHelper
 import io.github.ericfl1998.hyperbrief.data.source.VoiceStateProvider
-import de.robv.android.xposed.XposedBridge
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.LocalDate
@@ -14,7 +12,7 @@ internal object MusicRecommendationBridge {
 
     fun publish(tag: String, songs: List<JSONObject>) {
         if (songs.isEmpty()) return
-        val context = AndroidAppHelper.currentApplication() ?: return
+        val context = Lx.currentApplication() ?: return
         val raw = JSONArray(songs).toString()
         executor.execute {
             val day = LocalDate.now()
@@ -25,9 +23,9 @@ internal object MusicRecommendationBridge {
                     ?.getBoolean(VoiceStateProvider.EXTRA_ACCEPTED) == true
                 if (accepted) {
                     sent[tag] = day to raw
-                    XposedBridge.log("[HyperBrief-Hook] ${context.packageName} $tag received (${songs.size} songs)")
+                    Lx.log("[HyperBrief-Hook] ${context.packageName} $tag received (${songs.size} songs)")
                 }
-            }.onFailure { XposedBridge.log("[HyperBrief-Hook] Music recommendation push failed: ${it.message}") }
+            }.onFailure { Lx.log("[HyperBrief-Hook] Music recommendation push failed: ${it.message}") }
         }
     }
 

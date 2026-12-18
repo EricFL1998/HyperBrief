@@ -8,9 +8,6 @@ import android.os.Looper
 import io.github.ericfl1998.hyperbrief.data.source.VoiceStateProvider
 import dalvik.system.BaseDexClassLoader
 import dalvik.system.DexFile
-import de.robv.android.xposed.XC_MethodHook
-import de.robv.android.xposed.XposedBridge
-import de.robv.android.xposed.XposedHelpers
 import java.lang.ref.WeakReference
 import java.lang.reflect.Constructor
 import java.lang.reflect.Method
@@ -190,7 +187,7 @@ internal object TtsSpeaker {
             method.invoke(target, *args)
             true
         } catch (t: Throwable) {
-            XposedBridge.log("[HyperBrief-Hook] XiaoAi TTS speak failed: ${t.message}")
+            Lx.log("[HyperBrief-Hook] XiaoAi TTS speak failed: ${t.message}")
             false
         }
     }
@@ -258,7 +255,7 @@ internal object VoiceRequestObserver {
                 }
             )
         } catch (t: Throwable) {
-            XposedBridge.log("[HyperBrief-Hook] Voice observer register failed: ${t.message}")
+            Lx.log("[HyperBrief-Hook] Voice observer register failed: ${t.message}")
         }
     }
 
@@ -308,47 +305,38 @@ internal object VoiceRequestObserver {
     }
 }
 
-open class TtsConstructorCallback : XC_MethodHook() {
-    override fun afterHookedMethod(param: MethodHookParam) {
-        try {
-            val instance = param.thisObject ?: return
-            TtsInstanceStore.remember(instance)
-            val constructor = param.method as? Constructor<*> ?: return
-            TtsInstanceStore.rememberConstructor(constructor, param.args ?: emptyArray())
-        } catch (_: Throwable) {
-        }
-    }
-}
-
-open class TtsSpeakCallback(
-    private val handler: VoiceAssistSpeechHandler = VoiceAssistSpeechHandler()
-) : XC_MethodHook() {
-
-    override fun beforeHookedMethod(param: MethodHookParam) {
-        try {
-            param.thisObject?.let { TtsInstanceStore.remember(it) }
-            val text = param.args?.getOrNull(0) as? String ?: return
-            when (val action = handler.processSpeak(text)) {
-                is SpeakAction.Mute -> param.result = null
-                is SpeakAction.Override -> param.args?.let { values ->
-                    if (values.isNotEmpty()) values[0] = action.text
-                }
-                is SpeakAction.PassThrough -> Unit
-            }
-        } catch (_: Throwable) {
-        }
-    }
-}
-
 open class XiaoAiTtsHook {
 
     private fun hookClass(clazz: Class<*>) {
         try {
-            XposedBridge.hookAllConstructors(clazz, TtsConstructorCallback())
+            Lx.hookAfterAllConstructors(clazz) { chain, _ ->
+                try {
+                    val instance = chain.thisObject ?: return@hookAfterAllConstructors
+                    TtsInstanceStore.remember(instance)
+                    val constructor = chain.executable as? Constructor<*> ?: return@hookAfterAllConstructors
+                    TtsInstanceStore.rememberConstructor(constructor, chain.args.toTypedArray())
+                } catch (_: Throwable) {
+                }
+            }
         } catch (_: Throwable) {
         }
         try {
-            XposedBridge.hookAllMethods(clazz, "speak", TtsSpeakCallback())
+            Lx.hookAllMethods(clazz, "speak") { chain ->
+                val handler = VoiceAssistSpeechHandler()
+                try {
+                    chain.thisObject?.let { TtsInstanceStore.remember(it) }
+                    val text = chain.getArg(0) as? String
+                    if (text != null) {
+                        when (val action = handler.processSpeak(text)) {
+                            is SpeakAction.Mute -> return@hookAllMethods null
+                            is SpeakAction.Override -> return@hookAllMethods chain.proceed(arrayOf<Any?>(action.text))
+                            is SpeakAction.PassThrough -> Unit
+                        }
+                    }
+                } catch (_: Throwable) {
+                }
+                chain.proceed()
+            }
         } catch (_: Throwable) {
         }
     }
@@ -362,7 +350,7 @@ open class XiaoAiTtsHook {
                 if (TtsClassScanner.matchesClass(clazz)) {
                     hookClass(clazz)
                     hooked = true
-                    XposedBridge.log("[HyperBrief-Hook] XiaoAi TTS class fast-path hooked: $name")
+                    Lx.log("[HyperBrief-Hook] XiaoAi TTS class fast-path hooked: $name")
                     break
                 }
             } catch (_: Throwable) {
@@ -374,32 +362,28 @@ open class XiaoAiTtsHook {
             Thread {
                 try {
                     val clazz = TtsClassScanner.find(classLoader) ?: run {
-                        XposedBridge.log("[HyperBrief-Hook] XiaoAi TTS class not found")
+                        Lx.log("[HyperBrief-Hook] XiaoAi TTS class not found")
                         return@Thread
                     }
-                    XposedBridge.log("[HyperBrief-Hook] XiaoAi TTS class found: ${clazz.name}")
+                    Lx.log("[HyperBrief-Hook] XiaoAi TTS class found: ${clazz.name}")
                     hookClass(clazz)
                 } catch (t: Throwable) {
-                    XposedBridge.log("[HyperBrief-Hook] XiaoAi TTS hook failed: ${t.message}")
+                    Lx.log("[HyperBrief-Hook] XiaoAi TTS hook failed: ${t.message}")
                 }
             }.start()
         }
 
         // 注册跨进程播报请求监听（Application.onCreate 时拿 Context 最稳）
         try {
-            XposedHelpers.findAndHookMethod(
+            Lx.hookAfterMethod(
                 "android.app.Application",
                 classLoader,
-                "onCreate",
-                object : XC_MethodHook() {
-                    override fun afterHookedMethod(param: MethodHookParam) {
-                        val app = param.thisObject as? Context ?: return
-                        VoiceRequestObserver.start(app)
-                    }
-                }
-            )
+                "onCreate"
+            ) { chain, _ ->
+                (chain.thisObject as? Context)?.let { VoiceRequestObserver.start(it) }
+            } ?: throw NoSuchMethodException("Application#onCreate")
         } catch (t: Throwable) {
-            XposedBridge.log("[HyperBrief-Hook] Application.onCreate hook failed: ${t.message}")
+            Lx.log("[HyperBrief-Hook] Application.onCreate hook failed: ${t.message}")
         }
     }
 }

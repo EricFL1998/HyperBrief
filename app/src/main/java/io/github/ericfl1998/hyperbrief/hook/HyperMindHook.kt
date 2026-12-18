@@ -1,13 +1,9 @@
 package io.github.ericfl1998.hyperbrief.hook
 
-import android.app.AndroidAppHelper
 import android.content.Context
 import android.database.Cursor
 import android.os.Bundle
 import io.github.ericfl1998.hyperbrief.data.source.VoiceStateProvider
-import de.robv.android.xposed.XC_MethodHook
-import de.robv.android.xposed.XposedBridge
-import de.robv.android.xposed.XposedHelpers
 import java.util.concurrent.Executors
 
 /**
@@ -128,7 +124,7 @@ internal object HyperMindBridge {
         if (payload == lastPayload) return
         lastPayload = payload
         val context: Context = try {
-            AndroidAppHelper.currentApplication()
+            Lx.currentApplication()
         } catch (_: Throwable) {
             null
         } ?: return
@@ -143,19 +139,8 @@ internal object HyperMindBridge {
                     extras
                 )
             } catch (t: Throwable) {
-                XposedBridge.log("[HyperBrief-Hook] HyperMind push failed: ${t.message}")
+                Lx.log("[HyperBrief-Hook] HyperMind push failed: ${t.message}")
             }
-        }
-    }
-}
-
-open class HyperMindProviderCallback : XC_MethodHook() {
-
-    override fun afterHookedMethod(param: MethodHookParam) {
-        try {
-            val payload = HyperMindPayload.fromAny(param.result) ?: return
-            HyperMindBridge.push(payload)
-        } catch (_: Throwable) {
         }
     }
 }
@@ -176,13 +161,18 @@ open class HyperMindHook {
     open fun hook(classLoader: ClassLoader) {
         TARGET_CLASSES.forEach { className ->
             try {
-                val clazz = XposedHelpers.findClass(className, classLoader)
+                val clazz = Lx.requireClass(className, classLoader)
                 TARGET_METHODS.forEach { methodName ->
-                    XposedBridge.hookAllMethods(clazz, methodName, HyperMindProviderCallback())
+                    Lx.hookAfterAllMethods(clazz, methodName) { _, result ->
+                        try {
+                            val payload = HyperMindPayload.fromAny(result) ?: return@hookAfterAllMethods
+                            HyperMindBridge.push(payload)
+                        } catch (_: Throwable) {
+                        }
+                    }
                 }
-                XposedBridge.log("[HyperBrief-Hook] HyperMind provider hooked: $className")
+                Lx.log("[HyperBrief-Hook] HyperMind provider hooked: $className")
             } catch (_: Throwable) {
-                // 该版本不存在这个类就跳过，其它类继续
             }
         }
     }

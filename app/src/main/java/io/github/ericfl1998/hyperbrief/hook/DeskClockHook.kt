@@ -4,9 +4,6 @@ import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import io.github.ericfl1998.hyperbrief.data.source.VoiceStateProvider
-import de.robv.android.xposed.XC_MethodHook
-import de.robv.android.xposed.XposedBridge
-import de.robv.android.xposed.XposedHelpers
 
 /**
  * 小米时钟（com.android.deskclock）在关闭闹钟时会发出 action.alarm_cancel /
@@ -41,22 +38,8 @@ internal object AlarmForwarder {
                 Bundle().apply { putBoolean("from_hook", true) }
             )
         } catch (t: Throwable) {
-            XposedBridge.log("[HyperBrief-Hook] DeskClock forward failed: ${t.message}")
+            Lx.log("[HyperBrief-Hook] DeskClock forward failed: ${t.message}")
         }
-    }
-}
-
-open class DeskClockBroadcastCallback : XC_MethodHook() {
-    override fun beforeHookedMethod(param: MethodHookParam) {
-        val intent = param.args?.getOrNull(0) as? Intent ?: return
-        if (!AlarmActionMatcher.isDismissAction(intent.action)) return
-        AlarmForwarder.forward(param.thisObject as? Context, intent.action)
-    }
-}
-
-open class DeskClockDismissCallback : XC_MethodHook() {
-    override fun beforeHookedMethod(param: MethodHookParam) {
-        AlarmForwarder.forward(param.thisObject as? Context, "stopAlarmKlaxon")
     }
 }
 
@@ -69,25 +52,32 @@ open class DeskClockHook {
     open fun hook(classLoader: ClassLoader) {
         // 1. 主路径：拦截时钟自身发出的隐式广播
         try {
-            XposedHelpers.findAndHookMethod(
+            Lx.hookMethod(
                 "android.content.ContextWrapper",
                 classLoader,
                 "sendBroadcast",
-                Intent::class.java,
-                DeskClockBroadcastCallback()
-            )
+                arrayOf(Intent::class.java)
+            ) { chain ->
+                val intent = chain.getArg(0) as? Intent
+                if (intent != null && AlarmActionMatcher.isDismissAction(intent.action)) {
+                    AlarmForwarder.forward(chain.thisObject as? Context, intent.action)
+                }
+                chain.proceed()
+            } ?: throw NoSuchMethodException("ContextWrapper#sendBroadcast")
         } catch (t: Throwable) {
-            XposedBridge.log("[HyperBrief-Hook] DeskClock sendBroadcast hook failed: ${t.message}")
+            Lx.log("[HyperBrief-Hook] DeskClock sendBroadcast hook failed: ${t.message}")
         }
 
         // 2. 兜底：直接 hook 闹钟服务的停止逻辑（该版本类名已确认存在）
         try {
-            XposedHelpers.findAndHookMethod(
+            Lx.hookMethod(
                 "com.android.deskclock.alarm.alert.AlarmService",
                 classLoader,
-                "stopAlarmKlaxon",
-                DeskClockDismissCallback()
-            )
+                "stopAlarmKlaxon"
+            ) { chain ->
+                AlarmForwarder.forward(chain.thisObject as? Context, "stopAlarmKlaxon")
+                chain.proceed()
+            } ?: throw NoSuchMethodException("AlarmService#stopAlarmKlaxon")
         } catch (_: Throwable) {
             // 不同版本签名不同，主路径已经覆盖大部分场景
         }
