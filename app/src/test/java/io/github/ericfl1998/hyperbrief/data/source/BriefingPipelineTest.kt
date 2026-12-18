@@ -200,7 +200,8 @@ class BriefingPipelineTest {
         every { timeSlotMgr.getTimeSlot(any<Long>()) } returns TimeSlot.AFTERNOON
         val afternoon = repository.getCachedBriefing()
         assertEquals(TimeSlot.AFTERNOON, afternoon.timeSlot)
-        assertTrue(afternoon.speechText.startsWith("下午好"))
+        val expectedGreeting = io.github.ericfl1998.hyperbrief.engine.GreetingClock.greeting(java.time.LocalTime.now().hour)
+        assertTrue(afternoon.speechText.startsWith(expectedGreeting))
         assertFalse(afternoon.speechText.contains("睡眠"))
         assertTrue(afternoon.cards.any { it is SleepCard })
     }

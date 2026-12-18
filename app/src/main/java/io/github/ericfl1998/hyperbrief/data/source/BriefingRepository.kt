@@ -44,12 +44,13 @@ class BriefingRepository(
             }
         }
         val visibleCards = cards.filter(::isVisible)
-        val currentSlot = timeSlotManager.getTimeSlot(System.currentTimeMillis())
+        val now = System.currentTimeMillis()
+        val currentSlot = timeSlotManager.getTimeSlot(now)
         val sameCards = cached.cards.map { it.id } == visibleCards.map { it.id }
         val speechText = if (sameCards && cached.timeSlot == currentSlot && cached.speechText.isNotBlank()) {
             cached.speechText
         } else {
-            speechGenerator.generateFromCards(currentSlot, visibleCards)
+            speechGenerator.generateFromCards(currentSlot, visibleCards, now)
         }
         return cached.copy(timeSlot = currentSlot, cards = visibleCards, speechText = speechText)
     }
@@ -264,7 +265,7 @@ class BriefingRepository(
         val visibleCandidates = modelCandidates.filter(::isVisible)
         val sortedCards = BriefingPriority.prioritize(fallbackCards.filter(::isVisible), now)
 
-        val draftSpeech = speechGenerator.generateFromCards(currentSlot, sortedCards)
+        val draftSpeech = speechGenerator.generateFromCards(currentSlot, sortedCards, now)
         val preliminary = BriefingData(
             timeSlot = currentSlot,
             cards = sortedCards,
@@ -283,7 +284,7 @@ class BriefingRepository(
             ?.takeIf { it.isNotBlank() }
         val newBriefingData = preliminary.copy(
             cards = finalCards,
-            speechText = modelSpeech ?: speechGenerator.generateFromCards(currentSlot, finalCards)
+            speechText = modelSpeech ?: speechGenerator.generateFromCards(currentSlot, finalCards, now)
         )
         val latest = preRenderCache.getLatestBriefingData()
         if (latest.cards.isNotEmpty() && latest.generatedTimestamp > now) {

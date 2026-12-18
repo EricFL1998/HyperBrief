@@ -269,7 +269,7 @@ fun BriefingScreen(
                     contentPadding = PaddingValues(bottom = 24.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()),
                 ) {
                     item(key = "greeting") {
-                        GreetingHeader(timeSlot = uiState.timeSlot)
+                        GreetingHeader()
                     }
 
                     item(key = "xiaoai_capsule") {
@@ -424,17 +424,10 @@ fun BriefingScreen(
 }
 
 @Composable
-private fun GreetingHeader(timeSlot: TimeSlot) {
-    val title = when (timeSlot) {
-        TimeSlot.MORNING -> "早上好"
-        TimeSlot.AFTERNOON -> "下午好"
-        TimeSlot.NIGHT -> "晚上好"
-    }
-    val subtitle = when (timeSlot) {
-        TimeSlot.MORNING -> "看看今天有什么值得关注"
-        TimeSlot.AFTERNOON -> "今天的重要事项都在这里"
-        TimeSlot.NIGHT -> "回顾今天，准备明天"
-    }
+private fun GreetingHeader() {
+    val hour = remember { java.time.LocalTime.now().hour }
+    val title = io.github.ericfl1998.hyperbrief.engine.GreetingClock.greeting(hour)
+    val subtitle = io.github.ericfl1998.hyperbrief.engine.GreetingClock.subtitle(hour)
 
     Column(
         modifier = Modifier

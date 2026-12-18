@@ -280,11 +280,12 @@ class XiaoAiSpeechGenerator {
         return sanitized
     }
 
-    fun generateFromCards(slot: TimeSlot, cards: List<BriefingCard>): String {
+    fun generateFromCards(slot: TimeSlot, cards: List<BriefingCard>, now: Long = System.currentTimeMillis()): String {
         if (cards.isEmpty()) return ""
+        val hour = Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault()).hour
         val greeting = when (slot) {
             TimeSlot.MORNING -> "早上好。"
-            TimeSlot.AFTERNOON -> "下午好。"
+            TimeSlot.AFTERNOON -> "${GreetingClock.greeting(hour)}。"
             TimeSlot.NIGHT -> "晚上好。 $BEDTIME_HINT"
         }
         val maxFacts = if (slot == TimeSlot.MORNING) 3 else 2

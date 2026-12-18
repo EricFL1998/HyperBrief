@@ -24,3 +24,20 @@ class TimeSlotManager {
         return getTimeSlot(System.currentTimeMillis())
     }
 }
+
+object GreetingClock {
+    fun greeting(hour: Int): String = when (hour) {
+        in 5..10 -> "早上好"
+        11, 12 -> "中午好"
+        in 13..17 -> "下午好"
+        in 18..22 -> "晚上好"
+        else -> "夜深了"
+    }
+
+    fun subtitle(hour: Int): String = when (hour) {
+        in 5..10 -> "看看今天有什么值得关注"
+        in 11..17 -> "今天的重要事项都在这里"
+        in 18..22 -> "看看今晚有什么值得关注"
+        else -> "回顾今天，准备明天"
+    }
+}

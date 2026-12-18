@@ -17,7 +17,9 @@ class XiaoAiSpeechGeneratorTest {
             io.github.ericfl1998.hyperbrief.data.model.MusicCard(data = io.github.ericfl1998.hyperbrief.data.model.MusicRecommendData(songTitle = "Close to You", artist = "Klaas", tag = "猜你喜欢", source = io.github.ericfl1998.hyperbrief.data.model.MusicSource.RECOMMENDATION)),
             io.github.ericfl1998.hyperbrief.data.model.NewsCard(data = io.github.ericfl1998.hyperbrief.data.model.NewsItemData(title = "科技报道", source = "IT之家"))
         )
-        val summary = generator.generateFromCards(TimeSlot.AFTERNOON, cards)
+        val afternoonNow = java.time.LocalDateTime.of(2026, 12, 18, 15, 0)
+            .atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val summary = generator.generateFromCards(TimeSlot.AFTERNOON, cards, afternoonNow)
         assertTrue(summary.startsWith("下午好"))
         assertTrue(summary.contains("2101 步"))
         assertFalse(summary.contains("睡眠"))
@@ -244,6 +246,19 @@ class XiaoAiSpeechGeneratorTest {
         assertTrue(speech.contains("路况缓行"))
         assertTrue(speech.contains("16:25"))
         assertTrue(speech.contains("从家里出发"))
+    }
+
+    @Test
+    fun `傍晚的兜底问候不应再使用下午好`() {
+        val eveningNow = java.time.LocalDateTime.of(2026, 12, 18, 19, 0)
+            .atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val speech = generator.generateFromCards(TimeSlot.AFTERNOON, listOf(
+            io.github.ericfl1998.hyperbrief.data.model.WeatherCard(
+                data = io.github.ericfl1998.hyperbrief.data.model.WeatherData(temp = 8, condition = "阴")
+            )
+        ), eveningNow)
+        assertTrue(speech.startsWith("晚上好"))
+        assertFalse(speech.startsWith("下午好"))
     }
 
     @Test

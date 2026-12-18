@@ -25,9 +25,14 @@ internal object BriefingAiPlanner {
         val articles = JSONArray(news.mapIndexed { index, article -> JSONObject().put("id", "n$index")
             .put("title", article.title.take(140)).put("source", article.source).put("minutesAgo", (now - article.publishedAt) / 60_000L) })
         val preferences = RecommendationFeedback.promptHistory(feedback)
+        val currentHour = Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault()).hour
         val timeFocus = when (slot) {
             TimeSlot.MORNING -> "晨间关注昨晚睡眠、今天的天气、日程和出行计划。"
-            TimeSlot.AFTERNOON -> "午后关注接下来发生的日程、出行、当天活动进度与实时要闻；降低昨晚睡眠的排序优先级。"
+            TimeSlot.AFTERNOON -> if (currentHour >= 18) {
+                "傍晚/晚间关注接下来发生的日程、出行、当天活动进度与实时要闻；降低昨晚睡眠的排序优先级。"
+            } else {
+                "午后关注接下来发生的日程、出行、当天活动进度与实时要闻；降低昨晚睡眠的排序优先级。"
+            }
             TimeSlot.NIGHT -> "晚间关注睡前准备、次日安排、近期出行和当天活动总结；优先适合睡前放松的音乐与设备建议，降低昨晚睡眠记录的排序优先级。"
         }
         return """
@@ -44,7 +49,7 @@ internal object BriefingAiPlanner {
             5. 新闻、音乐、活动、睡眠卡作为补充，不要长期压过上述场景重点；但用户长期偏好仍应影响同类卡片内部的顺序。
             6. 有远途火车或航班时保留“目的地天气”卡，并让它紧邻对应的行程卡；在 speech 中自然带出目的地天气和穿衣建议，尤其出发前一天或当天。
             只返回 JSON 对象，字段 cards、music、news 是按优先级排列的字符串 ID 数组，speech 是一段自然口语化的中文生活播报。示例结构：{"cards":["c0","c1"],"music":["m0","m1"],"news":["n0"],"speech":"你有 1 个中通快递在路上，明天 18:50 还要去看电影，记得留意时间。"}。未选择音乐或新闻卡片时对应数组为空。
-            speech 要求：像朋友提醒一样自然口语，最多 2 到 3 句、不超过 90 字；结合当前场景只简述当下最重要且即将发生的事，例如要出门时提醒天气、快递状态、明后天有航班或火车及目的地穿衣、即将开始的日程或电影、值得听的歌或看的要闻；不要逐条复述所有卡片，不要出现“卡片”“日程卡片”“快递动态”等标签词、列表符号或“置顶”，不要编造候选里没有的内容。快递状态必须严格依据原文：只有明确到达驿站/快递柜/待取件时才能说“到了/去取”，否则只能说“在路上/还在运输/留意物流”。如果出行卡有建议出发时间，要在 speech 里自然带出。
+            speech 要求：像朋友提醒一样自然口语，最多 2 到 3 句、不超过 90 字；如果包含问候语，必须按当前实际时间使用“早上好/中午好/下午好/晚上好/夜深了”，18:00 之后要说晚上好；结合当前场景只简述当下最重要且即将发生的事，例如要出门时提醒天气、快递状态、明后天有航班或火车及目的地穿衣、即将开始的日程或电影、值得听的歌或看的要闻；不要逐条复述所有卡片，不要出现“卡片”“日程卡片”“快递动态”等标签词、列表符号或“置顶”，不要编造候选里没有的内容。快递状态必须严格依据原文：只有明确到达驿站/快递柜/待取件时才能说“到了/去取”，否则只能说“在路上/还在运输/留意物流”。如果出行卡有建议出发时间，要在 speech 里自然带出。
             卡片候选=$catalog
             歌曲候选=$songs
             新闻候选=$articles
