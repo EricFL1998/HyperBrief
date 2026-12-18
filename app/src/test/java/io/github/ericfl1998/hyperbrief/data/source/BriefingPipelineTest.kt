@@ -193,14 +193,14 @@ class BriefingPipelineTest {
         assertTrue(briefingData.speechText.contains("睡眠得分 88 分") || briefingData.speechText.contains("88 分"))
 
         // 验证预排缓存已同步存储，保障 0ms 冷启动闪电首帧
+        val expectedGreeting = io.github.ericfl1998.hyperbrief.engine.GreetingClock.greeting(java.time.LocalTime.now().hour)
         val cached = repository.getCachedBriefing()
-        assertEquals(briefingData.speechText, cached.speechText)
+        assertEquals(io.github.ericfl1998.hyperbrief.engine.GreetingClock.normalizeGreeting(briefingData.speechText, java.time.LocalTime.now().hour), cached.speechText)
         assertEquals(briefingData.cards.size, cached.cards.size)
 
         every { timeSlotMgr.getTimeSlot(any<Long>()) } returns TimeSlot.AFTERNOON
         val afternoon = repository.getCachedBriefing()
         assertEquals(TimeSlot.AFTERNOON, afternoon.timeSlot)
-        val expectedGreeting = io.github.ericfl1998.hyperbrief.engine.GreetingClock.greeting(java.time.LocalTime.now().hour)
         assertTrue(afternoon.speechText.startsWith(expectedGreeting))
         assertFalse(afternoon.speechText.contains("睡眠"))
         assertTrue(afternoon.cards.any { it is SleepCard })
