@@ -21,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -36,7 +37,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.ericfl1998.hyperbrief.data.model.MusicRecommendData
 import io.github.ericfl1998.hyperbrief.data.model.MusicSource
+import io.github.ericfl1998.hyperbrief.data.source.AlarmRefreshTrigger
 import io.github.ericfl1998.hyperbrief.data.source.MusicSessionSource
+import io.github.ericfl1998.hyperbrief.data.source.RecommendationFeedbackStore
+import io.github.ericfl1998.hyperbrief.data.source.RecommendationSignal
 import io.github.ericfl1998.hyperbrief.data.source.RecommendationSubject
 import io.github.ericfl1998.hyperbrief.ui.theme.HyperBriefColors
 import kotlinx.coroutines.Dispatchers
@@ -57,9 +61,13 @@ fun MusicRecommendCard(
     recommendations: List<MusicRecommendData> = emptyList()
 ) {
     val context = LocalContext.current
+    val feedbackStore = remember(context) { RecommendationFeedbackStore(context) }
     val activate: (MusicRecommendData) -> Unit = { song ->
         if (!MusicSessionSource(context).activate(song)) {
             Toast.makeText(context, "无法播放，请打开${song.provider.displayName}刷新推荐", Toast.LENGTH_SHORT).show()
+        } else if (song.source != MusicSource.ENTRY && song.songTitle.isNotBlank()) {
+            feedbackStore.recordUsage(RecommendationSubject.music(song), RecommendationSignal.PLAY)
+            AlarmRefreshTrigger.request(context, notify = false)
         }
     }
     val songs = listOf(data) + recommendations

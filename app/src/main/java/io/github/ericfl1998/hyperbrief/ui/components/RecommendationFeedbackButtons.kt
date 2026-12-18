@@ -19,6 +19,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import io.github.ericfl1998.hyperbrief.data.source.AlarmRefreshTrigger
 import io.github.ericfl1998.hyperbrief.data.source.RecommendationFeedbackStore
 import io.github.ericfl1998.hyperbrief.data.source.RecommendationSubject
 import io.github.ericfl1998.hyperbrief.data.source.RecommendationVote
@@ -50,7 +51,10 @@ internal fun RecommendationFeedbackButtons(subject: RecommendationSubject, backd
                 cornerRadius = 14.dp,
                 contentPadding = PaddingValues(0.dp),
                 tint = if (isSelected) accent.copy(alpha = 0.20f) else null,
-                onClick = { vote = store.toggle(subject, option) }
+                onClick = {
+                    vote = store.toggle(subject, option)
+                    AlarmRefreshTrigger.request(context, notify = false)
+                }
             ) {
                 Box(Modifier.align(Alignment.Center)) {
                     Icon(

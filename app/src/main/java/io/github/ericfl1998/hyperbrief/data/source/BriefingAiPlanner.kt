@@ -9,7 +9,13 @@ import java.time.ZoneId
 internal data class AiBriefingPlan(val cards: List<BriefingCard>)
 
 internal object BriefingAiPlanner {
-    fun buildPrompt(cards: List<BriefingCard>, slot: TimeSlot, now: Long, feedback: List<RecommendationRating> = emptyList()): String {
+    fun buildPrompt(
+        cards: List<BriefingCard>,
+        slot: TimeSlot,
+        now: Long,
+        feedback: List<RecommendationRating> = emptyList(),
+        profile: PreferenceProfile = PreferenceProfile.EMPTY
+    ): String {
         val catalog = JSONArray(cards.mapIndexed { index, card -> describe(card).put("id", "c$index") })
         val music = cards.filterIsInstance<MusicCard>().firstOrNull()?.let { listOf(it.data) + it.recommendations }.orEmpty()
         val news = cards.filterIsInstance<NewsCard>().firstOrNull()?.data?.items.orEmpty()
@@ -32,6 +38,7 @@ internal object BriefingAiPlanner {
             歌曲候选=$songs
             新闻候选=$articles
             根据用户历史点赞点踩，优先推荐与喜欢的主题、媒体、歌手和歌曲风格相近的候选，减少与不喜欢的内容相似的候选。用户反馈=$preferences
+            用户长期偏好画像（跨模型共享，来自点赞、点踩、播放和阅读记录，不随模型切换重置）：${profile.promptSummary}
             ${requiredCardInstruction(cards)}
         """.trimIndent()
     }

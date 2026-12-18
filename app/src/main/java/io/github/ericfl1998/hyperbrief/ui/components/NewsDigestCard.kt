@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -27,6 +28,9 @@ import androidx.compose.ui.unit.sp
 import io.github.ericfl1998.hyperbrief.data.model.NewsArticle
 import io.github.ericfl1998.hyperbrief.data.model.NewsCard
 import io.github.ericfl1998.hyperbrief.data.model.NewsDigestData
+import io.github.ericfl1998.hyperbrief.data.source.AlarmRefreshTrigger
+import io.github.ericfl1998.hyperbrief.data.source.RecommendationFeedbackStore
+import io.github.ericfl1998.hyperbrief.data.source.RecommendationSignal
 import io.github.ericfl1998.hyperbrief.data.source.RecommendationSubject
 import io.github.ericfl1998.hyperbrief.ui.theme.HyperBriefColors
 import top.yukonga.miuix.kmp.basic.Text
@@ -43,6 +47,7 @@ fun NewsDigestCard(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val feedbackStore = remember(context) { RecommendationFeedbackStore(context) }
     val items = (card?.data?.items.orEmpty() + data.headlines.map { NewsArticle(it, "") })
         .filter { it.title.isNotBlank() }.distinctBy { it.title }.take(6)
 
@@ -95,7 +100,10 @@ fun NewsDigestCard(
             val url = news.url.takeIf { it.startsWith("https://") }
             Row(
                 modifier = Modifier.fillMaxWidth().then(if (url != null) Modifier.clickable {
-                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+                    if (runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }.isSuccess) {
+                        feedbackStore.recordUsage(RecommendationSubject.news(news), RecommendationSignal.READ)
+                        AlarmRefreshTrigger.request(context, notify = false)
+                    }
                 } else Modifier).padding(vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),

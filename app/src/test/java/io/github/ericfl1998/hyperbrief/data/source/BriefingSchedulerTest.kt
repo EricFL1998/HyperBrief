@@ -59,6 +59,22 @@ class BriefingSchedulerTest {
     }
 
     @Test
+    fun `每晚偏好整合在固定睡前时间触发并顺延到次日`() {
+        val zone = ZoneId.of("Asia/Shanghai")
+        val before = java.time.LocalDateTime.of(2024, 11, 5, 22, 0).atZone(zone).toInstant().toEpochMilli()
+        val after = java.time.LocalDateTime.of(2024, 11, 5, 23, 45).atZone(zone).toInstant().toEpochMilli()
+
+        assertEquals(
+            java.time.LocalDateTime.of(2024, 11, 5, 23, 30).atZone(zone).toInstant().toEpochMilli(),
+            BriefingScheduler.nextConsolidationAt(before, zone)
+        )
+        assertEquals(
+            java.time.LocalDateTime.of(2024, 11, 6, 23, 30).atZone(zone).toInstant().toEpochMilli(),
+            BriefingScheduler.nextConsolidationAt(after, zone)
+        )
+    }
+
+    @Test
     fun `醒来时间可以推导晨间简报时间`() {
         val zone = ZoneId.of("Asia/Shanghai")
         val wake = java.time.LocalDateTime.of(2024, 11, 5, 6, 40).atZone(zone).toInstant().toEpochMilli()

@@ -113,7 +113,13 @@ class LocalModelEngine(
 ) {
     private val context = context.applicationContext ?: context
 
-    internal suspend fun planBriefing(cards: List<BriefingCard>, slot: TimeSlot, now: Long, feedback: List<RecommendationRating>): AiBriefingPlan? {
+    internal suspend fun planBriefing(
+        cards: List<BriefingCard>,
+        slot: TimeSlot,
+        now: Long,
+        feedback: List<RecommendationRating>,
+        profile: PreferenceProfile = PreferenceProfile.EMPTY
+    ): AiBriefingPlan? {
         val settings = BriefingPreferences(context)
         val localEnabled = settings.localModelEnabled
         val preferred = settings.localModelBackend
@@ -121,12 +127,13 @@ class LocalModelEngine(
             localEnabled && settings.localModelBackend != preferred
         if (localEnabled && !LocalModelSupport.detect(context).supported) return null
         if (!localEnabled && runCatching { context.packageManager.getPackageInfo(LocalModelBackend.XIAOAI.packageName, 0) }.getOrNull() == null) return null
-        val prompt = BriefingAiPlanner.buildPrompt(cards, slot, now, feedback)
+        val prompt = BriefingAiPlanner.buildPrompt(cards, slot, now, feedback, profile)
         return requestLock.withLock {
             if (selectionChanged()) return@withLock null
             val prefs = context.getSharedPreferences(if (localEnabled) "hyperbrief_ai_plan_${preferred.api}" else "hyperbrief_ai_plan_cloud", Context.MODE_PRIVATE)
             val candidateKey = prompt.substringAfter("卡片候选=").replace(Regex(""""minutesAgo":-?\d+"""), "")
-            val key = "v5:$slot:$candidateKey"
+            val preferenceKey = "${feedback.hashCode()}:${profile.promptSummary.hashCode()}"
+            val key = "v6:$slot:$preferenceKey:$candidateKey"
             val previousTime = prefs.getLong("time", 0)
             val memory = android.app.ActivityManager.MemoryInfo()
             val lowMemory = localEnabled && preferred == LocalModelBackend.MIMO && !io.github.ericfl1998.hyperbrief.BuildConfig.QWEN_ONLY &&

@@ -6,9 +6,9 @@ import io.github.ericfl1998.hyperbrief.data.model.TravelTicketData
 import java.io.File
 
 /**
- * 智能助理 `travel_table_crgt` 的真实列（从 25.41.85 版本 DDL 反查得到）：
- * `trainNo / travelType / depStation / arrStation / depTime(TEXT) / arrTime / waitingRoom / platform / gate / seatNumber`
- * travelType: 1 = 火车/高铁，2 = 航班。
+ * 智能助理行程数据的统一行模型。
+ * crgt 表直接提供 depTime/arrTime，手动与短信表提供 deptDate+deptTime。
+ * 智能助理约定 travelType: 1 = 航班，2 = 火车/高铁。
  */
 internal data class TravelRow(
     val trainNo: String?,
@@ -25,9 +25,24 @@ internal data class TravelRow(
 
 internal object TravelRowMapper {
 
+    const val TRAVEL_TYPE_FLIGHT = 1
+    const val TRAVEL_TYPE_TRAIN = 2
+
+    fun combineDateTime(date: String?, time: String?): String? {
+        val d = date?.trim().orEmpty()
+        val t = time?.trim().orEmpty()
+        return when {
+            d.isEmpty() && t.isEmpty() -> null
+            d.isEmpty() -> t
+            t.isEmpty() -> d
+            ' ' in t || 'T' in t -> t
+            else -> "$d $t"
+        }
+    }
+
     fun toTicket(row: TravelRow, nowMillis: Long): TravelTicketData? {
         val depTime = TravelTimeParser.parse(row.depTimeRaw, nowMillis) ?: return null
-        val isFlight = row.travelType == 2
+        val isFlight = row.travelType == TRAVEL_TYPE_FLIGHT
         return TravelTicketData(
             ticketType = if (isFlight) "FLIGHT" else "TRAIN",
             code = row.trainNo.orEmpty(),
@@ -71,12 +86,19 @@ class PersonalAssistantDb(
         var db: SQLiteDatabase? = null
         return try {
             db = SQLiteDatabase.openDatabase(dbPath, null, SQLiteDatabase.OPEN_READONLY)
-            val cursor = db.rawQuery(
-                "SELECT trainNo, travelType, depStation, arrStation, depTime, arrTime, waitingRoom, platform, gate, seatNumber " +
-                    "FROM travel_table_crgt ORDER BY depTime ASC",
-                null
-            )
-            cursor.use { readRows(it) }
+            val rows = mutableListOf<TravelRow>()
+            var foundTable = false
+            queryCrgtRows(db)?.let {
+                foundTable = true
+                rows += it
+            }
+            listOf("travel_table_manual", "travel_table_sms").forEach { table ->
+                queryLocalTableRows(db, table)?.let {
+                    foundTable = true
+                    rows += it
+                }
+            }
+            if (foundTable) rows else null
         } catch (_: Throwable) {
             null
         } finally {
@@ -84,6 +106,55 @@ class PersonalAssistantDb(
                 db?.close()
             } catch (_: Throwable) {
             }
+        }
+    }
+
+    private fun queryCrgtRows(db: SQLiteDatabase): List<TravelRow>? {
+        return try {
+            db.rawQuery(
+                "SELECT trainNo, travelType, depStation, arrStation, depTime, arrTime, waitingRoom, platform, gate, seatNumber " +
+                    "FROM travel_table_crgt ORDER BY depTime ASC",
+                null
+            ).use { readRows(it) }
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    private fun queryLocalTableRows(db: SQLiteDatabase, table: String): List<TravelRow>? {
+        return try {
+            db.rawQuery(
+                "SELECT transportationNo, travelType, deptDate, deptTime, deptName, destName, destDate, destTime, seatNumber " +
+                    "FROM $table",
+                null
+            ).use { cursor ->
+                val rows = mutableListOf<TravelRow>()
+                while (cursor.moveToNext()) {
+                    rows.add(
+                        TravelRow(
+                            trainNo = cursor.stringOrNull("transportationNo"),
+                            travelType = cursor.intOrDefault("travelType", TravelRowMapper.TRAVEL_TYPE_TRAIN),
+                            depStation = cursor.stringOrNull("deptName"),
+                            arrStation = cursor.stringOrNull("destName"),
+                            depTimeRaw = TravelRowMapper.combineDateTime(
+                                cursor.stringOrNull("deptDate"),
+                                cursor.stringOrNull("deptTime")
+                            ),
+                            arrTimeRaw = TravelRowMapper.combineDateTime(
+                                cursor.stringOrNull("destDate"),
+                                cursor.stringOrNull("destTime")
+                            ),
+                            waitingRoom = null,
+                            platform = null,
+                            gate = null,
+                            seat = cursor.stringOrNull("seatNumber")
+                        )
+                    )
+                }
+                rows
+            }
+        } catch (_: Throwable) {
+            null
         }
     }
 

@@ -131,14 +131,16 @@ class BriefingRepository(
             .mapIndexed { index, card -> card.copy(id = "mijia_$index") }
         val commuteCard = commuteCandidates.firstOrNull()
         val mijiaCard = mijiaCandidates.firstOrNull()
-        val feedback = RecommendationFeedbackStore(context).read()
+        val feedbackStore = RecommendationFeedbackStore(context)
+        val feedback = feedbackStore.read()
+        val profile = feedbackStore.profile()
         val musicProvider = preferences.musicProvider
         val musicPackage = ServiceProviderDetector.installedPackage(context, musicProvider.packages)
         val musicCard = if (musicPackage != null) {
             runCatching { context.grantUriPermission(musicPackage, VoiceStateProvider.MUSIC_URI, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
             val songs = hookDataCache.readMusicRecommendations(musicProvider, now).filterNot {
                 RecommendationFeedback.isDisliked(RecommendationSubject.music(it), feedback)
-            }
+            }.sortedByDescending { profile.affinity(RecommendationSubject.music(it)) }
             val music = songs.firstOrNull() ?: MusicSessionSource(context).read(musicProvider)?.takeUnless {
                 RecommendationFeedback.isDisliked(RecommendationSubject.music(it), feedback)
             }
@@ -150,7 +152,7 @@ class BriefingRepository(
         val newsCard = if (preferences.isCardVisible(BriefingPreferences.CARD_NEWS)) {
             val news = NewsFeedSource(context).read(now, recentSuggestions)?.items.orEmpty().filterNot {
                 RecommendationFeedback.isDisliked(RecommendationSubject.news(it), feedback)
-            }
+            }.sortedByDescending { profile.affinity(RecommendationSubject.news(it)) }
             news.takeIf { it.isNotEmpty() }?.let { NewsCard(data = NewsItemData.fromArticles(it)) }
         } else null
 
@@ -172,7 +174,7 @@ class BriefingRepository(
             return@withContext BriefingData(timeSlot = currentSlot, generatedTimestamp = now)
         }
 
-        val fallbackCards = rankingEngine.rankCards(rawCards, now, currentSlot).map { card ->
+        val fallbackCards = rankingEngine.rankCards(rawCards, now, currentSlot, profile.interestRates).map { card ->
             if (card is NewsCard) card.copy(data = NewsItemData.fromArticles(card.data.items.take(6))) else card
         }
         val modelCandidates = rawCards.filterNot { it is CommuteCard || it is MijiaCard } + commuteCandidates + mijiaCandidates
@@ -189,7 +191,7 @@ class BriefingRepository(
         val existing = preRenderCache.getLatestBriefingData()
         if (existing.cards.isEmpty()) preRenderCache.saveBriefingData(preliminary)
         val aiPlan = if (visibleCandidates.isNotEmpty()) {
-            LocalModelEngine(context).planBriefing(visibleCandidates, currentSlot, now, feedback)
+            LocalModelEngine(context).planBriefing(visibleCandidates, currentSlot, now, feedback, profile)
         } else null
         val newBriefingData = if (aiPlan != null) preliminary.copy(
             cards = aiPlan.cards,

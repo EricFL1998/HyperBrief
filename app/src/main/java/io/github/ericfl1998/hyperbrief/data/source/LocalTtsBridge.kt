@@ -1,42 +1,39 @@
 package io.github.ericfl1998.hyperbrief.data.source
 
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import android.speech.tts.TextToSpeech
+import android.util.Log
 import java.util.Locale
 import java.util.UUID
-import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicReference
 
 /**
- * 本地模型附带 TTS 时的本地朗读桥：优先使用小米本地语音引擎，
- * 在本地模型不可用或初始化失败时由调用方回退到小爱 TTS。
+ * 系统语音引擎播报桥：直接使用设备上的离线语音引擎朗读简报。
+ * 初始化或语言不可用时通过回调回退到小爱播报桥，避免静默无声。
  */
 class LocalTtsBridge(context: Context) {
-    private val appContext = context.applicationContext
-    private val ready = AtomicBoolean(false)
-    private val pendingText = AtomicReference<String?>(null)
-    @Volatile
+    private val appContext = context.applicationContext ?: context
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val lock = Any()
+
+    private enum class State { NEW, INITIALIZING, READY, FAILED, RELEASED }
+
+    private var state = State.NEW
     private var tts: TextToSpeech? = null
+    private var pendingText: String? = null
+    private var pendingFallback: (() -> Unit)? = null
+    private var initTimeout: Runnable? = null
 
-    private val initListener = TextToSpeech.OnInitListener { status ->
-        if (status == TextToSpeech.SUCCESS) {
-            try {
-                tts?.language = Locale.CHINA
-            } catch (_: Throwable) {
-            }
-            ready.set(true)
-            pendingText.getAndSet(null)?.let { speakNow(it) }
-        }
-    }
-
-    @Volatile
-    private var initialized = false
+    private val initListener = TextToSpeech.OnInitListener { status -> onInit(status) }
 
     private fun ensureInitialized() {
-        if (initialized) return
-        initialized = true
+        synchronized(lock) {
+            if (state != State.NEW) return
+            state = State.INITIALIZING
+        }
         val engine = preferredEnginePackage()
-        tts = try {
+        val newTts = try {
             if (engine != null) {
                 TextToSpeech(appContext, initListener, engine)
             } else {
@@ -49,38 +46,130 @@ class LocalTtsBridge(context: Context) {
                 null
             }
         }
+        if (newTts == null) {
+            Log.w(TAG, "TextToSpeech engine unavailable")
+            failPending()
+            return
+        }
+        synchronized(lock) {
+            if (state == State.RELEASED || state == State.FAILED) {
+                runCatching { newTts.shutdown() }
+                return
+            }
+            tts = newTts
+        }
+        val timeout = Runnable {
+            if (state == State.INITIALIZING) {
+                Log.w(TAG, "TextToSpeech initialization timed out")
+                failPending()
+            }
+        }
+        synchronized(lock) {
+            if (state == State.INITIALIZING) {
+                initTimeout = timeout
+                mainHandler.postDelayed(timeout, INIT_TIMEOUT_MS)
+            }
+        }
+    }
+
+    private fun onInit(status: Int) {
+        if (status != TextToSpeech.SUCCESS) {
+            Log.w(TAG, "TextToSpeech init failed: $status")
+            failPending()
+            return
+        }
+        val engine = synchronized(lock) { tts }
+        if (engine == null) {
+            failPending()
+            return
+        }
+        val supported = try {
+            val result = engine.setLanguage(Locale.SIMPLIFIED_CHINESE)
+            if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
+                val fallback = engine.setLanguage(Locale.CHINA)
+                fallback != TextToSpeech.LANG_MISSING_DATA && fallback != TextToSpeech.LANG_NOT_SUPPORTED
+            } else {
+                true
+            }
+        } catch (_: Throwable) {
+            false
+        }
+        if (!supported) {
+            Log.w(TAG, "TextToSpeech Chinese language unavailable")
+            failPending()
+            return
+        }
+        var textToSpeak: String? = null
+        var fallback: (() -> Unit)? = null
+        synchronized(lock) {
+            if (state != State.INITIALIZING) return
+            state = State.READY
+            cancelTimeoutLocked()
+            textToSpeak = pendingText
+            pendingText = null
+            fallback = pendingFallback
+            pendingFallback = null
+        }
+        Log.i(TAG, "TextToSpeech ready")
+        if (textToSpeak != null && !speakNow(textToSpeak)) {
+            synchronized(lock) { state = State.FAILED }
+            Log.w(TAG, "TextToSpeech speak failed")
+            fallback?.invoke()
+        }
     }
 
     fun isAvailable(): Boolean {
         ensureInitialized()
-        return tts != null
+        synchronized(lock) { return state == State.INITIALIZING || state == State.READY }
     }
 
-    fun speak(text: String): Boolean {
+    fun speak(text: String, onFailure: (() -> Unit)? = null): Boolean {
+        if (text.isBlank()) return false
         ensureInitialized()
-        if (text.isBlank() || tts == null) return false
-        if (!ready.get()) {
-            pendingText.set(text)
-            return true
+        var fallbackNow: (() -> Unit)? = null
+        val accepted = synchronized(lock) {
+            when (state) {
+                State.READY -> {
+                    if (speakNow(text)) return true
+                    state = State.FAILED
+                    fallbackNow = onFailure
+                    false
+                }
+                State.INITIALIZING -> {
+                    pendingText = text
+                    pendingFallback = onFailure
+                    true
+                }
+                else -> {
+                    fallbackNow = onFailure
+                    false
+                }
+            }
         }
-        return speakNow(text)
+        if (!accepted) {
+            fallbackNow?.invoke()
+            return false
+        }
+        return true
     }
 
     fun stop() {
-        pendingText.set(null)
-        try {
-            tts?.stop()
-        } catch (_: Throwable) {
+        synchronized(lock) {
+            pendingText = null
+            pendingFallback = null
         }
+        runCatching { tts?.stop() }
     }
 
     fun shutdown() {
-        pendingText.set(null)
-        try {
-            tts?.shutdown()
-        } catch (_: Throwable) {
+        val engine = synchronized(lock) {
+            state = State.RELEASED
+            pendingText = null
+            pendingFallback = null
+            cancelTimeoutLocked()
+            tts.also { tts = null }
         }
-        tts = null
+        runCatching { engine?.shutdown() }
     }
 
     private fun speakNow(text: String): Boolean {
@@ -89,6 +178,24 @@ class LocalTtsBridge(context: Context) {
         } catch (_: Throwable) {
             false
         }
+    }
+
+    private fun failPending() {
+        var fallback: (() -> Unit)? = null
+        synchronized(lock) {
+            if (state == State.RELEASED) return
+            state = State.FAILED
+            pendingText = null
+            cancelTimeoutLocked()
+            fallback = pendingFallback
+            pendingFallback = null
+        }
+        fallback?.invoke()
+    }
+
+    private fun cancelTimeoutLocked() {
+        initTimeout?.let { mainHandler.removeCallbacks(it) }
+        initTimeout = null
     }
 
     private fun preferredEnginePackage(): String? {
@@ -102,5 +209,10 @@ class LocalTtsBridge(context: Context) {
             }
         }
         return null
+    }
+
+    private companion object {
+        const val TAG = "HyperBrief-TTS"
+        const val INIT_TIMEOUT_MS = 5_000L
     }
 }

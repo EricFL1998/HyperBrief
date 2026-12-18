@@ -299,11 +299,7 @@ fun SettingsScreen(onBack: () -> Unit) {
                     SettingsCard(backdrop) {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text(
-                                text = if (localModelEnabled && modelStatus.hasLocalTts) {
-                                    "本地模型接管播报时优先使用本地音色；关闭后使用超级小爱音色"
-                                } else {
-                                    "选择您喜欢的超级小爱端侧原声音色"
-                                },
+                                text = "优先使用系统离线语音引擎朗读，不可用时回退到超级小爱播报",
                                 fontSize = 13.sp,
                                 color = HyperBriefColors.TextSecondary,
                             )

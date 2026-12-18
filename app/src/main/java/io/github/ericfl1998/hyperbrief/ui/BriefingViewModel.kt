@@ -115,7 +115,7 @@ class BriefingViewModel @JvmOverloads constructor(
 
     fun refresh() {
         val now = System.currentTimeMillis()
-        val feedbackRevision = RecommendationFeedbackStore(getApplication<Application>()).read().hashCode()
+        val feedbackRevision = RecommendationFeedbackStore(getApplication<Application>()).revision()
         val settings = "${preferences.healthProvider.key}:${preferences.musicProvider.key}:${preferences.localModelEnabled}:${preferences.localModelBackend.api}:${loadVisibility()}:$feedbackRevision"
         if (_uiState.value.isLoading) return
         if (settings == lastRefreshSettings && now - lastRefreshAt in 0 until 15 * 60_000L) return

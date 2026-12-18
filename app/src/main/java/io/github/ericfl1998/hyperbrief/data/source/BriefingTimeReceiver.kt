@@ -13,17 +13,23 @@ open class BriefingTimeReceiver : BroadcastReceiver() {
     companion object {
         const val TAG = "BriefingTimeReceiver"
         const val ACTION_BRIEFING_TIME = "io.github.ericfl1998.hyperbrief.action.BRIEFING_TIME"
+        const val ACTION_CONSOLIDATE_PREFERENCES = "io.github.ericfl1998.hyperbrief.action.CONSOLIDATE_PREFERENCES"
         const val EXTRA_SLOT = "slot"
     }
 
     override fun onReceive(context: Context?, intent: Intent?) {
         if (context == null) return
-        if (intent?.action != ACTION_BRIEFING_TIME) return
-
-        val prefs = BriefingPreferences(context)
-        if (!prefs.scheduleEnabled) return
-
-        AlarmRefreshTrigger.request(context)
-        BriefingScheduler(context).reschedule()
+        when (intent?.action) {
+            ACTION_CONSOLIDATE_PREFERENCES -> {
+                RecommendationFeedbackStore(context).consolidatePreferences()
+                BriefingScheduler(context).reschedule()
+            }
+            ACTION_BRIEFING_TIME -> {
+                val prefs = BriefingPreferences(context)
+                if (!prefs.scheduleEnabled) return
+                AlarmRefreshTrigger.request(context)
+                BriefingScheduler(context).reschedule()
+            }
+        }
     }
 }

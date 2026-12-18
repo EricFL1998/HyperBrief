@@ -20,11 +20,13 @@ import io.github.ericfl1998.hyperbrief.ui.theme.HyperBriefDimensions
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.Backdrop
 import java.text.SimpleDateFormat
+import java.time.Instant
+import java.time.ZoneId
 import java.util.Date
 import java.util.Locale
 
 /**
- * 差旅出行卡片：继续读取智能助理 travel_table_crgt，
+ * 差旅出行卡片：读取智能助理的 crgt、手动与短信行程表，
  * 视觉按三星 Now brief 的 16dp 内边距、大号车次/航班号与胶囊信息区组织。
  */
 @Composable
@@ -94,6 +96,18 @@ fun TravelTicketWidget(
     } else {
         ""
     }
+    val dayPrefix = if (depTime > 0) {
+        val zone = ZoneId.systemDefault()
+        val today = Instant.now().atZone(zone).toLocalDate()
+        val depDate = Instant.ofEpochMilli(depTime).atZone(zone).toLocalDate()
+        when (depDate.toEpochDay() - today.toEpochDay()) {
+            0L -> "今日"
+            1L -> "明日"
+            else -> "行程"
+        }
+    } else {
+        "出行"
+    }
 
     HyperBriefGlassCard(
         backdrop = backdrop,
@@ -107,7 +121,7 @@ fun TravelTicketWidget(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = if (isFlight) "今日航班" else "今日行程",
+                text = if (isFlight) "${dayPrefix}航班" else "${dayPrefix}行程",
                 fontSize = 17.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = HyperBriefColors.TextPrimary,

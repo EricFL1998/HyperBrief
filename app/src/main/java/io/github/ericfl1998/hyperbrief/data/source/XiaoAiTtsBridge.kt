@@ -1,6 +1,7 @@
 package io.github.ericfl1998.hyperbrief.data.source
 
 import android.content.Context
+import android.util.Log
 
 /**
  * 小爱原声播报桥：把简报全文写入共享状态，并通知 voiceassist 进程里的 hook。
@@ -17,6 +18,7 @@ class XiaoAiTtsBridge(
         preferences.speechVoice = voice
         preferences.speechRequestId = preferences.speechRequestId + 1
         notifyHook()
+        Log.i("HyperBrief-TTS", "Fallback to XiaoAi TTS requested (${text.length} characters)")
         return true
     }
 

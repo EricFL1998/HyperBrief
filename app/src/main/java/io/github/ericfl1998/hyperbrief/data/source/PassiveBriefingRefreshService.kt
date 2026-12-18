@@ -25,6 +25,7 @@ class PassiveBriefingRefreshService : JobService() {
             var retry = false
             try {
                 refreshLock.withLock {
+                    RecommendationFeedbackStore(applicationContext).consolidateIfDue()
                     BriefingRepository(applicationContext).refreshBriefing(notify = id == AlarmRefreshTrigger.REMINDER_JOB_ID)
                 }
                 Log.i("HyperBrief-Refresh", "Refresh job $id completed")

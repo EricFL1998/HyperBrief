@@ -39,7 +39,7 @@ class TravelParsingTest {
         val ticket = TravelRowMapper.toTicket(
             TravelRow(
                 trainNo = "G1234",
-                travelType = 1,
+                travelType = 2,
                 depStation = "北京南",
                 arrStation = "上海虹桥",
                 depTimeRaw = "1730788200000",
@@ -65,9 +65,9 @@ class TravelParsingTest {
     fun `只选择未出发或两小时内刚出发的最近行程`() {
         val nowMillis = 1730788200000L
         val rows = listOf(
-            TravelRow("G100", 1, "A", "B", "1730781000000", null, null, null, "1", null), // -2h 内
-            TravelRow("G500", 1, "A", "C", "1730791800000", null, null, null, "2", null), // +1h（更近）
-            TravelRow("G900", 1, "A", "D", "1730600000000", null, null, null, "3", null)  // 已过期
+            TravelRow("G100", 2, "A", "B", "1730781000000", null, null, null, "1", null), // -2h 内
+            TravelRow("G500", 2, "A", "C", "1730791800000", null, null, null, "2", null), // +1h（更近）
+            TravelRow("G900", 2, "A", "D", "1730600000000", null, null, null, "3", null)  // 已过期
         )
 
         val selected = TravelRowMapper.selectActive(rows, nowMillis)
@@ -75,11 +75,11 @@ class TravelParsingTest {
     }
 
     @Test
-    fun `航班 travelType 2 映射为 FLIGHT`() {
-        val ticket = TravelRowMapper.toTicket(
+    fun `智能助理 travelType 1 为航班 2 为火车`() {
+        val flight = TravelRowMapper.toTicket(
             TravelRow(
                 trainNo = "MU5101",
-                travelType = 2,
+                travelType = 1,
                 depStation = "大兴",
                 arrStation = "虹桥",
                 depTimeRaw = "1730788200000",
@@ -92,7 +92,39 @@ class TravelParsingTest {
             nowMillis = 1730788200000L
         )
 
-        assertEquals("FLIGHT", ticket?.ticketType)
-        assertEquals("B26", ticket?.gate)
+        assertEquals("FLIGHT", flight?.ticketType)
+        assertEquals("B26", flight?.gate)
+    }
+
+    @Test
+    fun `手动车票日期与时间合并并识别为火车票`() {
+        val nowMillis = java.time.LocalDateTime.of(2026, 12, 18, 17, 30)
+            .atZone(zone).toInstant().toEpochMilli()
+        assertEquals("2026-12-19 17:26:00", TravelRowMapper.combineDateTime("2026-12-19", "17:26:00"))
+
+        val ticket = TravelRowMapper.toTicket(
+            TravelRow(
+                trainNo = "TEST",
+                travelType = 2,
+                depStation = "奉化",
+                arrStation = "上海",
+                depTimeRaw = TravelRowMapper.combineDateTime("2026-12-19", "17:26:00"),
+                arrTimeRaw = TravelRowMapper.combineDateTime("2026-12-19", "22:26:00"),
+                waitingRoom = null,
+                platform = null,
+                gate = null,
+                seat = null
+            ),
+            nowMillis = nowMillis
+        )
+
+        assertEquals("TEST", ticket?.code)
+        assertEquals("TRAIN", ticket?.ticketType)
+        assertEquals("奉化", ticket?.fromStation)
+        assertEquals("上海", ticket?.toStation)
+        assertEquals(
+            java.time.LocalDateTime.of(2026, 12, 19, 17, 26).atZone(zone).toInstant().toEpochMilli(),
+            ticket?.depTime
+        )
     }
 }

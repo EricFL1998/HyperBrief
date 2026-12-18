@@ -2,6 +2,9 @@ package io.github.ericfl1998.hyperbrief.data.source
 
 import io.github.ericfl1998.hyperbrief.data.model.*
 import org.json.JSONObject
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 
 internal data class FocusNotificationPayload(
     val title: String,
@@ -43,37 +46,303 @@ internal data class FocusNotificationPayload(
 
     companion object {
         const val PICTURE_KEY = "miui.focus.pic_hyperbrief"
+        private val TIME_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
 
-        fun from(data: BriefingData): FocusNotificationPayload? {
+        fun from(data: BriefingData, now: Long = System.currentTimeMillis()): FocusNotificationPayload? {
             if (data.cards.isEmpty()) return null
-            val title = when (data.timeSlot) {
+            val top = data.cards.firstOrNull { digest(it, data.timeSlot, now) != null } ?: data.cards.first()
+            val digest = digest(top, data.timeSlot, now) ?: fallbackDigest(data)
+            val extra = data.cards.asSequence()
+                .filter { it !== top }
+                .mapNotNull(::categoryLabel)
+                .filter { it != categoryLabel(top) }
+                .distinct()
+                .take(3)
+                .toList()
+            val detail = buildString {
+                append(digest.summary)
+                if (extra.isNotEmpty()) append(" 另外还有${extra.joinToString("、")}。")
+            }
+            return FocusNotificationPayload(
+                title = digest.title,
+                summary = digest.summary,
+                countText = "${data.cards.size} 项内容",
+                detail = detail
+            )
+        }
+
+        private data class Digest(val title: String, val summary: String)
+
+        private fun digest(card: BriefingCard, slot: TimeSlot, now: Long): Digest? = when (card) {
+            is MeetingCard -> meetingDigest(card, now)
+            is TrainCard -> travelDigest(
+                code = card.trainNo,
+                depTime = card.depTime,
+                from = card.fromStation,
+                to = card.toStation,
+                gate = card.checkInGate,
+                waitingRoom = card.waitingRoom,
+                platform = "",
+                seat = card.seat,
+                isFlight = false,
+                now = now
+            )
+            is FlightCard -> travelDigest(
+                code = card.flightNo,
+                depTime = card.depTime,
+                from = card.depAirport,
+                to = card.arrAirport,
+                gate = card.boardingGate,
+                waitingRoom = "",
+                platform = "",
+                seat = card.seat,
+                isFlight = true,
+                now = now
+            )
+            is WeatherCard -> weatherDigest(card.data)
+            is SleepCard -> sleepDigest(card.data)
+            is RainbowCard -> activityDigest(card.data)
+            is CommuteCard -> commuteDigest(card.data)
+            is MijiaCard -> mijiaDigest(card.data)
+            is MusicCard -> musicDigest(card)
+            is NewsCard -> newsDigest(card)
+        }
+
+        private fun meetingDigest(card: MeetingCard, now: Long): Digest? {
+            val title = card.title.trim().ifBlank { return null }
+            val ongoing = now in card.startTime until card.endTime
+            val prefix = when {
+                ongoing -> "进行中日程"
+                isSameDay(card.startTime, now) -> "今日日程"
+                isNextDay(card.startTime, now) -> "明日日程"
+                else -> "${dayLabel(card.startTime, now)}日程"
+            }
+            val parts = buildList {
+                add(
+                    if (ongoing) "正在进行，${timeLabel(card.endTime)} 结束"
+                    else "${dayLabel(card.startTime, now)} ${timeLabel(card.startTime)} 开始"
+                )
+                if (card.endTime > card.startTime) {
+                    add("约 ${durationLabel((card.endTime - card.startTime) / 60_000L)}")
+                }
+                if (card.location.isNotBlank()) add("地点：${card.location.trim().take(40)}")
+            }
+            return Digest("$prefix · ${card.title.trim().take(22)}", parts.joinToString("，"))
+        }
+
+        private fun travelDigest(
+            code: String,
+            depTime: Long,
+            from: String,
+            to: String,
+            gate: String,
+            waitingRoom: String,
+            platform: String,
+            seat: String,
+            isFlight: Boolean,
+            now: Long
+        ): Digest? {
+            if (depTime <= 0L) return null
+            val prefix = when {
+                isSameDay(depTime, now) -> "今日出行"
+                isNextDay(depTime, now) -> "明日出行"
+                else -> "${dayLabel(depTime, now)}出行"
+            }
+            val route = listOf(from.trim().take(18), to.trim().take(18))
+                .filter { it.isNotBlank() }
+                .joinToString("→")
+            val headline = listOf(
+                code.trim().ifBlank { if (isFlight) "航班" else "车次" }.take(16),
+                route
+            ).filter { it.isNotBlank() }.joinToString(" ")
+            val departure = buildString {
+                append("${dayLabel(depTime, now)} ${timeLabel(depTime)} ")
+                when {
+                    from.isNotBlank() && to.isNotBlank() -> append("从${from.trim().take(18)}出发前往${to.trim().take(18)}")
+                    from.isNotBlank() -> append("从${from.trim().take(18)}出发")
+                    to.isNotBlank() -> append("前往${to.trim().take(18)}")
+                    else -> append(if (isFlight) "起飞" else "发车")
+                }
+            }
+            val summary = buildList {
+                add(departure)
+                if (gate.isNotBlank()) add((if (isFlight) "登机口 " else "检票口 ") + gate.trim().take(12))
+                if (waitingRoom.isNotBlank()) add("候车室 ${waitingRoom.trim().take(16)}")
+                if (platform.isNotBlank()) add("站台 ${platform.trim().take(10)}")
+                if (seat.isNotBlank()) add("座位 ${seat.trim().take(16)}")
+            }.joinToString("，")
+            return Digest("$prefix · $headline", summary)
+        }
+
+        private fun weatherDigest(weather: WeatherData): Digest? {
+            val current = listOf(
+                weather.condition.trim().take(24),
+                weather.temp?.let { "${it}℃" }.orEmpty()
+            ).filter { it.isNotBlank() }.joinToString(" ")
+            val parts = buildList {
+                if (weather.city.isNotBlank()) add(weather.city.trim().take(16))
+                if (current.isNotBlank()) add("当前$current")
+                val minTemp = weather.tempMin
+                val maxTemp = weather.tempMax
+                if (minTemp != null && maxTemp != null) {
+                    add("今日 $minTemp~$maxTemp℃")
+                } else if (maxTemp != null) {
+                    add("今日最高 $maxTemp℃")
+                } else if (minTemp != null) {
+                    add("今日最低 $minTemp℃")
+                }
+                if (weather.alert.isNotBlank()) add("预警：${weather.alert.trim().take(40)}")
+                if (weather.hasAqi) {
+                    add("空气 ${weather.aqiText.trim().ifBlank { "AQI ${weather.aqi}" }}")
+                }
+            }
+            if (parts.isEmpty()) return null
+            val title = when {
+                weather.alert.isNotBlank() -> "天气预警 · ${weather.alert.trim().take(18)}"
+                current.isNotBlank() -> "当前天气 · $current"
+                else -> "天气提醒"
+            }
+            return Digest(title, parts.joinToString("，"))
+        }
+
+        private fun sleepDigest(sleep: SleepRecord): Digest? {
+            val stages = sleep.deepSleepMinutes + sleep.lightSleepMinutes + sleep.remSleepMinutes
+            if (sleep.score <= 0 && sleep.durationMinutes <= 0 && stages <= 0) return null
+            val parts = buildList {
+                if (sleep.durationMinutes > 0) {
+                    val hours = sleep.durationMinutes / 60
+                    val minutes = sleep.durationMinutes % 60
+                    add("睡了 " + listOfNotNull(
+                        hours.takeIf { it > 0 }?.let { "$it 小时" },
+                        minutes.takeIf { it > 0 }?.let { "$it 分钟" }
+                    ).joinToString(" "))
+                }
+                if (sleep.score > 0) add("评分 ${sleep.score} 分")
+                if (stages > 0) {
+                    add("深睡 ${sleep.deepSleepMinutes} 分钟，浅睡 ${sleep.lightSleepMinutes} 分钟，REM ${sleep.remSleepMinutes} 分钟")
+                }
+            }
+            val title = if (sleep.score > 0) "昨晚睡眠 · ${sleep.score} 分" else "昨晚睡眠"
+            return Digest(title, parts.joinToString("，"))
+        }
+
+        private fun activityDigest(data: RainbowRingsData): Digest? {
+            if (data.steps <= 0 && data.activeMinutes <= 0 && data.calories <= 0) return null
+            val title = if (data.steps > 0) "今日活动 · 已走 ${data.steps} 步" else "今日活动"
+            val parts = buildList {
+                if (data.steps > 0 && data.stepsTarget > 0) add("目标 ${data.stepsTarget} 步")
+                if (data.activeMinutes > 0) add("活动 ${data.activeMinutes} 分钟")
+                if (data.calories > 0) add("消耗 ${data.calories} 千卡")
+            }
+            return Digest(title, parts.joinToString("，"))
+        }
+
+        private fun commuteDigest(data: CommuteData): Digest? {
+            if (data.durationMinutes <= 0 && data.routeName.isBlank() && data.condition.isBlank() && data.suggestion.isBlank()) return null
+            val title = if (data.durationMinutes > 0) "通勤路况 · 预计 ${data.durationMinutes} 分钟" else "通勤路况"
+            val summary = listOf(data.routeName, data.condition, data.suggestion)
+                .map { it.trim() }
+                .filter { it.isNotBlank() }
+                .joinToString("，")
+                .ifBlank { "点击查看通勤详情" }
+            return Digest(title, summary)
+        }
+
+        private fun mijiaDigest(data: MijiaActionData): Digest? {
+            val summary = data.suggestionText.trim().ifBlank { data.actionName.trim() }
+            if (summary.isBlank()) return null
+            val device = data.deviceName.trim().ifBlank { "智能家居" }.take(18)
+            val action = if (summary.startsWith("建议")) summary else "建议$summary"
+            return Digest("米家建议 · $device", action.take(72))
+        }
+
+        private fun musicDigest(card: MusicCard): Digest? {
+            val data = card.data
+            val provider = data.provider.displayName
+            if (data.songTitle.isBlank()) {
+                return if (data.source == MusicSource.ENTRY) Digest(provider, "打开应用获取音乐推荐。") else null
+            }
+            val artist = data.artist.trim().takeIf { it.isNotBlank() }?.let { "$it 的" }.orEmpty()
+            val count = card.recommendations.size + 1
+            val more = if (count > 1) "，共 $count 首" else ""
+            return Digest(
+                "音乐推荐 · $provider",
+                "推荐${artist}《${data.songTitle.trim().take(36)}》$more"
+            )
+        }
+
+        private fun newsDigest(card: NewsCard): Digest? {
+            val item = card.data.items.firstOrNull() ?: return null
+            val source = item.source.trim().ifBlank { "热点" }.take(16)
+            return Digest("今日要闻 · $source", item.title.trim().take(90))
+        }
+
+        private fun fallbackDigest(data: BriefingData): Digest {
+            val slotTitle = when (data.timeSlot) {
                 TimeSlot.MORNING -> "晨间简报"
                 TimeSlot.AFTERNOON -> "午后简报"
                 TimeSlot.NIGHT -> "睡前简报"
             }
-            val categories = data.cards.map { card ->
-                when (card) {
-                    is MeetingCard -> "日程"
-                    is TrainCard, is FlightCard -> "出行"
-                    is WeatherCard -> "天气"
-                    is SleepCard -> "睡眠"
-                    is RainbowCard -> "健康"
-                    is MijiaCard -> "智能家居"
-                    is MusicCard -> "音乐"
-                    is NewsCard -> "要闻"
-                    is CommuteCard -> "通勤"
-                }
-            }.distinct().take(3).joinToString(" · ")
-            val count = "${data.cards.size} 项内容"
-            val detail = data.speechText.trim().ifBlank { "$categories · 点击查看" }
-            val greeting = when (data.timeSlot) {
-                TimeSlot.MORNING -> "早上好。"
-                TimeSlot.AFTERNOON -> "下午好。"
-                TimeSlot.NIGHT -> "晚上好。"
+            val categories = data.cards.mapNotNull(::categoryLabel).distinct().take(3).joinToString(" · ")
+            val speechSummary = data.speechText.trim()
+                .removePrefix(greeting(data.timeSlot))
+                .trim()
+                .substringBefore('。')
+                .trim()
+                .take(72)
+            val summary = speechSummary.ifBlank { categories.ifBlank { "点击查看今日简报" } }
+            return Digest(slotTitle, summary)
+        }
+
+        private fun categoryLabel(card: BriefingCard): String? = when (card) {
+            is MeetingCard -> "日程"
+            is TrainCard, is FlightCard -> "出行"
+            is WeatherCard -> "天气"
+            is SleepCard -> "睡眠"
+            is RainbowCard -> "活动"
+            is CommuteCard -> "通勤"
+            is MijiaCard -> "米家"
+            is MusicCard -> "音乐"
+            is NewsCard -> "要闻"
+        }
+
+        private fun greeting(slot: TimeSlot): String = when (slot) {
+            TimeSlot.MORNING -> "早上好。"
+            TimeSlot.AFTERNOON -> "下午好。"
+            TimeSlot.NIGHT -> "晚上好。"
+        }
+
+        private fun isSameDay(value: Long, now: Long): Boolean = localDate(value) == localDate(now)
+
+        private fun isNextDay(value: Long, now: Long): Boolean =
+            localDate(value).toEpochDay() - localDate(now).toEpochDay() == 1L
+
+        private fun localDate(epochMillis: Long) =
+            Instant.ofEpochMilli(epochMillis).atZone(ZoneId.systemDefault()).toLocalDate()
+
+        private fun dayLabel(value: Long, now: Long): String {
+            val date = localDate(value)
+            val today = localDate(now)
+            return when (date.toEpochDay() - today.toEpochDay()) {
+                0L -> "今天"
+                1L -> "明天"
+                2L -> "后天"
+                else -> "${date.monthValue}月${date.dayOfMonth}日"
             }
-            val summary = data.speechText.trim().removePrefix(greeting).trim()
-                .substringBefore('。').trim().ifBlank { categories }
-            return FocusNotificationPayload(title, summary, count, detail)
+        }
+
+        private fun timeLabel(epochMillis: Long): String =
+            Instant.ofEpochMilli(epochMillis).atZone(ZoneId.systemDefault()).format(TIME_FORMAT)
+
+        private fun durationLabel(minutes: Long): String {
+            val value = minutes.coerceAtLeast(1L)
+            val hours = value / 60
+            val rest = value % 60
+            return when {
+                hours > 0 && rest > 0L -> "$hours 小时 $rest 分钟"
+                hours > 0 -> "$hours 小时"
+                else -> "$value 分钟"
+            }
         }
     }
 }

@@ -2,61 +2,144 @@ package io.github.ericfl1998.hyperbrief.data.source
 
 import io.github.ericfl1998.hyperbrief.data.model.BriefingData
 import io.github.ericfl1998.hyperbrief.data.model.MeetingCard
-import io.github.ericfl1998.hyperbrief.data.model.SleepCard
-import io.github.ericfl1998.hyperbrief.data.model.TimeSlot
+import io.github.ericfl1998.hyperbrief.data.model.NewsArticle
+import io.github.ericfl1998.hyperbrief.data.model.NewsCard
+import io.github.ericfl1998.hyperbrief.data.model.NewsItemData
+import io.github.ericfl1998.hyperbrief.data.model.TrainCard
 import io.github.ericfl1998.hyperbrief.data.model.WeatherCard
+import io.github.ericfl1998.hyperbrief.data.model.WeatherData
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.LocalDateTime
+import java.time.ZoneId
 
 class FocusNotificationPayloadTest {
+
+    private val zone = ZoneId.systemDefault()
+    private val now = LocalDateTime.of(2026, 12, 18, 17, 30).atZone(zone).toInstant().toEpochMilli()
+
     @Test
     fun `空简报不产生新内容通知`() {
-        assertNull(FocusNotificationPayload.from(BriefingData()))
+        assertNull(FocusNotificationPayload.from(BriefingData(), now))
     }
 
     @Test
-    fun `通知折叠和超级岛正文展示真实简报首条要点`() {
-        val payload = requireNotNull(FocusNotificationPayload.from(BriefingData(
-            timeSlot = TimeSlot.MORNING,
-            cards = listOf(MeetingCard("a", "私人会议", 0), MeetingCard("b", "另一个会议", 0), WeatherCard(), SleepCard()),
-            speechText = "早上好。 当前气温 18℃。 昨晚睡了 7 小时。"
-        )))
-        assertEquals("晨间简报", payload.title)
-        assertEquals("当前气温 18℃", payload.summary)
-        assertEquals("4 项内容", payload.countText)
-        assertEquals("早上好。 当前气温 18℃。 昨晚睡了 7 小时。", payload.detail)
+    fun `日程作为当前最相关事项时展示标题时间和地点摘要`() {
+        val start = LocalDateTime.of(2026, 12, 19, 18, 50).atZone(zone).toInstant().toEpochMilli()
+        val end = LocalDateTime.of(2026, 12, 19, 19, 50).atZone(zone).toInstant().toEpochMilli()
+        val payload = requireNotNull(FocusNotificationPayload.from(
+            BriefingData(
+                cards = listOf(
+                    MeetingCard("a", "观看复仇者联盟5", start, end, "万象影城"),
+                    WeatherCard(data = WeatherData(city = "宁波", temp = 18, condition = "晴")),
+                    NewsCard(data = NewsItemData.fromArticles(listOf(NewsArticle("要闻标题", "36氪")))),
+                ),
+                speechText = "下午好。 日程 观看复仇者联盟5 将于 12月19日 18:50 开始。 当前天气晴，气温 18℃。"
+            ),
+            now
+        ))
+
+        assertEquals("明日日程 · 观看复仇者联盟5", payload.title)
+        assertTrue(payload.summary.contains("明天 18:50 开始"))
+        assertTrue(payload.summary.contains("约 1 小时"))
+        assertTrue(payload.summary.contains("万象影城"))
+        assertFalse(payload.summary.contains("下午好"))
+        assertTrue(payload.detail.contains("天气"))
+        assertEquals("3 项内容", payload.countText)
         val baseInfo = JSONObject(payload.toFocusJson()).getJSONObject("param_v2").getJSONObject("baseInfo")
-        assertEquals("当前气温 18℃", baseInfo.getString("content"))
-        assertFalse(payload.toFocusJson().contains("私人会议"))
+        assertEquals(payload.title, baseInfo.getString("title"))
+        assertEquals(payload.summary, baseInfo.getString("content"))
     }
 
     @Test
-    fun `晚间通知优先展示睡前建议`() {
-        val payload = requireNotNull(FocusNotificationPayload.from(BriefingData(
-            timeSlot = TimeSlot.NIGHT,
-            cards = listOf(WeatherCard()),
-            speechText = "晚上好。 睡前可以开启勿扰，准备休息。 当前天气晴。"
-        )))
-        assertEquals("睡前可以开启勿扰，准备休息", payload.summary)
+    fun `出行作为当前最相关事项时展示车次区间和出发时间`() {
+        val dep = LocalDateTime.of(2026, 12, 19, 17, 26).atZone(zone).toInstant().toEpochMilli()
+        val payload = requireNotNull(FocusNotificationPayload.from(
+            BriefingData(
+                cards = listOf(
+                    TrainCard(
+                        id = "train_TEST",
+                        trainNo = "TEST",
+                        depTime = dep,
+                        fromStation = "奉化",
+                        toStation = "上海"
+                    ),
+                    WeatherCard(data = WeatherData(temp = 18, condition = "晴")),
+                )
+            ),
+            now
+        ))
+
+        assertEquals("明日出行 · TEST 奉化→上海", payload.title)
+        assertTrue(payload.summary.contains("明天 17:26"))
+        assertTrue(payload.summary.contains("从奉化出发前往上海"))
     }
 
     @Test
-    fun `超级岛 JSON 含原生展开模板大小岛图标及标题`() {
-        val payload = requireNotNull(FocusNotificationPayload.from(BriefingData(timeSlot = TimeSlot.NIGHT, cards = listOf(WeatherCard()))))
+    fun `新闻作为当前最相关事项时摘要展示首条要闻标题`() {
+        val headline = "国家金融监督管理总局：推动消费投诉处理从被动响应向主动防控转变"
+        val payload = requireNotNull(FocusNotificationPayload.from(
+            BriefingData(
+                cards = listOf(
+                    NewsCard(data = NewsItemData.fromArticles(listOf(
+                        NewsArticle(headline, "36氪"),
+                        NewsArticle("另一条要闻", "IT之家")
+                    )))
+                )
+            ),
+            now
+        ))
+
+        assertEquals("今日要闻 · 36氪", payload.title)
+        assertEquals(headline, payload.summary)
+        assertFalse(payload.summary.contains("下午好"))
+    }
+
+    @Test
+    fun `天气作为当前最相关事项时摘要保留温度和范围`() {
+        val payload = requireNotNull(FocusNotificationPayload.from(
+            BriefingData(
+                cards = listOf(
+                    WeatherCard(data = WeatherData(
+                        temp = 18,
+                        condition = "晴",
+                        tempMin = 12,
+                        tempMax = 20,
+                        city = "宁波",
+                        alert = "大风蓝色预警"
+                    ))
+                )
+            ),
+            now
+        ))
+
+        assertTrue(payload.title.contains("天气"))
+        assertTrue(payload.summary.contains("18℃"))
+        assertTrue(payload.summary.contains("12~20℃"))
+        assertTrue(payload.summary.contains("大风蓝色预警"))
+    }
+
+    @Test
+    fun `超级岛 JSON 含原生展开模板大小岛图标及动态标题`() {
+        val start = LocalDateTime.of(2026, 12, 19, 18, 50).atZone(zone).toInstant().toEpochMilli()
+        val payload = requireNotNull(FocusNotificationPayload.from(
+            BriefingData(cards = listOf(MeetingCard("a", "观看复仇者联盟5", start))),
+            now
+        ))
         val template = JSONObject(payload.toFocusJson()).getJSONObject("param_v2")
         assertEquals(1, template.getInt("protocol"))
         assertEquals("template_v2", template.getString("scene"))
-        assertEquals("睡前简报", template.getString("ticker"))
-        assertEquals("睡前简报", template.getJSONObject("baseInfo").getString("title"))
-        assertEquals("天气", template.getJSONObject("baseInfo").getString("content"))
+        assertEquals(payload.title, template.getString("ticker"))
+        assertEquals(payload.title, template.getJSONObject("baseInfo").getString("title"))
+        assertEquals(payload.summary, template.getJSONObject("baseInfo").getString("content"))
         val island = template.getJSONObject("param_island")
         assertTrue(island.has("smallIslandArea"))
         val big = island.getJSONObject("bigIslandArea")
         assertEquals(FocusNotificationPayload.PICTURE_KEY, big.getJSONObject("imageTextInfoLeft").getJSONObject("picInfo").getString("pic"))
-        assertEquals("睡前简报", big.getJSONObject("imageTextInfoRight").getJSONObject("textInfo").getString("title"))
+        assertEquals(payload.title, big.getJSONObject("imageTextInfoRight").getJSONObject("textInfo").getString("title"))
     }
 }

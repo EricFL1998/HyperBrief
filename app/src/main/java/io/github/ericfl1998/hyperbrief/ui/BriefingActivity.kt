@@ -49,10 +49,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import androidx.navigationevent.compose.rememberNavigationEventDispatcherOwner
 import io.github.ericfl1998.hyperbrief.data.model.*
-import io.github.ericfl1998.hyperbrief.data.source.BriefingPreferences
 import io.github.ericfl1998.hyperbrief.data.source.BriefingScheduler
 import io.github.ericfl1998.hyperbrief.data.source.FocusNotificationPublisher
-import io.github.ericfl1998.hyperbrief.data.source.LocalModelSupport
 import io.github.ericfl1998.hyperbrief.data.source.LocalTtsBridge
 import io.github.ericfl1998.hyperbrief.data.source.MijiaDeviceCache
 import io.github.ericfl1998.hyperbrief.data.source.MijiaServiceClient
@@ -130,10 +128,6 @@ fun BriefingScreen(
     val deviceCache = remember { MijiaDeviceCache(context) }
     val ttsBridge = remember { XiaoAiTtsBridge(context) }
     val localTtsBridge = remember { LocalTtsBridge(context) }
-    val prefs = remember { BriefingPreferences(context) }
-    var localModelEnabled by remember {
-        mutableStateOf(prefs.localModelEnabled && LocalModelSupport.detect(context).supported)
-    }
     var firstResume by remember { mutableStateOf(true) }
     var isSpeaking by remember { mutableStateOf(false) }
     val lifecycleOwner = context as? LifecycleOwner
@@ -142,8 +136,6 @@ fun BriefingScreen(
         val owner = lifecycleOwner ?: return@DisposableEffect onDispose {}
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
-                val latestPrefs = BriefingPreferences(context)
-                localModelEnabled = latestPrefs.localModelEnabled && LocalModelSupport.detect(context).supported
                 if (!firstResume) {
                     viewModel.refresh()
                 } else {
@@ -235,11 +227,12 @@ fun BriefingScreen(
                                         localTtsBridge.stop()
                                         isSpeaking = false
                                     } else if (!uiState.voiceMuted) {
-                                        isSpeaking = if (localModelEnabled && localTtsBridge.isAvailable()) {
-                                            localTtsBridge.speak(uiState.speechText)
-                                        } else {
-                                            ttsBridge.speak(uiState.speechText, viewModel.voice())
+                                        val text = uiState.speechText
+                                        val voice = viewModel.voice()
+                                        val started = localTtsBridge.speak(text) {
+                                            isSpeaking = ttsBridge.speak(text, voice)
                                         }
+                                        if (started) isSpeaking = true
                                     }
                                 }
                             )

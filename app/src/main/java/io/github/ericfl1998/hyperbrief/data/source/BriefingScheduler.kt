@@ -17,8 +17,10 @@ class BriefingScheduler(private val context: Context) {
         AlarmRefreshTrigger.ensurePeriodic(context)
         val prefs = BriefingPreferences(context)
         cancelAll()
+        val now = System.currentTimeMillis()
+        nextConsolidationAt(now)?.let { scheduleConsolidation(it) }
         if (!prefs.scheduleEnabled) return
-        val triggerAt = nextReminderAt(prefs.reminderTimes, System.currentTimeMillis()) ?: return
+        val triggerAt = nextReminderAt(prefs.reminderTimes, now) ?: return
         scheduleReminder(triggerAt)
     }
 
@@ -28,12 +30,19 @@ class BriefingScheduler(private val context: Context) {
             alarmManager.cancel(pendingIntent(slot, code))
         }
         alarmManager.cancel(pendingIntent(SLOT_REMINDER, REMINDER_REQUEST_CODE))
+        alarmManager.cancel(consolidationPendingIntent())
     }
 
     private fun scheduleReminder(triggerAt: Long) {
-        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
-        val pending = pendingIntent(SLOT_REMINDER, REMINDER_REQUEST_CODE)
+        scheduleAlarm(triggerAt, pendingIntent(SLOT_REMINDER, REMINDER_REQUEST_CODE))
+    }
 
+    private fun scheduleConsolidation(triggerAt: Long) {
+        scheduleAlarm(triggerAt, consolidationPendingIntent())
+    }
+
+    private fun scheduleAlarm(triggerAt: Long, pending: PendingIntent) {
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
         try {
             val canExact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarmManager.canScheduleExactAlarms()
             if (canExact) {
@@ -48,6 +57,18 @@ class BriefingScheduler(private val context: Context) {
             } catch (_: Throwable) {
             }
         }
+    }
+
+    private fun consolidationPendingIntent(): PendingIntent {
+        val intent = Intent(context, BriefingTimeReceiver::class.java).apply {
+            action = BriefingTimeReceiver.ACTION_CONSOLIDATE_PREFERENCES
+        }
+        return PendingIntent.getBroadcast(
+            context,
+            CONSOLIDATION_REQUEST_CODE,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
     }
 
     private fun pendingIntent(slot: String, requestCode: Int): PendingIntent {
@@ -68,8 +89,13 @@ class BriefingScheduler(private val context: Context) {
         const val SLOT_MORNING = "morning"
         const val SLOT_EVENING = "evening"
         const val SLOT_NIGHT = "night"
+        const val NIGHTLY_CONSOLIDATION_TIME = "23:30"
         private const val SLOT_REMINDER = "reminder"
         private const val REMINDER_REQUEST_CODE = 1004
+        private const val CONSOLIDATION_REQUEST_CODE = 1005
+
+        fun nextConsolidationAt(nowMillis: Long, zoneId: ZoneId = ZoneId.systemDefault()): Long? =
+            nextTriggerAt(NIGHTLY_CONSOLIDATION_TIME, nowMillis, zoneId)
 
         val SLOT_REQUEST_CODES = mapOf(
             SLOT_MORNING to 1001,

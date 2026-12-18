@@ -24,6 +24,16 @@ internal object TravelDataHook {
         }
         val dao = XposedHelpers.findClassIfExists("com.miui.personalassistant.travelservice.datacenter.datasource.crgt.g", loader)
         if (dao != null) listOf("a", "b", "c", "d", "deleteAll").forEach { XposedBridge.hookAllMethods(dao, it, callback) }
+        val manual = XposedHelpers.findClassIfExists(
+            "com.miui.personalassistant.travelservice.datacenter.datasource.local.manual.ManualDataManager",
+            loader
+        )
+        if (manual != null) {
+            manual.declaredMethods.filterNot { it.isSynthetic }.forEach { method ->
+                runCatching { XposedBridge.hookMethod(method, callback) }
+            }
+            XposedBridge.log("[HyperBrief-Hook] Manual travel database hooked")
+        }
         XposedHelpers.findAndHookMethod(Instrumentation::class.java, "callApplicationOnCreate", Application::class.java, callback)
         XposedBridge.log("[HyperBrief-Hook] Personal assistant travel database hooked")
     }
