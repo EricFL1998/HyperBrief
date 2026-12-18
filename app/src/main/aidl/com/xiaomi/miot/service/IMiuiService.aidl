@@ -1,9 +1,9 @@
 package com.xiaomi.miot.service;
 
+import com.xiaomi.miot.service.ICallback;
+
 interface IMiuiService {
-    boolean isLogin();
-    String getDeviceList();
-    String getDeviceDesc(String did);
-    int getDeviceCount();
-    boolean setDeviceOn(String did, boolean on);
+    void isLogin(ICallback callback);
+    void getDeviceList(ICallback callback);
+    void setDeviceOn(String did, boolean on, ICallback callback);
 }

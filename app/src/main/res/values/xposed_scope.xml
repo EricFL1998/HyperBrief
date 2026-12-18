@@ -5,6 +5,19 @@
         <item>com.miui.voiceassist</item>
         <item>com.android.deskclock</item>
         <item>com.xiaomi.aicr</item>
+        <item>com.xiaomi.aiservice</item>
         <item>com.autonavi.minimap</item>
+        <item>com.mi.health</item>
+        <item>com.sec.android.app.shealth</item>
+        <item>com.coloros.health</item>
+        <item>com.heytap.health</item>
+        <item>com.oplus.health</item>
+        <item>com.vivo.health</item>
+        <item>com.miui.weather2</item>
+        <item>com.miui.personalassistant</item>
+        <item>com.xiaomi.smarthome</item>
+        <item>com.tencent.qqmusic</item>
+        <item>com.netease.cloudmusic</item>
+        <item>com.kugou.android</item>
     </string-array>
 </resources>

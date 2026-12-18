@@ -1,0 +1,232 @@
+package io.github.ericfl1998.hyperbrief.data.source
+
+import android.content.Context
+import io.github.ericfl1998.hyperbrief.data.model.*
+import io.github.ericfl1998.hyperbrief.engine.ProximityRankingEngine
+import io.github.ericfl1998.hyperbrief.engine.TimeSlotManager
+import io.github.ericfl1998.hyperbrief.engine.XiaoAiSpeechGenerator
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/**
+ * 聚合官方数据源 → 动态排序 → 生成小爱播报 → 写预排缓存。
+ *
+ * 原则：任何一个数据源读不到，就不生成对应卡片，绝不用虚构数据填空。
+ * 当没有任何数据源可用时直接返回空简报，并在 UI 侧呈现规范的空状态引导。
+ */
+class BriefingRepository(
+    private val context: Context,
+    private val healthDbHelper: HealthDbHelper = HealthDbHelper(),
+    private val assistantDb: PersonalAssistantDb = PersonalAssistantDb(),
+    private val weatherClient: WeatherProviderClient = WeatherProviderClient(context),
+    private val calendarProvider: CalendarEventProvider = CalendarEventProvider(context),
+    private val inbox: SuggestionInbox = SuggestionInbox(context),
+    private val preRenderCache: PreRenderCache = PreRenderCache(context),
+    private val timeSlotManager: TimeSlotManager = TimeSlotManager(),
+    private val rankingEngine: ProximityRankingEngine = ProximityRankingEngine(),
+    private val speechGenerator: XiaoAiSpeechGenerator = XiaoAiSpeechGenerator(),
+    private val mijiaDeviceCache: MijiaDeviceCache = MijiaDeviceCache(context),
+    private val preferences: BriefingPreferences = BriefingPreferences(context),
+    private val hookDataCache: HookDataCache = HookDataCache(context),
+    private val publisher: BriefingPublisher = BriefingPublisher(context)
+) {
+
+    fun getCachedBriefing(): BriefingData {
+        val cached = preRenderCache.getLatestBriefingData()
+        val provider = preferences.healthProvider
+        val cards = cached.cards.filter { card ->
+            when (card) {
+                is RainbowCard -> card.provider == provider
+                is SleepCard -> card.provider == provider
+                is MusicCard -> card.data.provider == preferences.musicProvider &&
+                    (card.data.source != MusicSource.ENTRY || card.data.songTitle.isBlank())
+                else -> true
+            }
+        }
+        val visibleCards = cards.filter(::isVisible)
+        val currentSlot = timeSlotManager.getTimeSlot(System.currentTimeMillis())
+        return cached.copy(timeSlot = currentSlot, cards = visibleCards, speechText = speechGenerator.generateFromCards(currentSlot, visibleCards))
+    }
+
+    suspend fun refreshBriefing(notify: Boolean = true): BriefingData = withContext(Dispatchers.IO) {
+        val now = System.currentTimeMillis()
+        val currentSlot = timeSlotManager.getTimeSlot(now)
+
+        // 1. 先请求健康 App 同步，再读取所选提供商；读不到时用对应 hook 回传的组件快照
+        val healthProvider = preferences.healthProvider
+        val useXiaomiHealthDb = healthProvider == HealthProvider.XIAOMI
+        if (useXiaomiHealthDb) {
+            healthDbHelper.sendSyncBroadcast(context)
+        }
+        val healthSnapshot = hookDataCache.readHealthSnapshot(healthProvider)
+        val standardHealth = HealthConnectReader(context).read(healthProvider, now)
+        val vendorSleep = (if (useXiaomiHealthDb) healthDbHelper.readLatestSleep() else null) ?: healthSnapshot?.sleep
+        val vendorRings = (if (useXiaomiHealthDb) healthDbHelper.readTodayActivityRings() else null) ?: healthSnapshot?.rings
+        val sleepRecord = standardHealth?.sleep?.let { record ->
+            val stages = if (record.hasStages) record else vendorSleep?.takeIf {
+                it.hasStages && kotlin.math.abs(it.durationMinutes - record.durationMinutes) <= 5
+            } ?: record
+            record.copy(score = vendorSleep?.score ?: 0, restingHeartRate = vendorSleep?.restingHeartRate ?: 0,
+                deepSleepMinutes = stages.deepSleepMinutes, lightSleepMinutes = stages.lightSleepMinutes,
+                remSleepMinutes = stages.remSleepMinutes, awakeMinutes = stages.awakeMinutes)
+        } ?: vendorSleep
+        val ringsData = standardHealth?.rings?.let { record ->
+            vendorRings?.copy(
+                steps = record.steps.takeIf { it >= 0 } ?: vendorRings.steps,
+                calories = record.calories.takeIf { it >= 0 } ?: vendorRings.calories
+            ) ?: record
+        } ?: vendorRings
+
+        // 醒来时间只在后台线程读一次，结果缓存给主线程的调度器使用
+        val wakeTime = if (useXiaomiHealthDb) healthDbHelper.readLatestWakeTime() else null
+        preferences.suggestedMorningTime = BedtimeProvider.suggestMorning(
+            wakeMillis = wakeTime ?: 0L,
+            nowMillis = now,
+            fallback = preferences.morningTime
+        )
+
+        // 2. 天气
+        val weatherData = weatherClient.getWeather() ?: WeatherSnapshotCodec.decode(hookDataCache.readWeather())
+
+        // 3. 行程（智能助理 travel_table_crgt）
+        val travel = assistantDb.readActiveTravel(now) ?: TravelSnapshotCodec.decode(
+            context.getSharedPreferences(HookDataCache.PREFS_NAME, Context.MODE_PRIVATE).getString("travel_snapshot", null), now
+        )
+        val travelCard: BriefingCard? = travel?.let { ticket ->
+            if (ticket.isFlight) {
+                FlightCard(
+                    id = "flight_${ticket.code}_${ticket.depTime}",
+                    flightNo = ticket.code,
+                    depTime = ticket.depTime,
+                    depAirport = ticket.fromStation,
+                    arrAirport = ticket.toStation,
+                    boardingGate = ticket.gate,
+                    counter = "",
+                    seat = ticket.seat
+                )
+            } else {
+                TrainCard(
+                    id = "train_${ticket.code}_${ticket.depTime}",
+                    trainNo = ticket.code,
+                    depTime = ticket.depTime,
+                    fromStation = ticket.fromStation,
+                    toStation = ticket.toStation,
+                    checkInGate = ticket.gate,
+                    waitingRoom = ticket.waitingRoom,
+                    seat = ticket.seat
+                )
+            }
+        }
+
+        // 4. 日程（系统日历）
+        val meeting = calendarProvider.readNextEvent(now)
+
+        // 5. 通知收件箱里的建议（小爱建议 / 米家 / 音乐 / 新闻）
+        val recentSuggestions = inbox.readAll().filter { now - it.timestamp in 0..SuggestionInbox.DEFAULT_MAX_AGE }.sortedByDescending { it.timestamp }
+        val commuteCandidates = recentSuggestions.filter { it.category == SuggestionCategory.COMMUTE }
+            .mapNotNull { CommuteSuggestionParser.parse(it.title, it.body) }.distinct().take(4)
+            .mapIndexed { index, data -> CommuteCard(id = "commute_$index", data = data) }
+        val mijiaCandidates = recentSuggestions.filter { it.category == SuggestionCategory.DEVICE }
+            .mapNotNull { buildMijiaCard(it) }.distinctBy { it.data.deviceName to it.data.actionName }.take(5)
+            .mapIndexed { index, card -> card.copy(id = "mijia_$index") }
+        val commuteCard = commuteCandidates.firstOrNull()
+        val mijiaCard = mijiaCandidates.firstOrNull()
+        val feedback = RecommendationFeedbackStore(context).read()
+        val musicProvider = preferences.musicProvider
+        val musicPackage = ServiceProviderDetector.installedPackage(context, musicProvider.packages)
+        val musicCard = if (musicPackage != null) {
+            runCatching { context.grantUriPermission(musicPackage, VoiceStateProvider.MUSIC_URI, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            val songs = hookDataCache.readMusicRecommendations(musicProvider, now).filterNot {
+                RecommendationFeedback.isDisliked(RecommendationSubject.music(it), feedback)
+            }
+            val music = songs.firstOrNull() ?: MusicSessionSource(context).read(musicProvider)?.takeUnless {
+                RecommendationFeedback.isDisliked(RecommendationSubject.music(it), feedback)
+            }
+                ?: MusicRecommendData(provider = musicProvider)
+            MusicCard(data = music, recommendations = songs.drop(1))
+        } else {
+            null
+        }
+        val newsCard = if (preferences.isCardVisible(BriefingPreferences.CARD_NEWS)) {
+            val news = NewsFeedSource(context).read(now, recentSuggestions)?.items.orEmpty().filterNot {
+                RecommendationFeedback.isDisliked(RecommendationSubject.news(it), feedback)
+            }
+            news.takeIf { it.isNotEmpty() }?.let { NewsCard(data = NewsItemData.fromArticles(it)) }
+        } else null
+
+        // 6. 汇总真实数据候选，交给简报决策引擎
+        val rawCards = buildList {
+            ringsData?.let { add(RainbowCard(data = it, provider = healthProvider)) }
+            sleepRecord?.let { add(SleepCard(data = it, provider = healthProvider)) }
+            weatherData?.let { add(WeatherCard(data = it)) }
+            commuteCard?.let { add(it) }
+            travelCard?.let { add(it) }
+            meeting?.let { add(it) }
+            mijiaCard?.let { add(it) }
+            musicCard?.let { add(it) }
+            newsCard?.let { add(it) }
+        }
+
+        if (rawCards.isEmpty()) {
+            // 没有任何真实数据时不编造内容：返回空简报，也不覆盖已有缓存
+            return@withContext BriefingData(timeSlot = currentSlot, generatedTimestamp = now)
+        }
+
+        val fallbackCards = rankingEngine.rankCards(rawCards, now, currentSlot).map { card ->
+            if (card is NewsCard) card.copy(data = NewsItemData.fromArticles(card.data.items.take(6))) else card
+        }
+        val modelCandidates = rawCards.filterNot { it is CommuteCard || it is MijiaCard } + commuteCandidates + mijiaCandidates
+        val visibleCandidates = modelCandidates.filter(::isVisible)
+        val sortedCards = fallbackCards.filter(::isVisible)
+
+        val draftSpeech = speechGenerator.generateFromCards(currentSlot, sortedCards)
+        val preliminary = BriefingData(
+            timeSlot = currentSlot,
+            cards = sortedCards,
+            speechText = draftSpeech,
+            generatedTimestamp = now
+        )
+        val existing = preRenderCache.getLatestBriefingData()
+        if (existing.cards.isEmpty()) preRenderCache.saveBriefingData(preliminary)
+        val aiPlan = if (visibleCandidates.isNotEmpty()) {
+            LocalModelEngine(context).planBriefing(visibleCandidates, currentSlot, now, feedback)
+        } else null
+        val newBriefingData = if (aiPlan != null) preliminary.copy(
+            cards = aiPlan.cards,
+            speechText = speechGenerator.generateFromCards(currentSlot, aiPlan.cards)
+        ) else preliminary
+        val latest = preRenderCache.getLatestBriefingData()
+        if (latest.cards.isNotEmpty() && latest.generatedTimestamp > now) {
+            if (notify) publisher.publish(latest, notify = true)
+            return@withContext latest
+        }
+        preRenderCache.saveBriefingData(newBriefingData)
+        publisher.publish(newBriefingData, notify = notify)
+        newBriefingData
+    }
+
+    private fun isVisible(card: BriefingCard): Boolean = when (card) {
+        is MeetingCard -> true
+        is RainbowCard -> preferences.isCardVisible(BriefingPreferences.CARD_RINGS)
+        is SleepCard -> preferences.isCardVisible(BriefingPreferences.CARD_SLEEP)
+        is WeatherCard -> preferences.isCardVisible(BriefingPreferences.CARD_WEATHER)
+        is CommuteCard -> preferences.isCardVisible(BriefingPreferences.CARD_COMMUTE)
+        is TrainCard, is FlightCard -> preferences.isCardVisible(BriefingPreferences.CARD_TRAVEL)
+        is MijiaCard -> preferences.isCardVisible(BriefingPreferences.CARD_MIJIA)
+        is MusicCard -> preferences.isCardVisible(BriefingPreferences.CARD_MUSIC)
+        is NewsCard -> preferences.isCardVisible(BriefingPreferences.CARD_NEWS)
+    }
+
+    private fun buildMijiaCard(entry: SuggestionEntry?): MijiaCard? {
+        entry ?: return null
+        val parsed = MijiaSuggestionParser.parse(entry.title, entry.body) ?: return null
+        val deviceId = mijiaDeviceCache.resolveDeviceId(parsed.deviceName)
+        return MijiaCard(
+            data = parsed.copy(
+                deviceId = deviceId.orEmpty(),
+                isExecutable = !deviceId.isNullOrBlank() && mijiaDeviceCache.canExecute()
+            )
+        )
+    }
+
+}

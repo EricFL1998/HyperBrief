@@ -1,0 +1,388 @@
+package io.github.ericfl1998.hyperbrief.ui
+
+import android.Manifest
+import android.content.Intent
+import kotlinx.coroutines.launch
+import android.content.pm.PackageManager
+import android.os.Build
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
+import androidx.navigationevent.compose.rememberNavigationEventDispatcherOwner
+import io.github.ericfl1998.hyperbrief.data.model.*
+import io.github.ericfl1998.hyperbrief.data.source.BriefingPreferences
+import io.github.ericfl1998.hyperbrief.data.source.BriefingScheduler
+import io.github.ericfl1998.hyperbrief.data.source.FocusNotificationPublisher
+import io.github.ericfl1998.hyperbrief.data.source.LocalModelSupport
+import io.github.ericfl1998.hyperbrief.data.source.LocalTtsBridge
+import io.github.ericfl1998.hyperbrief.data.source.MijiaDeviceCache
+import io.github.ericfl1998.hyperbrief.data.source.MijiaServiceClient
+import io.github.ericfl1998.hyperbrief.data.source.XiaoAiTtsBridge
+import io.github.ericfl1998.hyperbrief.ui.components.*
+import io.github.ericfl1998.hyperbrief.ui.settings.SettingsActivity
+import io.github.ericfl1998.hyperbrief.ui.theme.HyperBriefColors
+import io.github.ericfl1998.hyperbrief.ui.theme.HyperBriefDimensions
+import io.github.ericfl1998.hyperbrief.ui.theme.HyperBriefTheme
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.Scaffold
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import top.yukonga.miuix.kmp.glass.GlassIconButton
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Settings
+import top.yukonga.miuix.kmp.symbol.toImageVector
+
+/**
+ * 三星 Now brief 全屏布局：
+ * - 滚动内容顶部是 32dp 四角星 + 34sp 问候语 + 18sp 副标题
+ * - 右上角悬浮玻璃设置按钮（对应 APK 的 FloatingToolbarLayout）
+ * - 卡片列表水平留白 8dp、卡片间距 8dp
+ * - 所有卡片、胶囊与抽屉均使用 Miuix glass 材质
+ */
+class BriefingActivity : ComponentActivity() {
+
+    private val notificationPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+
+    override fun onStart() {
+        super.onStart()
+        FocusNotificationPublisher(this).onBriefingOpened()
+    }
+
+    override fun onStop() {
+        FocusNotificationPublisher(this).onBriefingClosed()
+        super.onStop()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        FocusNotificationPublisher(this).cancel()
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        window.isNavigationBarContrastEnforced = false
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+        BriefingScheduler(this).reschedule()
+        setContent {
+            val navigationOwner = rememberNavigationEventDispatcherOwner(parent = null)
+            CompositionLocalProvider(LocalNavigationEventDispatcherOwner provides navigationOwner) {
+                HyperBriefTheme {
+                    BriefingScreen()
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun BriefingScreen(
+    viewModel: BriefingViewModel = viewModel()
+) {
+    val context = LocalContext.current
+    val uiState by viewModel.uiState.collectAsState()
+    val backdrop = rememberLayerBackdrop()
+    val mijiaClient = remember { MijiaServiceClient(context) }
+    val deviceCache = remember { MijiaDeviceCache(context) }
+    val ttsBridge = remember { XiaoAiTtsBridge(context) }
+    val localTtsBridge = remember { LocalTtsBridge(context) }
+    val prefs = remember { BriefingPreferences(context) }
+    var localModelEnabled by remember {
+        mutableStateOf(prefs.localModelEnabled && LocalModelSupport.detect(context).supported)
+    }
+    var firstResume by remember { mutableStateOf(true) }
+    var isSpeaking by remember { mutableStateOf(false) }
+    val lifecycleOwner = context as? LifecycleOwner
+
+    DisposableEffect(lifecycleOwner) {
+        val owner = lifecycleOwner ?: return@DisposableEffect onDispose {}
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                val latestPrefs = BriefingPreferences(context)
+                localModelEnabled = latestPrefs.localModelEnabled && LocalModelSupport.detect(context).supported
+                if (!firstResume) {
+                    viewModel.refresh()
+                } else {
+                    firstResume = false
+                }
+            }
+        }
+        owner.lifecycle.addObserver(observer)
+        onDispose {
+            owner.lifecycle.removeObserver(observer)
+            localTtsBridge.shutdown()
+        }
+    }
+
+    LaunchedEffect(isSpeaking) {
+        if (isSpeaking) {
+            kotlinx.coroutines.delay(20_000)
+            isSpeaking = false
+        }
+    }
+
+    val mijiaScope = androidx.compose.runtime.rememberCoroutineScope()
+    DisposableEffect(Unit) {
+        mijiaClient.bindService {
+            mijiaScope.launch {
+                mijiaClient.getDeviceList()?.let {
+                    if (deviceCache.read() != it || !deviceCache.canExecute()) {
+                        deviceCache.save(it)
+                        io.github.ericfl1998.hyperbrief.data.source.AlarmRefreshTrigger.request(context, notify = false)
+                    }
+                }
+            }
+        }
+        onDispose {
+            mijiaClient.unbindService()
+        }
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        BriefingBackground(
+            backdrop = backdrop,
+            timeSlot = uiState.timeSlot,
+            modifier = Modifier.matchParentSize(),
+        )
+
+        Scaffold(
+            containerColor = Color.Transparent,
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        ) { innerPadding ->
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+            ) {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .statusBarsPadding(),
+                    contentPadding = PaddingValues(bottom = 24.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()),
+                ) {
+                    item(key = "greeting") {
+                        GreetingHeader(timeSlot = uiState.timeSlot)
+                    }
+
+                    item(key = "xiaoai_capsule") {
+                        Box(
+                            modifier = Modifier.padding(
+                                horizontal = HyperBriefDimensions.CardHorizontalMargin,
+                                vertical = HyperBriefDimensions.CardVerticalGap,
+                            )
+                        ) {
+                            XiaoAiCapsuleBar(
+                                speechText = uiState.speechText,
+                                assistantName = "简报播报",
+                                isMuted = uiState.voiceMuted,
+                                isSpeaking = isSpeaking,
+                                backdrop = backdrop,
+                                onMuteToggle = { muted ->
+                                    viewModel.setVoiceMuted(muted)
+                                    if (muted) {
+                                        ttsBridge.stop()
+                                        localTtsBridge.stop()
+                                        isSpeaking = false
+                                    }
+                                },
+                                onPlayToggle = {
+                                    if (isSpeaking) {
+                                        ttsBridge.stop()
+                                        localTtsBridge.stop()
+                                        isSpeaking = false
+                                    } else if (!uiState.voiceMuted) {
+                                        isSpeaking = if (localModelEnabled && localTtsBridge.isAvailable()) {
+                                            localTtsBridge.speak(uiState.speechText)
+                                        } else {
+                                            ttsBridge.speak(uiState.speechText, viewModel.voice())
+                                        }
+                                    }
+                                }
+                            )
+                        }
+                    }
+
+                    if (!uiState.isLoading && uiState.cards.isEmpty()) {
+                        item(key = "empty_state") {
+                            Box(
+                                modifier = Modifier.padding(
+                                    horizontal = HyperBriefDimensions.CardHorizontalMargin,
+                                    vertical = HyperBriefDimensions.CardVerticalGap,
+                                )
+                            ) {
+                                EmptyBriefingCard(backdrop = backdrop)
+                            }
+                        }
+                    }
+
+                    items(
+                        items = uiState.cards,
+                        key = { it.id }
+                    ) { card ->
+                        Box(
+                            modifier = Modifier.padding(
+                                start = HyperBriefDimensions.CardHorizontalMargin,
+                                end = HyperBriefDimensions.CardHorizontalMargin,
+                                top = HyperBriefDimensions.CardVerticalGap,
+                            )
+                        ) {
+                            when (card) {
+                                is MeetingCard -> MeetingCardWidget(card = card, backdrop = backdrop)
+                                is RainbowCard -> HealthActivityCard(card = card, backdrop = backdrop)
+                                is SleepCard -> HealthSleepCard(card = card, backdrop = backdrop)
+                                is WeatherCard -> Weather1x1Widget(data = card.data, backdrop = backdrop)
+                                is CommuteCard -> Commute1x1Widget(data = card.data, backdrop = backdrop)
+                                is TrainCard, is FlightCard -> TravelTicketWidget(card = card, backdrop = backdrop)
+                                is MijiaCard -> MijiaCompactCard(
+                                    data = card.data,
+                                    backdrop = backdrop,
+                                    onExecute = {
+                                        if (!card.data.isExecutable) {
+                                            false
+                                        } else {
+                                            if (!mijiaClient.isServiceConnected()) {
+                                                mijiaClient.bindService()
+                                            }
+                                            mijiaClient.setDeviceOn(card.data.deviceId, card.data.targetState)
+                                        }
+                                    }
+                                )
+                                is MusicCard -> MusicRecommendCard(data = card.data, backdrop = backdrop, recommendations = card.recommendations)
+                                is NewsCard -> NewsDigestCard(card = card, backdrop = backdrop)
+                            }
+                        }
+                    }
+                }
+
+                // 对应三星 APK 右上角悬浮工具按钮
+                GlassIconButton(
+                    onClick = {
+                        context.startActivity(Intent(context, SettingsActivity::class.java))
+                    },
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .statusBarsPadding()
+                        .padding(top = 12.dp, end = 12.dp),
+                    backdrop = backdrop,
+                ) {
+                    Icon(
+                        imageVector = MiuixIcons.Symbol.Settings.toImageVector(),
+                        contentDescription = "设置",
+                        tint = HyperBriefColors.TextPrimary,
+                    )
+                }
+
+            }
+        }
+    }
+}
+
+@Composable
+private fun GreetingHeader(timeSlot: TimeSlot) {
+    val title = when (timeSlot) {
+        TimeSlot.MORNING -> "早上好"
+        TimeSlot.AFTERNOON -> "下午好"
+        TimeSlot.NIGHT -> "晚上好"
+    }
+    val subtitle = when (timeSlot) {
+        TimeSlot.MORNING -> "看看今天有什么值得关注"
+        TimeSlot.AFTERNOON -> "今天的重要事项都在这里"
+        TimeSlot.NIGHT -> "回顾今天，准备明天"
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(
+                start = HyperBriefDimensions.HeaderHorizontalPadding,
+                end = HyperBriefDimensions.HeaderHorizontalPadding + 40.dp,
+                top = HyperBriefDimensions.HeaderTopPadding,
+                bottom = 4.dp,
+            )
+    ) {
+        SparkleGlyph(modifier = Modifier.size(32.dp))
+        Spacer(modifier = Modifier.height(8.dp))
+        Text(
+            text = title,
+            fontSize = 34.sp,
+            lineHeight = 40.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = HyperBriefColors.TextPrimary,
+        )
+        Text(
+            text = subtitle,
+            fontSize = 18.sp,
+            lineHeight = 24.sp,
+            fontWeight = FontWeight.Normal,
+            color = HyperBriefColors.TextSecondary,
+            modifier = Modifier.padding(top = 4.dp),
+        )
+    }
+}
+
+@Composable
+private fun EmptyBriefingCard(backdrop: top.yukonga.miuix.kmp.blur.Backdrop?) {
+    HyperBriefGlassCard(
+        backdrop = backdrop,
+        contentPadding = PaddingValues(20.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            text = "暂无可展示的数据",
+            fontSize = 17.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = HyperBriefColors.TextPrimary,
+        )
+        Text(
+            text = "开启通知使用权可读取小爱建议与米家提醒；授予日历权限可显示日程；" +
+                "健康与行程需要读取本机官方数据。",
+            fontSize = 13.sp,
+            lineHeight = 19.sp,
+            color = HyperBriefColors.TextSecondary,
+        )
+    }
+}

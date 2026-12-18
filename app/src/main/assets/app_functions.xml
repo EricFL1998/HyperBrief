@@ -1,15 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <appfunctions>
     <appfunction>
-        <function_id>com.xiaomi.nowbrief#NowBriefAppFunctionService#nowbrief_get_today</function_id>
-        <schema_name>nowbrief_get_today</schema_name>
+        <function_id>io.github.ericfl1998.hyperbrief#HyperBriefAppFunctionService#hyperbrief_get_today</function_id>
+        <schema_name>hyperbrief_get_today</schema_name>
         <schema_category>lifestyle</schema_category>
         <schema_version>1</schema_version>
         <enabled_by_default>true</enabled_by_default>
     </appfunction>
     <appfunction>
-        <function_id>com.xiaomi.nowbrief#NowBriefAppFunctionService#nowbrief_refresh</function_id>
-        <schema_name>nowbrief_refresh</schema_name>
+        <function_id>io.github.ericfl1998.hyperbrief#HyperBriefAppFunctionService#hyperbrief_refresh</function_id>
+        <schema_name>hyperbrief_refresh</schema_name>
         <schema_category>lifestyle</schema_category>
         <schema_version>1</schema_version>
         <enabled_by_default>true</enabled_by_default>

@@ -1,10 +1,41 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <uses-sdk tools:overrideLibrary="top.yukonga.miuix.kmp.blur" />
 
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="com.xiaomi.aiservice.permission.AI_ABILITY" />
     <uses-permission android:name="android.permission.READ_CALENDAR" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.health.READ_STEPS" />
+    <uses-permission android:name="android.permission.health.READ_ACTIVE_CALORIES_BURNED" />
+    <uses-permission android:name="android.permission.health.READ_SLEEP" />
+
+    <queries>
+        <package android:name="com.mi.health" />
+        <package android:name="com.sec.android.app.shealth" />
+        <package android:name="com.coloros.health" />
+        <package android:name="com.heytap.health" />
+        <package android:name="com.oplus.health" />
+        <package android:name="com.vivo.health" />
+        <package android:name="com.tencent.qqmusic" />
+        <package android:name="com.netease.cloudmusic" />
+        <package android:name="com.kugou.android" />
+        <package android:name="com.xiaomi.aiservice" />
+        <package android:name="com.miui.voiceassist" />
+        <package android:name="com.xiaomi.aicr" />
+        <package android:name="com.xiaomi.mibrain.speech" />
+        <package android:name="com.xiaomi.smarthome" />
+        <package android:name="com.miui.weather2" />
+        <package android:name="com.miui.personalassistant" />
+        <provider android:authorities="weather;weatherinfo" />
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+    </queries>
 
     <application
         android:allowBackup="true"
@@ -18,7 +49,7 @@
             android:value="true" />
         <meta-data
             android:name="xposeddescription"
-            android:value="NowBrief LSPosed hooks for SystemUI focus notifications, XiaoAI TTS and DeskClock alarm linkage" />
+            android:value="HyperBrief — AI-powered daily briefing, health, music and HyperOS integrations" />
         <meta-data
             android:name="xposedminversion"
             android:value="82" />
@@ -29,16 +60,33 @@
         <activity
             android:name=".ui.BriefingActivity"
             android:exported="true"
-            android:theme="@android:style/Theme.NoTitleBar">
+            android:theme="@style/Theme.HyperBrief">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
             <intent-filter>
-                <action android:name="com.xiaomi.nowbrief.action.OPEN_BRIEFING" />
+                <action android:name="io.github.ericfl1998.hyperbrief.action.OPEN_BRIEFING" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
+
+        <activity
+            android:name=".ui.settings.SettingsActivity"
+            android:exported="false"
+            android:label="设置"
+            android:theme="@style/Theme.HyperBrief" />
+
+        <activity-alias
+            android:name=".HealthPermissionUsageActivity"
+            android:targetActivity=".ui.settings.SettingsActivity"
+            android:exported="true"
+            android:permission="android.permission.START_VIEW_PERMISSION_USAGE">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW_PERMISSION_USAGE" />
+                <category android:name="android.intent.category.HEALTH_PERMISSIONS" />
+            </intent-filter>
+        </activity-alias>
 
         <!-- 闹钟联动：由 LSPosed 的 DeskClockHook 显式发到本组件 -->
         <receiver
@@ -60,27 +108,36 @@
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
             </intent-filter>
         </receiver>
 
         <!-- 桌面 / 负一屏小组件 -->
         <receiver
-            android:name=".data.source.NowBriefWidgetProvider"
+            android:name=".data.source.HyperBriefWidgetProvider"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
-                android:resource="@xml/nowbrief_widget_info" />
+                android:resource="@xml/hyperbrief_widget_info" />
         </receiver>
 
         <!-- 跨进程状态：把静音/插播文本提供给 voiceassist 进程的 hook（只读） -->
         <provider
             android:name=".data.source.VoiceStateProvider"
-            android:authorities="com.xiaomi.nowbrief.voice"
-            android:exported="true"
-            android:grantUriPermissions="false" />
+            android:authorities="io.github.ericfl1998.hyperbrief.voice"
+            android:exported="true">
+            <grant-uri-permission android:path="/local_model" />
+            <grant-uri-permission android:path="/music" />
+        </provider>
+
+        <service
+            android:name=".data.source.PassiveBriefingRefreshService"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
 
         <!-- 通知使用权：读取小爱建议 / 米家 / 音乐 / 新闻的通知文本 -->
         <service
@@ -95,7 +152,7 @@
 
         <!-- HyperOS AppFunction：把「今日简报」暴露给小爱 / 澎湃 AI 引擎 -->
         <service
-            android:name=".data.source.NowBriefAppFunctionService"
+            android:name=".data.source.HyperBriefAppFunctionService"
             android:exported="true"
             android:permission="android.permission.BIND_APP_FUNCTION_SERVICE">
             <property

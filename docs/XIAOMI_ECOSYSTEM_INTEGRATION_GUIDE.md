@@ -1,6 +1,6 @@
 # 小米澎湃生态能力详细接入规范指南 (Xiaomi Ecosystem Integration Guide)
 
-本文档面向 **Now Brief**（小米版三星全屏智能简报）开发者，基于对根目录下 9 款小米 HyperOS 官方核心 APK 的底层逆向反编译成果编写。详细说明每个系统应用的**接入能力范围**、**具体接入技术路径**、**接口/数据表定义**以及**示例代码**。
+本文档面向 **HyperBrief**（小米版三星全屏智能简报）开发者，基于对根目录下 9 款小米 HyperOS 官方核心 APK 的底层逆向反编译成果编写。详细说明每个系统应用的**接入能力范围**、**具体接入技术路径**、**接口/数据表定义**以及**示例代码**。
 
 ---
 
@@ -132,7 +132,7 @@ context.sendBroadcast(syncIntent)
 ## 4. 超级小爱 (com.miui.voiceassist) 接入规范
 
 ### 4.1 接入能力
-1. **明星原声音频合成**：以小爱官方音色（如默认女声、茉莉、青涩等），将 Now Brief 聚合文本合成为自然流畅的语音流。
+1. **明星原声音频合成**：以小爱官方音色（如默认女声、茉莉、青涩等），将 HyperBrief 聚合文本合成为自然流畅的语音流。
 2. **全屏音频控制与动效**：输出实时振幅数据驱动界面波形起伏，支持暂停/继续/倍速播放。
 
 ### 4.2 LSPosed Hook 点定位
@@ -223,7 +223,7 @@ context.sendBroadcast(syncIntent)
           if (intent.action == "action.alarm_cancel" || 
               intent.action == Intent.ACTION_DISMISS_ALARM) {
               // 启动后台生成任务
-              NowBriefEngine.triggerMorningBriefGeneration(context)
+              HyperBriefEngine.triggerMorningBriefGeneration(context)
           }
       }
   }
@@ -316,7 +316,7 @@ context.sendBroadcast(syncIntent)
       object : XC_MethodHook() {
           override fun beforeHookedMethod(param: MethodHookParam) {
               val pkg = param.args[0] as? String
-              if (pkg == "com.xiaomi.nowbrief") {
+              if (pkg == "io.github.ericfl1998.hyperbrief") {
                   param.result = true // 强制放行白名单
               }
           }
@@ -333,7 +333,7 @@ context.sendBroadcast(syncIntent)
    │
    ├─► [时钟 com.android.deskclock] 发送 action.alarm_cancel 广播
    │
-【07:00:01 Now Brief 后台流水线唤醒 (并发数据拉取)】
+【07:00:01 HyperBrief 后台流水线唤醒 (并发数据拉取)】
    │
    ├─► 1. 广播请求手环同步 (com.mi.health)
    ├─► 2. 读取 fitness.db 获取昨夜睡眠评分 (89优) 与深睡时长
@@ -379,13 +379,13 @@ dependencies {
 ### 13.2 顶层主题与组件使用示范
 ```kotlin
 @Composable
-fun NowBriefApp() {
+fun HyperBriefApp() {
     val themeController = remember { ThemeController(ColorSchemeMode.System) }
     MiuixTheme(controller = themeController) {
         Scaffold(
             topBar = {
                 LargeTopAppBar(
-                    title = "Now Brief",
+                    title = "HyperBrief",
                     actions = {
                         IconButton(onClick = { /* 打开设置抽屉 */ }) {
                             Icon(MiuixIcons.Settings, contentDescription = "设置")
@@ -429,7 +429,7 @@ fun NowBriefApp() {
 ## 12.1 工程结构：App 与 LSPosed 模块合一
 
 - 只保留 `:app` 一个 Gradle 模块；`hook/` 的源码、测试、`assets/xposed_init` 全部并入 `app/`。
-- `app/src/main/assets/xposed_init` 内容：`com.xiaomi.nowbrief.hook.MainHook`。
+- `app/src/main/assets/xposed_init` 内容：`io.github.ericfl1998.hyperbrief.hook.MainHook`。
 - `app/src/main/AndroidManifest.xml` 内声明：`xposedmodule=true`、`xposeddescription`、`xposedminversion=82`、`xposedscope=@array/xposed_scope`。
 - hook 作用域（`res/values/xposed_scope.xml`）：`com.android.systemui`、`com.miui.voiceassist`、`com.android.deskclock`。
 - 产物：`app/build/outputs/apk/debug/app-debug.apk`，安装一次即可作为普通 App 启动，也可在 LSPosed 中勾选作用域。
@@ -488,39 +488,39 @@ gate TEXT, seatNumber TEXT
 4. 另提供显式广播入口，供 LSPosed hook 或端侧 LLM 注入：
 
 ```
-action: com.xiaomi.nowbrief.action.PUSH_SUGGESTION
+action: io.github.ericfl1998.hyperbrief.action.PUSH_SUGGESTION
 extras: category(DEVICE|COMMUTE|MUSIC|NEWS), title, body, source_package
 ```
 
 5. 米家建议的设备名通过 `MijiaDeviceResolver` 在 `getDeviceList()` 的 JSON 中匹配 `did`；
    匹配不到则标记 `isExecutable=false`，界面显示「暂不可执行」，绝不假装执行成功。
 
-用户需在「设置 → 通知与控制中心 → 通知使用权」中授权 NowBrief。
+用户需在「设置 → 通知与控制中心 → 通知使用权」中授权 HyperBrief。
 
 ## 12.7 系统 AI 能力：AppFunction
 
 `android-36` 已内置 `android.app.appfunctions`。天气与澎湃 AI 引擎都用
 `AppFunctionService` 暴露函数（天气为 `weather_get_city_weather` / `weather_get_city_alert`）。
 
-NowBrief 也注册自己的 `NowBriefAppFunctionService`：
+HyperBrief 也注册自己的 `HyperBriefAppFunctionService`：
 
 | 函数 ID | 作用 |
 |---|---|
-| `...NowBriefAppFunctionService#nowbrief_get_today` | 只读返回当前简报（时段、播报稿、排序后的卡片 JSON） |
-| `...NowBriefAppFunctionService#nowbrief_refresh` | 重新聚合并刷新简报，同时更新小组件与焦点通知 |
+| `...HyperBriefAppFunctionService#hyperbrief_get_today` | 只读返回当前简报（时段、播报稿、排序后的卡片 JSON） |
+| `...HyperBriefAppFunctionService#hyperbrief_refresh` | 重新聚合并刷新简报，同时更新小组件与焦点通知 |
 
 声明方式：`android:permission="android.permission.BIND_APP_FUNCTION_SERVICE"` +
 `<property name="android.app.appfunctions" value="app_functions.xml">` +
 `<property name="android.app.appfunctions.v2" value="app_functions_v2.xml">`。
 
 > 说明：`android.permission.EXECUTE_APP_FUNCTIONS` 是系统权限，第三方 App 不能主动调用别人的
-> AppFunction；本节解决的是「让系统 AI 能调用 NowBrief」，调用方向与天气 App 一致。
+> AppFunction；本节解决的是「让系统 AI 能调用 HyperBrief」，调用方向与天气 App 一致。
 
 ## 12.8 焦点通知
 
 - SystemUI 通过 `miui.focus.param.channeltype`、`miui.focus.param.custom`、`miui.focus.rv`
   等 extras 识别焦点通知；`FocusNotificationPublisher` 按该约定发送，失败时降级为普通通知。
-- `SystemUiHook` 把 `com.xiaomi.nowbrief` 加入焦点通知白名单。写入 `param.result` 前
+- `SystemUiHook` 把 `io.github.ericfl1998.hyperbrief` 加入焦点通知白名单。写入 `param.result` 前
   必须校验被 hook 方法返回 boolean/Boolean，否则会导致 SystemUI `ClassCastException`。
 
 ## 12.9 闹钟联动
@@ -529,7 +529,7 @@ NowBrief 也注册自己的 `NowBriefAppFunctionService`：
   `exported=false`，只接收定向广播。
 - `DeskClockHook` hook 时钟进程的 `ContextWrapper.sendBroadcast(Intent)`，识别
   `action.alarm_cancel`、`action.alarm_dismiss`、`action.snooze_cancel` 等 action 后，
-  向 `com.xiaomi.nowbrief/.data.source.AlarmTriggerReceiver` 发送显式广播。
+  向 `io.github.ericfl1998.hyperbrief/.data.source.AlarmTriggerReceiver` 发送显式广播。
 - 兜底 hook：`com.android.deskclock.alarm.alert.AlarmService#stopAlarmKlaxon`。
 
 ## 12.10 小爱原声 TTS（跨进程）
@@ -538,7 +538,7 @@ NowBrief 也注册自己的 `NowBriefAppFunctionService`：
   `TtsClassScanner` 在运行期遍历 dex 定位该类，hook 其全部构造器与 `speak`，
   捕获真实 TTS 实例（并记录构造参数，必要时可重建实例）。
 - 主应用「点击播报」时由 `XiaoAiTtsBridge` 写入 `speechText` / `speechRequestId`，
-  并 `notifyChange` 通知 `content://com.xiaomi.nowbrief.voice/state`。
+  并 `notifyChange` 通知 `content://io.github.ericfl1998.hyperbrief.voice/state`。
 - `XiaoAiTtsHook` 在小爱进程内注册 `ContentObserver`，收到请求后调用捕获到的实例
   `speak(简报全文)`，从而用超级小爱自己的音色朗读。
 - 静音/插播同样走 `VoiceStateProvider`：`muted=true` 时拦截 `speak`，插播文本存在时替换原文。

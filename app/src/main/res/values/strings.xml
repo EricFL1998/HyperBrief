@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Now Brief</string>
+    <string name="app_name">HyperBrief</string>
     <string name="widget_title">今日简报</string>
     <string name="widget_summary">点击生成今日简报</string>
     <string name="widget_description">显示今日简报摘要，点击进入全屏简报</string>

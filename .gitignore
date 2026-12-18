@@ -13,3 +13,7 @@ local.properties
 *.ap_
 *.aab
 output.json
+/.superpowers/
+/.kotlin/
+/ls.png
+/ls[0-9]*.png

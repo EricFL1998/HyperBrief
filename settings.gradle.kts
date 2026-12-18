@@ -22,5 +22,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "NowBrief"
+rootProject.name = "HyperBrief"
 include(":app")

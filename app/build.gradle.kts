@@ -2,9 +2,7 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
     alias(libs.plugins.android.application)
-    alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
-    alias(libs.plugins.compose.multiplatform)
 }
 
 kotlin {
@@ -14,15 +12,20 @@ kotlin {
 }
 
 android {
-    namespace = "com.xiaomi.nowbrief"
-    compileSdk = 36
+    namespace = "io.github.ericfl1998.hyperbrief"
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 2
+        }
+    }
 
     defaultConfig {
-        applicationId = "com.xiaomi.nowbrief"
+        applicationId = "io.github.ericfl1998.hyperbrief"
         minSdk = 31
         targetSdk = 34
         versionCode = 1
         versionName = "1.0"
+        buildConfigField("boolean", "QWEN_ONLY", providers.gradleProperty("hyperbriefQwenOnly").map { it.toBoolean() }.orElse(false).get().toString())
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -60,13 +63,15 @@ android {
 
 dependencies {
     compileOnly(libs.xposed.api)
-    implementation(libs.miuix.android)
-    implementation(libs.miuix.icons.android)
+    implementation(libs.miuix.ui.android)
+    implementation(libs.miuix.glass.android)
+    implementation(libs.miuix.icons.symbol.android)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.ktx)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.navigationevent.compose)
     implementation(libs.kotlinx.coroutines.android)
     testImplementation(libs.junit)
     testImplementation(libs.mockk)

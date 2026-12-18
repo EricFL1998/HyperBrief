@@ -1,0 +1,48 @@
+# HyperBrief
+
+面向小米 HyperOS 的智能简报应用，使用 Jetpack Compose、Miuix Glass 和 LSPosed，将设备上的日常信息汇总为分时段简报。
+
+## 功能
+
+- 智能引擎：选择 Qwen3 0.7B 或 MiMo 3B 端侧推理；关闭端侧模式时，通过超级小爱 LLM 生成简报摘要、卡片排序和推荐。
+- 健康：小米运动健康、三星健康、OPPO 健康及 vivo 健康的数据源选择，支持活动数据与睡眠分期（取决于数据源和授权）。
+- 音乐：QQ 音乐、网易云音乐、酷狗音乐的推荐数据接入及播放联动。
+- 多来源新闻、推荐反馈、日历、天气、高德通勤、差旅行程及米家建议。
+- 定时简报、闹钟联动、超级岛通知及语音播报。
+
+## 安装与使用
+
+1. 安装构建生成的 APK，应用包名为 `io.github.ericfl1998.hyperbrief`。
+2. 在 LSPosed 中启用 HyperBrief 模块，按需要勾选推荐作用域，然后重启相关宿主应用（系统界面相关功能可在重启设备后生效）。
+3. 打开 HyperBrief，在设置中选择智能引擎、健康和音乐服务，并授予需要的日历、健康、通知等权限。
+4. 使用端侧模式时，先在系统模型管理页下载安装所选模型。MiMo 加载异常或可用内存较低时会回退到 Qwen，并限制重复加载频率。不同 HyperOS 版本的模型与适配器兼容性可能不同。
+
+| 作用域 | 对应功能 |
+| --- | --- |
+| `com.xiaomi.aiservice` | 端侧模型 |
+| `com.miui.voiceassist` | 超级小爱 LLM 与语音播报 |
+| `com.android.systemui` | 超级岛通知 |
+| `com.android.deskclock`、`com.xiaomi.aicr` | 闹钟、HyperMind 联动 |
+| `com.mi.health`、`com.sec.android.app.shealth` 等 | 健康数据 |
+| `com.tencent.qqmusic`、`com.netease.cloudmusic`、`com.kugou.android` | 音乐推荐 |
+| `com.miui.weather2`、`com.autonavi.minimap`、`com.miui.personalassistant`、`com.xiaomi.smarthome` | 天气、通勤、差旅、智能家居 |
+
+健康数据等优先通过系统提供的原生接口读取，缺少可用接口时由对应 LSPosed 宿主回传。云端模式通过超级小爱处理简报候选及推荐偏好，需要网络连接；端侧推理使用手机系统下载的模型。
+
+从旧 NowBrief 包迁移时，Android 会把 HyperBrief 视为新应用，需要重新启用 LSPosed 模块并完成授权和设置。
+
+## 构建
+
+安装 JDK 17 或更高版本（以当前 Android Gradle Plugin 支持的版本为准）和 Android SDK 37.2，使用项目自带的 Gradle Wrapper：
+
+```sh
+./gradlew :app:testDebugUnitTest :app:assembleDebug
+```
+
+调试 APK 位于 `app/build/outputs/apk/debug/app-debug.apk`。调试构建默认支持两种端侧模型。需要临时隔离 MiMo 加载问题时，可用以下构建参数：
+
+```sh
+./gradlew :app:assembleDebug -PhyperbriefQwenOnly=true
+```
+
+项目使用 Miuix 和 Xposed API 82，最低 Android 版本为 API 31。各厂商私有接口的可用性取决于设备及系统、应用版本；APK、系统模型与厂商应用由使用者自行安装。

@@ -1,2 +1,2 @@
 # Keep generated BuildConfig visible to instrumentation and future reflection.
--keep class com.xiaomi.nowbrief.BuildConfig { *; }
+-keep class io.github.ericfl1998.hyperbrief.BuildConfig { *; }

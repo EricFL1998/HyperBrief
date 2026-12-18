@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <appfunctions>
     <appfunction>
-        <functionId>com.xiaomi.nowbrief#NowBriefAppFunctionService#nowbrief_get_today</functionId>
+        <functionId>io.github.ericfl1998.hyperbrief#HyperBriefAppFunctionService#hyperbrief_get_today</functionId>
         <description>读取今日简报：包含当前时段、小爱播报稿、按重要度排好序的卡片列表（日程、行程、天气、健康、米家、音乐、新闻）。只读，不触发刷新。</description>
     </appfunction>
     <appfunction>
-        <functionId>com.xiaomi.nowbrief#NowBriefAppFunctionService#nowbrief_refresh</functionId>
+        <functionId>io.github.ericfl1998.hyperbrief#HyperBriefAppFunctionService#hyperbrief_refresh</functionId>
         <description>重新聚合并刷新今日简报：重新读取健康、天气、行程、日程与通知建议，重新排序并更新桌面小组件与焦点通知。</description>
     </appfunction>
 </appfunctions>

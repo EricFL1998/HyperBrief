@@ -1,0 +1,98 @@
+package io.github.ericfl1998.hyperbrief.data.source
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+import java.time.ZoneId
+
+class TravelParsingTest {
+
+    private val zone = ZoneId.of("Asia/Shanghai")
+
+    @Test
+    fun `depTime 支持 epoch 毫秒与秒`() {
+        assertEquals(1730788200000L, TravelTimeParser.parse("1730788200000", 0L, zone))
+        assertEquals(1730788200000L, TravelTimeParser.parse("1730788200", 0L, zone))
+    }
+
+    @Test
+    fun `depTime 支持官方常见的日期时间字符串`() {
+        val expected = java.time.LocalDateTime.of(2024, 11, 5, 14, 30)
+            .atZone(zone).toInstant().toEpochMilli()
+
+        assertEquals(expected, TravelTimeParser.parse("2024-11-05 14:30", 0L, zone))
+        assertEquals(expected, TravelTimeParser.parse("2024-11-05 14:30:00", 0L, zone))
+        assertEquals(expected, TravelTimeParser.parse("2024-11-05T14:30", 0L, zone))
+        assertEquals(expected, TravelTimeParser.parse("202411051430", 0L, zone))
+    }
+
+    @Test
+    fun `无法解析的时间返回 null`() {
+        assertNull(TravelTimeParser.parse(null, 0L, zone))
+        assertNull(TravelTimeParser.parse("", 0L, zone))
+        assertNull(TravelTimeParser.parse("not-a-time", 0L, zone))
+    }
+
+    @Test
+    fun `行程映射使用 depStation arrStation 与真实等待室`() {
+        val nowMillis = 1730788200000L
+        val ticket = TravelRowMapper.toTicket(
+            TravelRow(
+                trainNo = "G1234",
+                travelType = 1,
+                depStation = "北京南",
+                arrStation = "上海虹桥",
+                depTimeRaw = "1730788200000",
+                arrTimeRaw = "",
+                waitingRoom = "2F",
+                platform = "5",
+                gate = "14B",
+                seat = "05车12F"
+            ),
+            nowMillis = nowMillis
+        )
+
+        assertEquals("G1234", ticket?.code)
+        assertEquals("北京南", ticket?.fromStation)
+        assertEquals("上海虹桥", ticket?.toStation)
+        assertEquals("14B", ticket?.gate)
+        assertEquals("2F", ticket?.waitingRoom)
+        assertEquals("05车12F", ticket?.seat)
+        assertEquals("TRAIN", ticket?.ticketType)
+    }
+
+    @Test
+    fun `只选择未出发或两小时内刚出发的最近行程`() {
+        val nowMillis = 1730788200000L
+        val rows = listOf(
+            TravelRow("G100", 1, "A", "B", "1730781000000", null, null, null, "1", null), // -2h 内
+            TravelRow("G500", 1, "A", "C", "1730791800000", null, null, null, "2", null), // +1h（更近）
+            TravelRow("G900", 1, "A", "D", "1730600000000", null, null, null, "3", null)  // 已过期
+        )
+
+        val selected = TravelRowMapper.selectActive(rows, nowMillis)
+        assertEquals("G500", selected?.code)
+    }
+
+    @Test
+    fun `航班 travelType 2 映射为 FLIGHT`() {
+        val ticket = TravelRowMapper.toTicket(
+            TravelRow(
+                trainNo = "MU5101",
+                travelType = 2,
+                depStation = "大兴",
+                arrStation = "虹桥",
+                depTimeRaw = "1730788200000",
+                arrTimeRaw = null,
+                waitingRoom = null,
+                platform = null,
+                gate = "B26",
+                seat = "32A"
+            ),
+            nowMillis = 1730788200000L
+        )
+
+        assertEquals("FLIGHT", ticket?.ticketType)
+        assertEquals("B26", ticket?.gate)
+    }
+}

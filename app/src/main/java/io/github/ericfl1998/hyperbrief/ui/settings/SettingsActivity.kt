@@ -1,0 +1,654 @@
+package io.github.ericfl1998.hyperbrief.ui.settings
+
+import android.os.Bundle
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import io.github.ericfl1998.hyperbrief.data.source.BriefingPreferences
+import io.github.ericfl1998.hyperbrief.data.source.BriefingScheduler
+import io.github.ericfl1998.hyperbrief.data.source.FocusNotificationPublisher
+import io.github.ericfl1998.hyperbrief.data.source.HealthProvider
+import io.github.ericfl1998.hyperbrief.data.source.LocalModelSupport
+import io.github.ericfl1998.hyperbrief.data.source.LocalModelBackend
+import io.github.ericfl1998.hyperbrief.data.source.LocalModelSupportStatus
+import io.github.ericfl1998.hyperbrief.data.source.MusicProvider
+import io.github.ericfl1998.hyperbrief.data.source.ServiceProviderDetector
+import io.github.ericfl1998.hyperbrief.engine.TimeSlotManager
+import io.github.ericfl1998.hyperbrief.ui.components.BriefingBackground
+import io.github.ericfl1998.hyperbrief.ui.components.GlassPill
+import io.github.ericfl1998.hyperbrief.ui.components.HyperBriefGlassCard
+import io.github.ericfl1998.hyperbrief.ui.theme.HyperBriefColors
+import io.github.ericfl1998.hyperbrief.ui.theme.HyperBriefTheme
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.Scaffold
+import top.yukonga.miuix.kmp.basic.Surface
+import top.yukonga.miuix.kmp.basic.Switch
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import top.yukonga.miuix.kmp.glass.GlassIconButton
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.ChevronBackward
+import top.yukonga.miuix.kmp.symbol.toImageVector
+
+class SettingsActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        window.isNavigationBarContrastEnforced = false
+        setContent {
+            HyperBriefTheme {
+                SettingsScreen(onBack = { finish() })
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun SettingsScreen(onBack: () -> Unit) {
+    val context = LocalContext.current
+    val prefs = remember { BriefingPreferences(context) }
+    val backdrop = rememberLayerBackdrop()
+    val timeSlot = remember { TimeSlotManager().getCurrentTimeSlot() }
+    val modelStatus = remember { LocalModelSupport.detect(context) }
+
+    var localModelEnabled by remember {
+        mutableStateOf(prefs.localModelEnabled && modelStatus.supported)
+    }
+    var selectedModel by remember { mutableStateOf(prefs.localModelBackend) }
+    var healthProvider by remember { mutableStateOf(prefs.healthProvider) }
+    var musicProvider by remember { mutableStateOf(prefs.musicProvider) }
+
+    var alarmLinkageEnabled by remember { mutableStateOf(prefs.alarmLinkageEnabled) }
+    var briefingNotificationsEnabled by remember { mutableStateOf(prefs.briefingNotificationsEnabled) }
+    var reminderTimes by remember { mutableStateOf(prefs.reminderTimes) }
+    var selectedVoice by remember { mutableStateOf(prefs.voice) }
+    val voiceOptions = listOf("甜美女声", "茉莉", "青涩少年", "智雅知性")
+
+    var showRings by remember { mutableStateOf(prefs.isCardVisible(BriefingPreferences.CARD_RINGS)) }
+    var showSleep by remember { mutableStateOf(prefs.isCardVisible(BriefingPreferences.CARD_SLEEP)) }
+    var showWeather by remember { mutableStateOf(prefs.isCardVisible(BriefingPreferences.CARD_WEATHER)) }
+    var showCommute by remember { mutableStateOf(prefs.isCardVisible(BriefingPreferences.CARD_COMMUTE)) }
+    var showTravel by remember { mutableStateOf(prefs.isCardVisible(BriefingPreferences.CARD_TRAVEL)) }
+    var showMijia by remember { mutableStateOf(prefs.isCardVisible(BriefingPreferences.CARD_MIJIA)) }
+    var showMusic by remember { mutableStateOf(prefs.isCardVisible(BriefingPreferences.CARD_MUSIC)) }
+    var showNews by remember { mutableStateOf(prefs.isCardVisible(BriefingPreferences.CARD_NEWS)) }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        BriefingBackground(
+            backdrop = backdrop,
+            timeSlot = timeSlot,
+            modifier = Modifier.matchParentSize(),
+        )
+
+        Scaffold(
+            containerColor = Color.Transparent,
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        ) { innerPadding ->
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .padding(innerPadding),
+                contentPadding = PaddingValues(bottom = 24.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()),
+            ) {
+                item(key = "settings_header") {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 8.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        GlassIconButton(
+                            onClick = onBack,
+                            backdrop = backdrop,
+                        ) {
+                            Icon(
+                                imageVector = MiuixIcons.Symbol.ChevronBackward.toImageVector(),
+                                contentDescription = "返回",
+                                tint = HyperBriefColors.TextPrimary,
+                            )
+                        }
+                        Text(
+                            text = "设置",
+                            fontSize = 28.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = HyperBriefColors.TextPrimary,
+                            modifier = Modifier.padding(start = 8.dp),
+                        )
+                    }
+                }
+
+                item(key = "local_model_title") { SectionTitle("智能引擎") }
+                item(key = "local_model_card") {
+                    SettingsCard(backdrop) {
+                        LocalModelSection(
+                            status = modelStatus,
+                            enabled = localModelEnabled,
+                            selectedModel = selectedModel,
+                            onModelChange = {
+                                selectedModel = it
+                                prefs.localModelBackend = it
+                            },
+                            onEnabledChange = {
+                                localModelEnabled = it
+                                prefs.localModelEnabled = it
+                            },
+                        )
+                    }
+                }
+
+                // 2. 健康数据提供商
+                item(key = "health_provider_title") { SectionTitle("健康数据提供商") }
+                item(key = "health_provider_card") {
+                    SettingsCard(backdrop) {
+                        Column {
+                            HealthProvider.entries.forEach { provider ->
+                                val installedPackage = remember(provider) {
+                                    ServiceProviderDetector.installedPackage(context, provider.packages)
+                                }
+                                ProviderRow(
+                                    title = provider.displayName,
+                                    subtitle = if (installedPackage != null) {
+                                        "已安装 · $installedPackage"
+                                    } else {
+                                        "未安装"
+                                    },
+                                    selected = provider == healthProvider,
+                                    onClick = {
+                                        healthProvider = provider
+                                        prefs.healthProvider = provider
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // 3. 音乐服务提供商
+                item(key = "music_provider_title") { SectionTitle("音乐服务提供商") }
+                item(key = "music_provider_card") {
+                    SettingsCard(backdrop) {
+                        Column {
+                            MusicProvider.entries.forEach { provider ->
+                                val installedPackage = remember(provider) {
+                                    ServiceProviderDetector.installedPackage(context, provider.packages)
+                                }
+                                ProviderRow(
+                                    title = provider.displayName,
+                                    subtitle = if (installedPackage != null) {
+                                        "已安装 · $installedPackage"
+                                    } else {
+                                        "未安装"
+                                    },
+                                    selected = provider == musicProvider,
+                                    onClick = {
+                                        musicProvider = provider
+                                        prefs.musicProvider = provider
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+
+                item(key = "data_permissions_title") { SectionTitle("数据读取权限") }
+                item(key = "data_permissions_card") {
+                    SettingsCard(backdrop) { DataSourcePermissions(backdrop) }
+                }
+
+                item(key = "trigger_title") { SectionTitle("触发与联动") }
+                item(key = "trigger_card") {
+                    SettingsCard(backdrop) {
+                        SettingSwitchRow(
+                            title = "闹钟联动触发",
+                            subtitle = "关闭早晨闹钟后，自动在负一屏与前台开启今日晨报",
+                            checked = alarmLinkageEnabled,
+                            onCheckedChange = {
+                                alarmLinkageEnabled = it
+                                prefs.alarmLinkageEnabled = it
+                            },
+                        )
+                    }
+                }
+
+                item(key = "schedule_title") { SectionTitle("简报提醒") }
+                item(key = "schedule_card") {
+                    SettingsCard(backdrop) {
+                        ReminderSettings(
+                            times = reminderTimes,
+                            backdrop = backdrop,
+                            onTimesChange = { times ->
+                                prefs.reminderTimes = times
+                                reminderTimes = prefs.reminderTimes
+                                BriefingScheduler(context).reschedule()
+                            },
+                        )
+                    }
+                }
+
+                item(key = "briefing_notification_title") { SectionTitle("简报通知") }
+                item(key = "briefing_notification_card") {
+                    SettingsCard(backdrop) {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            SettingSwitchRow(
+                                title = "超级岛简报提醒",
+                                subtitle = "简报更新后在超级岛显示，打开简报后清除",
+                                checked = briefingNotificationsEnabled,
+                                onCheckedChange = {
+                                    briefingNotificationsEnabled = it
+                                    prefs.briefingNotificationsEnabled = it
+                                    if (!it) FocusNotificationPublisher(context).cancel()
+                                }
+                            )
+                            GlassPill(
+                                backdrop = backdrop,
+                                onClick = {
+                                    val sent = FocusNotificationPublisher(context).preview()
+                                    if (!sent) Toast.makeText(context, "请在系统设置中开启简报通知", Toast.LENGTH_SHORT).show()
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                                enabled = briefingNotificationsEnabled,
+                            ) {
+                                Text("预览通知", modifier = Modifier.padding(vertical = 4.dp), color = HyperBriefColors.TextPrimary)
+                            }
+                        }
+                    }
+                }
+
+                item(key = "voice_title") { SectionTitle("小爱播报音色") }
+                item(key = "voice_card") {
+                    SettingsCard(backdrop) {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text(
+                                text = if (localModelEnabled && modelStatus.hasLocalTts) {
+                                    "本地模型接管播报时优先使用本地音色；关闭后使用超级小爱音色"
+                                } else {
+                                    "选择您喜欢的超级小爱端侧原声音色"
+                                },
+                                fontSize = 13.sp,
+                                color = HyperBriefColors.TextSecondary,
+                            )
+                            FlowRow(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                voiceOptions.forEach { voice ->
+                                    val isSelected = voice == selectedVoice
+                                    Surface(
+                                        modifier = Modifier.clickable {
+                                            selectedVoice = voice
+                                            prefs.voice = voice
+                                        },
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = if (isSelected) {
+                                            HyperBriefColors.EmeraldGreen.copy(alpha = 0.15f)
+                                        } else {
+                                            HyperBriefColors.NestedBoxBackground
+                                        },
+                                    ) {
+                                        Text(
+                                            text = if (isSelected) "✓ $voice" else voice,
+                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                                            fontSize = 13.sp,
+                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                            color = if (isSelected) HyperBriefColors.EmeraldGreen else HyperBriefColors.TextPrimary,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                item(key = "cards_title") { SectionTitle("组件显示管理") }
+                item(key = "cards_card") {
+                    SettingsCard(backdrop) {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            SettingSwitchRow(
+                                title = "活力三环",
+                                subtitle = "卡路里、步数与活动目标",
+                                checked = showRings,
+                                onCheckedChange = {
+                                    showRings = it
+                                    prefs.setCardVisible(BriefingPreferences.CARD_RINGS, it)
+                                },
+                            )
+                            SettingSwitchRow(
+                                title = "昨夜睡眠",
+                                subtitle = "睡眠评分与深睡 / 浅睡 / 快速眼动分期",
+                                checked = showSleep,
+                                onCheckedChange = {
+                                    showSleep = it
+                                    prefs.setCardVisible(BriefingPreferences.CARD_SLEEP, it)
+                                },
+                            )
+                            SettingSwitchRow(
+                                title = "实时天气",
+                                subtitle = "温度、体感风向与空气质量",
+                                checked = showWeather,
+                                onCheckedChange = {
+                                    showWeather = it
+                                    prefs.setCardVisible(BriefingPreferences.CARD_WEATHER, it)
+                                },
+                            )
+                            SettingSwitchRow(
+                                title = "通勤路况",
+                                subtitle = "高德地图实时路况与出发建议",
+                                checked = showCommute,
+                                onCheckedChange = {
+                                    showCommute = it
+                                    prefs.setCardVisible(BriefingPreferences.CARD_COMMUTE, it)
+                                },
+                            )
+                            SettingSwitchRow(
+                                title = "差旅出行",
+                                subtitle = "高铁检票口 / 航班登机口行程提醒",
+                                checked = showTravel,
+                                onCheckedChange = {
+                                    showTravel = it
+                                    prefs.setCardVisible(BriefingPreferences.CARD_TRAVEL, it)
+                                },
+                            )
+                            SettingSwitchRow(
+                                title = "米家建议",
+                                subtitle = "离家关机等智能家居快捷建议",
+                                checked = showMijia,
+                                onCheckedChange = {
+                                    showMijia = it
+                                    prefs.setCardVisible(BriefingPreferences.CARD_MIJIA, it)
+                                },
+                            )
+                            SettingSwitchRow(
+                                title = "晨间音乐",
+                                subtitle = "早间唤醒音乐推荐",
+                                checked = showMusic,
+                                onCheckedChange = {
+                                    showMusic = it
+                                    prefs.setCardVisible(BriefingPreferences.CARD_MUSIC, it)
+                                },
+                            )
+                            SettingSwitchRow(
+                                title = "早间要闻",
+                                subtitle = "澎湃新闻端侧热点精选",
+                                checked = showNews,
+                                onCheckedChange = {
+                                    showNews = it
+                                    prefs.setCardVisible(BriefingPreferences.CARD_NEWS, it)
+                                },
+                            )
+                        }
+                    }
+                }
+
+                item { Spacer(modifier = Modifier.height(24.dp)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsCard(
+    backdrop: top.yukonga.miuix.kmp.blur.Backdrop?,
+    content: @Composable () -> Unit,
+) {
+    Box(modifier = Modifier.padding(horizontal = 8.dp)) {
+        HyperBriefGlassCard(
+            backdrop = backdrop,
+            contentPadding = PaddingValues(16.dp),
+        ) {
+            content()
+        }
+    }
+}
+
+@Composable
+private fun LocalModelSection(
+    status: LocalModelSupportStatus,
+    enabled: Boolean,
+    selectedModel: LocalModelBackend,
+    onModelChange: (LocalModelBackend) -> Unit,
+    onEnabledChange: (Boolean) -> Unit,
+) {
+    val context = LocalContext.current
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = "接入本地模型",
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = HyperBriefColors.TextPrimary,
+                )
+                Text(
+                    text = if (enabled && status.supported) "${selectedModel.label} · 端侧推理" else "超级小爱 LLM · 云端推理",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = if (status.supported) HyperBriefColors.EmeraldGreen else HyperBriefColors.TextSecondary,
+                )
+            }
+            Switch(
+                checked = enabled && status.supported,
+                onCheckedChange = { if (status.supported) onEnabledChange(it) },
+                enabled = status.supported,
+            )
+        }
+
+        Text(
+            text = if (status.supported) {
+                if (enabled) "在设备上完成简报推荐和排序。关闭后由超级小爱 LLM 联网生成。" else
+                    "使用超级小爱联网处理简报候选和推荐偏好，开启后切换到端侧推理。"
+            } else {
+                "当前设备没有可用的端侧引擎，使用超级小爱联网生成简报。"
+            },
+            fontSize = 12.sp,
+            lineHeight = 18.sp,
+            color = HyperBriefColors.TextSecondary,
+        )
+
+        if (enabled && status.supported) {
+            ProviderRow(
+                title = LocalModelBackend.VLM.label,
+                subtitle = "轻量端侧推理",
+                selected = selectedModel == LocalModelBackend.VLM,
+                onClick = { onModelChange(LocalModelBackend.VLM) },
+            )
+            if (!io.github.ericfl1998.hyperbrief.BuildConfig.QWEN_ONLY) {
+                ProviderRow(
+                    title = LocalModelBackend.MIMO.label,
+                    subtitle = "性能优先，加载异常时使用 Qwen",
+                    selected = selectedModel == LocalModelBackend.MIMO,
+                    onClick = { onModelChange(LocalModelBackend.MIMO) },
+                )
+            }
+        }
+        if (status.supported) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = status.packageName.orEmpty(),
+                    fontSize = 11.sp,
+                    color = HyperBriefColors.TextTertiary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                GlassPill(
+                    backdrop = null,
+                    onClick = {
+                        if (!LocalModelSupport.openModelManager(context, status)) {
+                            Toast.makeText(context, "无法打开本地模型管理页", Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 5.dp),
+                    cornerRadius = 14.dp,
+                ) {
+                    Text(
+                        text = "管理本地模型",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = HyperBriefColors.TextPrimary,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProviderRow(
+    title: String,
+    subtitle: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = 10.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(end = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = title,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = HyperBriefColors.TextPrimary,
+            )
+            Text(
+                text = subtitle,
+                fontSize = 12.sp,
+                color = HyperBriefColors.TextSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+
+        Box(
+            modifier = Modifier
+                .size(22.dp)
+                .clip(CircleShape)
+                .border(
+                    width = 2.dp,
+                    color = if (selected) HyperBriefColors.EmeraldGreen else HyperBriefColors.TextTertiary.copy(alpha = 0.5f),
+                    shape = CircleShape,
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (selected) {
+                Box(
+                    modifier = Modifier
+                        .size(10.dp)
+                        .clip(CircleShape)
+                        .background(HyperBriefColors.EmeraldGreen, CircleShape),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SectionTitle(title: String) {
+    Text(
+        text = title,
+        fontSize = 14.sp,
+        fontWeight = FontWeight.SemiBold,
+        color = HyperBriefColors.TextSecondary,
+        modifier = Modifier.padding(start = 24.dp, end = 16.dp, top = 14.dp, bottom = 6.dp),
+    )
+}
+
+@Composable
+private fun SettingSwitchRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(end = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = title,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = HyperBriefColors.TextPrimary,
+            )
+            Text(
+                text = subtitle,
+                fontSize = 12.sp,
+                color = HyperBriefColors.TextSecondary,
+            )
+        }
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+        )
+    }
+}

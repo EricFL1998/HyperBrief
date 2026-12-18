@@ -1,0 +1,128 @@
+package io.github.ericfl1998.hyperbrief.data.source
+
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.graphics.drawable.Icon
+import android.os.Bundle
+import android.util.Log
+import androidx.core.app.NotificationCompat
+import io.github.ericfl1998.hyperbrief.R
+import io.github.ericfl1998.hyperbrief.data.model.BriefingData
+import io.github.ericfl1998.hyperbrief.ui.BriefingActivity
+
+/** HyperOS native focus notification with a standard Android notification fallback. */
+class FocusNotificationPublisher(private val context: Context) {
+    private val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+
+    fun publish(data: BriefingData) = synchronized(notificationLock) {
+        val payload = FocusNotificationPayload.from(data)
+        if (payload != null && visibleBriefings == 0 && BriefingPreferences(context).briefingNotificationsEnabled) {
+            post(payload, NOTIFICATION_ID, data.generatedTimestamp)
+        }
+    }
+
+    fun preview(): Boolean = synchronized(notificationLock) {
+        post(
+            FocusNotificationPayload("简报提醒预览", "点击查看今日简报", "通知预览", "正在预览超级岛简报通知"),
+            PREVIEW_NOTIFICATION_ID,
+            System.currentTimeMillis()
+        )
+    }
+
+    fun onBriefingOpened() = synchronized(notificationLock) {
+        visibleBriefings++
+        cancel()
+    }
+
+    fun onBriefingClosed() = synchronized(notificationLock) {
+        visibleBriefings = (visibleBriefings - 1).coerceAtLeast(0)
+    }
+
+    fun cancel() = synchronized(notificationLock) {
+        try {
+            notificationManager?.cancel(NOTIFICATION_ID)
+            notificationManager?.cancel(PREVIEW_NOTIFICATION_ID)
+        } catch (failure: Exception) {
+            Log.w(TAG, "Unable to clear briefing notification", failure)
+        }
+    }
+
+    private fun post(payload: FocusNotificationPayload, id: Int, timestamp: Long): Boolean {
+        val manager = notificationManager ?: return false
+        if (!manager.areNotificationsEnabled()) return false
+        return try {
+            ensureChannel(manager)
+            if (manager.getNotificationChannel(CHANNEL_ID)?.importance == NotificationManager.IMPORTANCE_NONE) return false
+            val openIntent = Intent(context, BriefingActivity::class.java).apply {
+                action = "io.github.ericfl1998.hyperbrief.action.OPEN_BRIEFING"
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            }
+            val contentIntent = PendingIntent.getActivity(
+                context, REQUEST_OPEN, openIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val publicNotification = NotificationCompat.Builder(context, CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_stat_hyperbrief)
+                .setContentTitle(payload.title)
+                .setContentText("有新的简报，点击查看")
+                .build()
+            val builder = NotificationCompat.Builder(context, CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_stat_hyperbrief)
+                .setContentTitle(payload.title)
+                .setContentText(payload.summary)
+                .setSubText(payload.countText)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(payload.detail))
+                .setContentIntent(contentIntent)
+                .setAutoCancel(true)
+                .setOnlyAlertOnce(true)
+                .setOngoing(false)
+                .setWhen(timestamp)
+                .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+                .setPublicVersion(publicNotification)
+                .setCategory(NotificationCompat.CATEGORY_RECOMMENDATION)
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+            val pictures = Bundle().apply {
+                putParcelable(FocusNotificationPayload.PICTURE_KEY, Icon.createWithResource(context, R.drawable.ic_stat_hyperbrief))
+            }
+            builder.addExtras(Bundle().apply {
+                putString("miui.focus.param", payload.toFocusJson())
+                putBundle("miui.focus.pics", pictures)
+            })
+            try {
+                manager.notify(id, builder.build())
+            } catch (failure: Exception) {
+                Log.w(TAG, "Focus notification unavailable, using standard notification", failure)
+                builder.extras.remove("miui.focus.param")
+                builder.extras.remove("miui.focus.pics")
+                manager.notify(id, builder.build())
+            }
+            true
+        } catch (failure: Exception) {
+            Log.w(TAG, "Unable to publish briefing notification", failure)
+            false
+        }
+    }
+
+    private fun ensureChannel(manager: NotificationManager) {
+        if (manager.getNotificationChannel(CHANNEL_ID) != null) return
+        manager.createNotificationChannel(NotificationChannel(
+            CHANNEL_ID, "今日简报", NotificationManager.IMPORTANCE_HIGH
+        ).apply {
+            description = "每日简报与超级岛通知"
+            setShowBadge(false)
+        })
+    }
+
+    companion object {
+        private const val TAG = "HyperBriefNotification"
+        const val CHANNEL_ID = "hyperbrief_focus"
+        const val NOTIFICATION_ID = 20261
+        const val PREVIEW_NOTIFICATION_ID = 20262
+        const val REQUEST_OPEN = 2001
+        private val notificationLock = Any()
+        private var visibleBriefings = 0
+    }
+}
