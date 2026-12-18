@@ -95,11 +95,13 @@ class BriefingActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        showOverLockScreen()
         FocusNotificationPublisher(this).cancel()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        showOverLockScreen()
         enableEdgeToEdge()
         window.isNavigationBarContrastEnforced = false
         BriefingScheduler(this).reschedule()
@@ -120,6 +122,11 @@ class BriefingActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    private fun showOverLockScreen() {
+        setShowWhenLocked(true)
+        setTurnScreenOn(true)
     }
 }
 

@@ -72,11 +72,6 @@ class FocusNotificationPublisher(private val context: Context) {
                 context, REQUEST_OPEN, openIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
-            val publicNotification = NotificationCompat.Builder(context, CHANNEL_ID)
-                .setSmallIcon(R.drawable.ic_stat_hyperbrief)
-                .setContentTitle(payload.title)
-                .setContentText("有新的简报，点击查看")
-                .build()
             val builder = NotificationCompat.Builder(context, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_stat_hyperbrief)
                 .setContentTitle(payload.title)
@@ -88,8 +83,8 @@ class FocusNotificationPublisher(private val context: Context) {
                 .setOnlyAlertOnce(true)
                 .setOngoing(false)
                 .setWhen(timestamp)
-                .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-                .setPublicVersion(publicNotification)
+                .setShowWhen(true)
+                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
                 .setCategory(NotificationCompat.CATEGORY_RECOMMENDATION)
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
             val pictures = Bundle().apply {
