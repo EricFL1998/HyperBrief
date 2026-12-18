@@ -33,8 +33,10 @@ class FocusNotificationPublisher(private val context: Context) {
     }
 
     fun preview(): Boolean = synchronized(notificationLock) {
+        val latest = PreRenderCache(context).getLatestBriefingData()
+        val speech = latest.speechText.trim().ifBlank { "暂无简报内容，点击打开 HyperBrief" }
         post(
-            FocusNotificationPayload("简报提醒预览", "点击查看今日简报", "通知预览", "正在预览超级岛简报通知"),
+            FocusNotificationPayload("简报提醒预览", speech, "${latest.cards.size} 项内容", speech, speech),
             PREVIEW_NOTIFICATION_ID,
             System.currentTimeMillis()
         )
@@ -72,6 +74,14 @@ class FocusNotificationPublisher(private val context: Context) {
                 context, REQUEST_OPEN, openIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
+            val speakIntent = Intent(context, NotificationSpeakReceiver::class.java).apply {
+                action = NotificationSpeakReceiver.ACTION_SPEAK
+                putExtra(NotificationSpeakReceiver.EXTRA_TEXT, payload.speechText.ifBlank { payload.detail })
+            }
+            val speakIntentPending = PendingIntent.getBroadcast(
+                context, REQUEST_SPEAK, speakIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
             val builder = NotificationCompat.Builder(context, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_stat_hyperbrief)
                 .setContentTitle(payload.title)
@@ -87,6 +97,7 @@ class FocusNotificationPublisher(private val context: Context) {
                 .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
                 .setCategory(NotificationCompat.CATEGORY_RECOMMENDATION)
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .addAction(R.drawable.ic_notification_speak, "朗读", speakIntentPending)
             val pictures = Bundle().apply {
                 putParcelable(FocusNotificationPayload.PICTURE_KEY, Icon.createWithResource(context, R.drawable.ic_stat_hyperbrief))
             }
@@ -125,6 +136,7 @@ class FocusNotificationPublisher(private val context: Context) {
         const val NOTIFICATION_ID = 20261
         const val PREVIEW_NOTIFICATION_ID = 20262
         const val REQUEST_OPEN = 2001
+        const val REQUEST_SPEAK = 2002
         private val notificationLock = Any()
         private var visibleBriefings = 0
     }

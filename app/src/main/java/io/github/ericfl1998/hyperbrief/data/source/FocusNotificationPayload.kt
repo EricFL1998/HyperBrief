@@ -10,7 +10,8 @@ internal data class FocusNotificationPayload(
     val title: String,
     val summary: String,
     val countText: String,
-    val detail: String
+    val detail: String,
+    val speechText: String = ""
 ) {
     fun toFocusJson(): String {
         fun picture() = JSONObject().put("type", 1).put("pic", PICTURE_KEY)
@@ -50,24 +51,30 @@ internal data class FocusNotificationPayload(
 
         fun from(data: BriefingData, now: Long = System.currentTimeMillis()): FocusNotificationPayload? {
             if (data.cards.isEmpty()) return null
+            val speech = data.speechText.trim()
+            if (speech.isNotBlank()) {
+                val title = when (data.timeSlot) {
+                    TimeSlot.MORNING -> "晨间简报"
+                    TimeSlot.AFTERNOON -> "午后简报"
+                    TimeSlot.NIGHT -> "晚间简报"
+                }
+                return FocusNotificationPayload(
+                    title = title,
+                    summary = speech,
+                    countText = "${data.cards.size} 项内容",
+                    detail = speech,
+                    speechText = speech
+                )
+            }
             val top = data.cards.firstOrNull { digest(it, data.timeSlot, now) != null } ?: data.cards.first()
             val digest = digest(top, data.timeSlot, now) ?: fallbackDigest(data)
-            val extra = data.cards.asSequence()
-                .filter { it !== top }
-                .mapNotNull(::categoryLabel)
-                .filter { it != categoryLabel(top) }
-                .distinct()
-                .take(3)
-                .toList()
-            val detail = buildString {
-                append(digest.summary)
-                if (extra.isNotEmpty()) append(" 另外还有${extra.joinToString("、")}。")
-            }
+            val content = digest.summary
             return FocusNotificationPayload(
                 title = digest.title,
-                summary = digest.summary,
+                summary = content,
                 countText = "${data.cards.size} 项内容",
-                detail = detail
+                detail = content,
+                speechText = content
             )
         }
 

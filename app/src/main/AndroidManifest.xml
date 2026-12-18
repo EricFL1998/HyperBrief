@@ -83,6 +83,10 @@
             android:name=".data.source.AlarmTriggerReceiver"
             android:exported="false" />
 
+        <receiver
+            android:name=".data.source.NotificationSpeakReceiver"
+            android:exported="false" />
+
         <!-- 分时段预排 -->
         <receiver
             android:name=".data.source.BriefingTimeReceiver"

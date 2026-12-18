@@ -8,6 +8,7 @@ import io.github.ericfl1998.hyperbrief.data.model.NewsItemData
 import io.github.ericfl1998.hyperbrief.data.model.TrainCard
 import io.github.ericfl1998.hyperbrief.data.model.WeatherCard
 import io.github.ericfl1998.hyperbrief.data.model.WeatherData
+import io.github.ericfl1998.hyperbrief.data.model.TimeSlot
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -28,11 +29,12 @@ class FocusNotificationPayloadTest {
     }
 
     @Test
-    fun `日程作为当前最相关事项时展示标题时间和地点摘要`() {
+    fun `存在简报正文时通知内容直接使用简报正文`() {
         val start = LocalDateTime.of(2026, 12, 19, 18, 50).atZone(zone).toInstant().toEpochMilli()
         val end = LocalDateTime.of(2026, 12, 19, 19, 50).atZone(zone).toInstant().toEpochMilli()
         val payload = requireNotNull(FocusNotificationPayload.from(
             BriefingData(
+                timeSlot = TimeSlot.AFTERNOON,
                 cards = listOf(
                     MeetingCard("a", "观看复仇者联盟5", start, end, "万象影城"),
                     WeatherCard(data = WeatherData(city = "宁波", temp = 18, condition = "晴")),
@@ -43,16 +45,15 @@ class FocusNotificationPayloadTest {
             now
         ))
 
-        assertEquals("明日日程 · 观看复仇者联盟5", payload.title)
-        assertTrue(payload.summary.contains("明天 18:50 开始"))
-        assertTrue(payload.summary.contains("约 1 小时"))
-        assertTrue(payload.summary.contains("万象影城"))
-        assertFalse(payload.summary.contains("下午好"))
-        assertTrue(payload.detail.contains("天气"))
+        val speech = "下午好。 日程 观看复仇者联盟5 将于 12月19日 18:50 开始。 当前天气晴，气温 18℃。"
+        assertEquals("午后简报", payload.title)
+        assertEquals(speech, payload.summary)
+        assertEquals(speech, payload.detail)
+        assertEquals(speech, payload.speechText)
         assertEquals("3 项内容", payload.countText)
         val baseInfo = JSONObject(payload.toFocusJson()).getJSONObject("param_v2").getJSONObject("baseInfo")
         assertEquals(payload.title, baseInfo.getString("title"))
-        assertEquals(payload.summary, baseInfo.getString("content"))
+        assertEquals(speech, baseInfo.getString("content"))
     }
 
     @Test
