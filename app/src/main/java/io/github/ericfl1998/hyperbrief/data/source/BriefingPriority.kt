@@ -2,6 +2,9 @@ package io.github.ericfl1998.hyperbrief.data.source
 
 import io.github.ericfl1998.hyperbrief.data.model.BriefingCard
 import io.github.ericfl1998.hyperbrief.data.model.CommuteCard
+import io.github.ericfl1998.hyperbrief.data.model.SleepCard
+import io.github.ericfl1998.hyperbrief.data.model.WeatherCard
+import java.time.DayOfWeek
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -24,20 +27,45 @@ internal object BriefingPriority {
         aiCards ?: prioritize(fallbackCards, now)
 
     fun prioritize(cards: List<BriefingCard>, now: Long): List<BriefingCard> {
-        val urgent = cards.filterIsInstance<CommuteCard>()
+        val morningOrdered = morningOrder(cards, now)
+        val urgent = morningOrdered.filterIsInstance<CommuteCard>()
             .filter {
                 it.targetId.isNotBlank() && it.leaveByTime > 0L && it.targetTime > now &&
                     now >= it.leaveByTime - URGENT_LEAD_MS
             }
             .sortedWith(compareBy<CommuteCard> { it.targetTime }.thenBy { it.leaveByTime })
-        if (urgent.isEmpty()) return cards
+        if (urgent.isEmpty()) return morningOrdered
         val result = mutableListOf<BriefingCard>()
         val used = mutableSetOf<String>()
         urgent.forEach { commute ->
             if (used.add(commute.id)) result.add(commute)
-            cards.firstOrNull { it.id == commute.targetId && it.id !in used }?.let {
+            morningOrdered.firstOrNull { it.id == commute.targetId && it.id !in used }?.let {
                 used.add(it.id)
                 result.add(it)
+            }
+        }
+        morningOrdered.forEach { if (used.add(it.id)) result.add(it) }
+        return result
+    }
+
+    /**
+     * 早起优先：睡眠 → 天气 → 工作日去单位通勤 → 其余保持原顺序。
+     */
+    private fun morningOrder(cards: List<BriefingCard>, now: Long): List<BriefingCard> {
+        val local = Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault())
+        if (local.hour !in 5..11) return cards
+        val workday = local.dayOfWeek != DayOfWeek.SATURDAY && local.dayOfWeek != DayOfWeek.SUNDAY
+        val result = mutableListOf<BriefingCard>()
+        val used = mutableSetOf<String>()
+        cards.filterIsInstance<SleepCard>().firstOrNull()?.let {
+            if (used.add(it.id)) result.add(it)
+        }
+        cards.filterIsInstance<WeatherCard>().firstOrNull()?.let {
+            if (used.add(it.id)) result.add(it)
+        }
+        if (workday) {
+            cards.filterIsInstance<CommuteCard>().firstOrNull { it.isWorkCommute(workdayMorning = true) }?.let {
+                if (used.add(it.id)) result.add(it)
             }
         }
         cards.forEach { if (used.add(it.id)) result.add(it) }

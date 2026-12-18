@@ -11,6 +11,16 @@ import java.time.DayOfWeek
 import java.time.Instant
 import java.time.ZoneId
 
+internal fun CommuteCard.isWorkCommute(workdayMorning: Boolean = false): Boolean {
+    val route = data.routeName
+    val text = "$route $purpose ${data.suggestion}"
+    val explicitlyHome = route.contains("→ 家") || route.contains("→家") ||
+        route.contains("回家") || route.contains("到家") || text.contains("公司 → 家")
+    val explicitlyWork = listOf("公司", "单位", "上班", "工位", "写字楼", "office")
+        .any { text.contains(it, ignoreCase = true) }
+    return !explicitlyHome && (explicitlyWork || workdayMorning)
+}
+
 /**
  * 传给 LLM 的当前场景信号，用于动态调整卡片排序。
  * 仅基于可观察数据推断（时间、日程、通勤、快递、天气、通知收件箱），不编造定位结果。
@@ -27,16 +37,32 @@ internal data class BriefingSituation(
     val parcelCouriers: List<String> = emptyList(),
     val parcelStatusSummary: String = "",
     val weatherBad: Boolean = false,
-    val weatherSummary: String = ""
+    val weatherSummary: String = "",
+    val morningWakeup: Boolean = false,
+    val workday: Boolean = false,
+    val hasWorkCommute: Boolean = false,
+    val workCommuteRoute: String = ""
 ) {
     val cacheKey: String
         get() = listOf(
             leavingSoon, leaveBy / 60_000L, atHome, pendingParcels, arrivedParcels,
-            parcelStatusSummary.hashCode(), weatherBad
+            parcelStatusSummary.hashCode(), weatherBad, morningWakeup, workday, hasWorkCommute
         ).joinToString(":")
 
     fun promptText(now: Long): String = buildString {
         appendLine("当前场景信号（根据时间、日程、通勤、快递与天气推断）：")
+        if (morningWakeup) {
+            appendLine("- 时段：早起/晨间。刚醒来时用户最需要先看到睡眠卡和天气卡，应把它们排在最前。")
+            if (workday) {
+                if (hasWorkCommute) {
+                    appendLine("- 工作日通勤：今天是工作日，候选中有去单位的通勤卡（${workCommuteRoute.ifBlank { "家 → 单位" }}），应紧跟在睡眠、天气之后进入前三，优先于新闻、音乐、活动、快递等。")
+                } else {
+                    appendLine("- 工作日：今天是工作日，但候选里没有明确的去单位通勤卡；不要编造，继续优先睡眠和天气。")
+                }
+            } else {
+                appendLine("- 周末晨间：今天不是工作日，无需强行突出上班通勤卡。")
+            }
+        }
         if (leavingSoon) {
             val within = leaveWithinMinutes?.let { "，约 $it 分钟后" }.orEmpty()
             appendLine("- 即将出门：是，预计 ${formatClock(leaveBy)} 出发$within（$leaveReason）。外出前应把天气卡明显前移，尤其有降水、降温、大风或预警时；对应的通勤/行程卡保持在顶部附近。")
@@ -102,7 +128,9 @@ internal data class BriefingSituation(
 
             val local = Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault())
             val weekend = local.dayOfWeek == DayOfWeek.SATURDAY || local.dayOfWeek == DayOfWeek.SUNDAY
-            val evening = local.hour >= 18 || local.hour < 7
+            val workday = !weekend
+            val morningWakeup = local.hour in 5..11
+            val evening = local.hour >= 18 || local.hour < 5
             val goHomeRecent = suggestions.any { entry ->
                 if (now - entry.timestamp !in 0..HOME_SUGGESTION_WINDOW_MS) return@any false
                 val route = CommuteSuggestionParser.parse(entry.title, entry.body)?.routeName.orEmpty()
@@ -116,6 +144,10 @@ internal data class BriefingSituation(
                 evening -> "晚间居家时段"
                 weekend -> "周末居家时段"
                 else -> ""
+            }
+
+            val workCommuteCard = cards.filterIsInstance<CommuteCard>().firstOrNull {
+                it.isWorkCommute(workdayMorning = morningWakeup && workday)
             }
 
             val parcels = cards.filterIsInstance<ExpressCard>().flatMap { it.parcels }.filter { it.isPendingPickup }
@@ -157,7 +189,11 @@ internal data class BriefingSituation(
                 parcelCouriers = couriers,
                 parcelStatusSummary = parcelStatusSummary,
                 weatherBad = weatherBad,
-                weatherSummary = weatherSummary
+                weatherSummary = weatherSummary,
+                morningWakeup = morningWakeup,
+                workday = workday,
+                hasWorkCommute = workCommuteCard != null,
+                workCommuteRoute = workCommuteCard?.let { it.purpose.ifBlank { it.data.routeName } }.orEmpty()
             )
         }
     }

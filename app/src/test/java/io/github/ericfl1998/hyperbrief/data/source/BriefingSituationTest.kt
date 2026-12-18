@@ -75,6 +75,53 @@ class BriefingSituationTest {
     }
 
     @Test
+    fun `工作日早起时优先睡眠天气和去单位的通勤卡`() {
+        val now = time(7, 30)
+        val cards = listOf<BriefingCard>(
+            NewsCard(data = NewsItemData(title = "要闻", source = "IT之家")),
+            CommuteCard(
+                id = "commute_work",
+                data = CommuteData(durationMinutes = 28, routeName = "家 → 公司", condition = "畅通"),
+                purpose = "去公司",
+            ),
+            MusicCard(data = MusicRecommendData(songTitle = "Morning")),
+            WeatherCard(data = WeatherData(city = "宁波", condition = "晴", temp = 8)),
+            SleepCard(data = SleepRecord(score = 86, durationMinutes = 464)),
+        )
+        val situation = BriefingSituation.from(cards, now)
+        assertTrue(situation.morningWakeup)
+        assertTrue(situation.workday)
+        assertTrue(situation.hasWorkCommute)
+        assertEquals("去公司", situation.workCommuteRoute)
+
+        val prompt = BriefingAiPlanner.buildPrompt(cards, TimeSlot.MORNING, now, situation = situation)
+        assertTrue(prompt.contains("早起/晨间"))
+        assertTrue(prompt.contains("睡眠卡和天气卡"))
+        assertTrue(prompt.contains("去公司/单位的通勤卡"))
+        assertTrue(prompt.contains("进入前三"))
+
+        val fallbackOrder = BriefingPriority.prioritize(cards, now).map { it.id }
+        assertEquals(listOf("sleep", "weather", "commute_work"), fallbackOrder.take(3))
+    }
+
+    @Test
+    fun `周末早起不会强行插入上班通勤卡`() {
+        val now = LocalDateTime.of(2026, 12, 19, 8, 0)
+            .atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val cards = listOf<BriefingCard>(
+            CommuteCard(id = "commute_out", data = CommuteData(routeName = "家 → 公园")),
+            WeatherCard(data = WeatherData(temp = 8, condition = "晴")),
+            SleepCard(data = SleepRecord(score = 80, durationMinutes = 450)),
+        )
+        val situation = BriefingSituation.from(cards, now)
+        assertTrue(situation.morningWakeup)
+        assertFalse(situation.workday)
+        assertFalse(situation.hasWorkCommute)
+        val prompt = BriefingAiPlanner.buildPrompt(cards, TimeSlot.MORNING, now, situation = situation)
+        assertTrue(prompt.contains("周末晨间"))
+    }
+
+    @Test
     fun `返程通勤建议会作为到家信号`() {
         val now = time(19)
         val entry = SuggestionEntry(
