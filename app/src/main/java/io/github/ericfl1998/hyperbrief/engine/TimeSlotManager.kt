@@ -34,6 +34,15 @@ object GreetingClock {
         else -> "夜深了"
     }
 
+    fun normalizeGreeting(speech: String, hour: Int): String {
+        val text = speech.trim()
+        if (text.isBlank()) return text
+        val expected = greeting(hour)
+        val prefixes = listOf("早上好", "中午好", "下午好", "晚上好", "夜深了")
+        val matched = prefixes.firstOrNull { text.startsWith(it) } ?: return text
+        return if (matched == expected) text else expected + text.removePrefix(matched)
+    }
+
     fun subtitle(hour: Int): String = when (hour) {
         in 5..10 -> "看看今天有什么值得关注"
         in 11..17 -> "今天的重要事项都在这里"

@@ -2,6 +2,7 @@ package io.github.ericfl1998.hyperbrief.engine
 
 import io.github.ericfl1998.hyperbrief.data.model.BriefingContext
 import io.github.ericfl1998.hyperbrief.data.model.TimeSlot
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -259,6 +260,7 @@ class XiaoAiSpeechGeneratorTest {
         ), eveningNow)
         assertTrue(speech.startsWith("晚上好"))
         assertFalse(speech.startsWith("下午好"))
+        assertEquals("晚上好。今天的重要事项都在这里", GreetingClock.normalizeGreeting("下午好。今天的重要事项都在这里", 19))
     }
 
     @Test

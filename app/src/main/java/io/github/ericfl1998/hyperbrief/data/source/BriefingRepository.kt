@@ -47,8 +47,9 @@ class BriefingRepository(
         val now = System.currentTimeMillis()
         val currentSlot = timeSlotManager.getTimeSlot(now)
         val sameCards = cached.cards.map { it.id } == visibleCards.map { it.id }
+        val currentHour = java.time.Instant.ofEpochMilli(now).atZone(java.time.ZoneId.systemDefault()).hour
         val speechText = if (sameCards && cached.timeSlot == currentSlot && cached.speechText.isNotBlank()) {
-            cached.speechText
+            io.github.ericfl1998.hyperbrief.engine.GreetingClock.normalizeGreeting(cached.speechText, currentHour)
         } else {
             speechGenerator.generateFromCards(currentSlot, visibleCards, now)
         }
