@@ -1,6 +1,7 @@
 package io.github.ericfl1998.hyperbrief.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,23 +10,36 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.ericfl1998.hyperbrief.data.model.CarCard
+import io.github.ericfl1998.hyperbrief.data.model.CarData
+import io.github.ericfl1998.hyperbrief.data.source.CarAssessment
+import io.github.ericfl1998.hyperbrief.data.source.CarCondition
+import io.github.ericfl1998.hyperbrief.data.source.CarFocus
+import io.github.ericfl1998.hyperbrief.data.source.SmartCarAdvisor
 import io.github.ericfl1998.hyperbrief.ui.theme.HyperBriefColors
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.Backdrop
 import kotlin.math.roundToInt
 
 /**
- * 小米汽车状态卡片：展示从小米汽车 App 同步到的电量、续航、里程与温度。
+ * 智能座驾卡片：根据当前状态切换布局重点。
+ * - 电量低：电池进度主视觉
+ * - 续航低：剩余续航进度主视觉
+ * - 充电中：充电进度主视觉
+ * - 温度异常：车内温度主视觉
+ * - 正常：电量与车辆数据概览
  */
 @Composable
 fun CarCardWidget(
@@ -36,94 +50,367 @@ fun CarCardWidget(
 ) {
     val data = card.data
     if (!data.hasData) return
-    val battery = data.batteryPercent
-    val batteryColor = when {
-        battery == null -> HyperBriefColors.EmeraldGreen
-        battery <= 20 -> HyperBriefColors.RingOrange
-        else -> HyperBriefColors.EmeraldGreen
+    val assessment = SmartCarAdvisor.assess(data)
+    val accent: Color = when (assessment.condition) {
+        CarCondition.CRITICAL, CarCondition.WARNING -> HyperBriefColors.RingOrange
+        CarCondition.CHARGING -> HyperBriefColors.RingSky
+        CarCondition.NORMAL -> HyperBriefColors.EmeraldGreen
     }
-    val metrics = buildList {
-        data.remainingRangeKm?.let { add("剩余续航" to "$it km") }
-        data.cltcRangeKm?.let { add("CLTC" to "$it km") }
-        data.realRangeKm?.let { add("真实续航" to "$it km") }
-        data.totalMileageKm?.let { add("累计里程" to "${it.roundToInt()} km") }
-        data.insideTempC?.let { add("车内温度" to "${it.roundToInt()}℃") }
-        data.outsideTempC?.let { add("车外温度" to "${it.roundToInt()}℃") }
+    val contentPadding = when (assessment.focus) {
+        CarFocus.BATTERY, CarFocus.RANGE, CarFocus.TEMPERATURE, CarFocus.CHARGING ->
+            PaddingValues(horizontal = 14.dp, vertical = 14.dp)
+        CarFocus.NORMAL -> PaddingValues(horizontal = 14.dp, vertical = 12.dp)
     }
 
     HyperBriefGlassCard(
         backdrop = backdrop,
         modifier = modifier,
-        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+        contentPadding = contentPadding,
         verticalArrangement = Arrangement.spacedBy(10.dp),
         onClick = onClick,
     ) {
-        Row(
+        CarHeader(data = data, assessment = assessment, accent = accent, backdrop = backdrop)
+
+        when (assessment.focus) {
+            CarFocus.BATTERY, CarFocus.CHARGING -> BatteryHero(
+                data = data,
+                assessment = assessment,
+                accent = accent,
+            )
+            CarFocus.RANGE -> RangeHero(
+                data = data,
+                assessment = assessment,
+                accent = accent,
+            )
+            CarFocus.TEMPERATURE -> TemperatureHero(
+                data = data,
+                assessment = assessment,
+                accent = accent,
+            )
+            CarFocus.NORMAL -> NormalOverview(
+                data = data,
+                assessment = assessment,
+                accent = accent,
+            )
+        }
+
+        assessment.alerts.filter { it != assessment.headline }.forEach { alert ->
+            Text(
+                text = alert,
+                fontSize = 12.sp,
+                lineHeight = 17.sp,
+                color = accent,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+
+        if (assessment.suggestion.isNotBlank()) {
+            Text(
+                text = assessment.suggestion,
+                fontSize = 12.sp,
+                lineHeight = 17.sp,
+                color = HyperBriefColors.TextSecondary,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+
+        Text(
+            text = "点击打开小米汽车",
+            fontSize = 11.sp,
+            color = HyperBriefColors.EmeraldGreen,
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+        )
+    }
+}
+
+@Composable
+private fun CarHeader(
+    data: CarData,
+    assessment: CarAssessment,
+    accent: Color,
+    backdrop: Backdrop?,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 text = "我的座驾",
                 fontSize = 17.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = HyperBriefColors.TextPrimary,
             )
-            val badge = data.model.takeIf { it.isNotBlank() }?.take(14)
-                ?: data.chargeState?.takeIf { it != 0 }?.let { "充电中" }
-            if (badge != null) {
-                GlassPill(
-                    backdrop = backdrop,
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                    tint = HyperBriefColors.EmeraldGreen.copy(alpha = 0.12f),
-                ) {
-                    Text(
-                        text = badge,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = HyperBriefColors.EmeraldGreen,
-                        maxLines = 1,
-                    )
-                }
+            data.model.takeIf { it.isNotBlank() }?.let { model ->
+                Text(
+                    text = model.take(20),
+                    fontSize = 11.sp,
+                    color = HyperBriefColors.TextTertiary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
+        GlassPill(
+            backdrop = backdrop,
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+            tint = accent.copy(alpha = 0.14f),
+        ) {
+            Text(
+                text = assessment.badge,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = accent,
+                maxLines = 1,
+            )
+        }
+    }
+}
 
-        if (battery != null) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Bottom,
+@Composable
+private fun BatteryHero(
+    data: CarData,
+    assessment: CarAssessment,
+    accent: Color,
+) {
+    val battery = data.batteryPercent
+    val range = data.remainingRangeKm ?: data.realRangeKm
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        BatteryShape(
+            percent = battery ?: 0,
+            color = accent,
+        )
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text(
+                    text = battery?.let { "$it%" } ?: "充电中",
+                    fontSize = 36.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = accent,
+                    lineHeight = 38.sp,
+                )
+            }
+            Text(
+                text = when {
+                    assessment.condition == CarCondition.CHARGING ->
+                        listOfNotNull(range?.let { "剩余续航 $it km" }, "正在充电").joinToString(" · ")
+                    battery != null && battery <= 10 -> "电量告急，立即补能"
+                    else -> "电量偏低，尽快充电"
+                },
+                fontSize = 12.sp,
+                color = HyperBriefColors.TextSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            ProgressBar(
+                fraction = (battery ?: 0) / 100f,
+                color = accent,
+                height = 10.dp,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+        }
+    }
+    Text(
+        text = assessment.headline,
+        fontSize = 15.sp,
+        lineHeight = 21.sp,
+        fontWeight = FontWeight.SemiBold,
+        color = accent,
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+    )
+}
+
+@Composable
+private fun RangeHero(
+    data: CarData,
+    assessment: CarAssessment,
+    accent: Color,
+) {
+    val range = data.remainingRangeKm ?: data.realRangeKm ?: 0
+    val capacity = data.cltcRangeKm?.takeIf { it > range } ?: maxOf(range, 400)
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.Bottom,
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            Text(
+                text = "剩余续航",
+                fontSize = 11.sp,
+                color = HyperBriefColors.TextTertiary,
+            )
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text(
+                    text = "$range",
+                    fontSize = 40.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = accent,
+                    lineHeight = 42.sp,
+                )
+                Text(
+                    text = " km",
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = accent,
+                    modifier = Modifier.padding(bottom = 6.dp),
+                )
+            }
+        }
+        data.batteryPercent?.let { battery ->
+            Column(
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(1.dp),
             ) {
                 Text(
-                    text = "$battery%",
-                    fontSize = 26.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = batteryColor,
-                )
-                val state = data.chargeState?.takeIf { it != 0 }?.let { " · 充电中" }.orEmpty()
-                Text(
-                    text = "电量$state",
+                    text = "当前电量",
                     fontSize = 11.sp,
                     color = HyperBriefColors.TextTertiary,
                 )
-            }
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(6.dp)
-                    .clip(RoundedCornerShape(3.dp))
-                    .background(HyperBriefColors.TextTertiary.copy(alpha = 0.15f)),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth((battery / 100f).coerceIn(0f, 1f))
-                        .height(6.dp)
-                        .clip(RoundedCornerShape(3.dp))
-                        .background(batteryColor),
+                Text(
+                    text = "$battery%",
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = HyperBriefColors.TextPrimary,
                 )
             }
         }
+    }
+    ProgressBar(
+        fraction = range.toFloat() / capacity.coerceAtLeast(1),
+        color = accent,
+        height = 10.dp,
+    )
+    Text(
+        text = if (data.cltcRangeKm != null && data.cltcRangeKm > 0) {
+            "续航进度 · 满电约 ${data.cltcRangeKm} km"
+        } else {
+            assessment.headline
+        },
+        fontSize = 12.sp,
+        color = HyperBriefColors.TextSecondary,
+    )
+}
 
+@Composable
+private fun TemperatureHero(
+    data: CarData,
+    assessment: CarAssessment,
+    accent: Color,
+) {
+    val inside = data.insideTempC
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            Text(
+                text = "车内温度",
+                fontSize = 11.sp,
+                color = HyperBriefColors.TextTertiary,
+            )
+            Text(
+                text = inside?.let { "${it.roundToInt()}℃" } ?: assessment.headline,
+                fontSize = 40.sp,
+                fontWeight = FontWeight.Bold,
+                color = accent,
+                lineHeight = 42.sp,
+            )
+        }
+        Column(
+            horizontalAlignment = Alignment.End,
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            data.outsideTempC?.let { outside ->
+                Text(
+                    text = "车外 ${outside.roundToInt()}℃",
+                    fontSize = 12.sp,
+                    color = HyperBriefColors.TextSecondary,
+                )
+            }
+            data.batteryPercent?.let { battery ->
+                Text(
+                    text = "电量 $battery%",
+                    fontSize = 12.sp,
+                    color = HyperBriefColors.TextSecondary,
+                )
+            }
+            data.remainingRangeKm?.let { range ->
+                Text(
+                    text = "续航 $range km",
+                    fontSize = 12.sp,
+                    color = HyperBriefColors.TextSecondary,
+                )
+            }
+        }
+    }
+    Text(
+        text = assessment.headline,
+        fontSize = 14.sp,
+        lineHeight = 20.sp,
+        fontWeight = FontWeight.SemiBold,
+        color = accent,
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+    )
+}
+
+@Composable
+private fun NormalOverview(
+    data: CarData,
+    assessment: CarAssessment,
+    accent: Color,
+) {
+    data.batteryPercent?.let { battery ->
+        val batteryColor = if (battery <= 30) HyperBriefColors.RingOrange else HyperBriefColors.EmeraldGreen
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(
+                text = "$battery%",
+                fontSize = 26.sp,
+                fontWeight = FontWeight.Bold,
+                color = batteryColor,
+            )
+            ProgressBar(
+                fraction = battery / 100f,
+                color = batteryColor,
+                height = 7.dp,
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+    Text(
+        text = assessment.headline,
+        fontSize = 14.sp,
+        lineHeight = 20.sp,
+        fontWeight = FontWeight.SemiBold,
+        color = HyperBriefColors.TextPrimary,
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+    )
+    val metrics = buildList {
+        data.remainingRangeKm?.let { add("剩余续航" to "$it km") }
+        data.realRangeKm?.takeIf { it != data.remainingRangeKm }?.let { add("真实续航" to "$it km") }
+        data.cltcRangeKm?.let { add("CLTC" to "$it km") }
+        data.totalMileageKm?.let { add("累计里程" to "${it.roundToInt()} km") }
+        data.insideTempC?.let { add("车内温度" to "${it.roundToInt()}℃") }
+        data.outsideTempC?.let { add("车外温度" to "${it.roundToInt()}℃") }
+    }.take(4)
+    if (metrics.isNotEmpty()) {
         metrics.chunked(2).forEach { rowItems ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -132,17 +419,17 @@ fun CarCardWidget(
                 rowItems.forEach { (label, value) ->
                     Column(
                         modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                        verticalArrangement = Arrangement.spacedBy(1.dp),
                     ) {
                         Text(
                             text = label,
-                            fontSize = 11.sp,
+                            fontSize = 10.sp,
                             color = HyperBriefColors.TextTertiary,
                             maxLines = 1,
                         )
                         Text(
                             text = value,
-                            fontSize = 14.sp,
+                            fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = HyperBriefColors.TextPrimary,
                             maxLines = 1,
@@ -155,12 +442,63 @@ fun CarCardWidget(
                 }
             }
         }
+    }
+}
 
-        Text(
-            text = "点击打开小米汽车",
-            fontSize = 11.sp,
-            color = HyperBriefColors.EmeraldGreen,
-            modifier = Modifier.fillMaxWidth(),
+@Composable
+private fun BatteryShape(percent: Int, color: Color) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            modifier = Modifier
+                .width(58.dp)
+                .height(28.dp)
+                .border(2.dp, color.copy(alpha = 0.7f), RoundedCornerShape(7.dp))
+                .padding(3.dp),
+        ) {
+            val fraction = (percent / 100f).coerceIn(0f, 1f)
+            if (fraction > 0f) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(fraction)
+                        .height(18.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(color),
+                )
+            }
+        }
+        Box(
+            modifier = Modifier
+                .padding(start = 2.dp)
+                .width(4.dp)
+                .height(12.dp)
+                .clip(RoundedCornerShape(2.dp))
+                .background(color.copy(alpha = 0.7f)),
         )
+    }
+}
+
+@Composable
+private fun ProgressBar(
+    fraction: Float,
+    color: Color,
+    height: Dp,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(height)
+            .clip(RoundedCornerShape(height / 2))
+            .background(HyperBriefColors.TextTertiary.copy(alpha = 0.15f)),
+    ) {
+        if (fraction > 0f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(fraction.coerceIn(0f, 1f))
+                    .height(height)
+                    .clip(RoundedCornerShape(height / 2))
+                    .background(color),
+            )
+        }
     }
 }

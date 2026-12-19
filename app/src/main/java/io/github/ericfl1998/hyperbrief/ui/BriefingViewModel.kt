@@ -95,7 +95,8 @@ class BriefingViewModel @JvmOverloads constructor(
             BriefingPreferences.CARD_MUSIC to preferences.isCardVisible(BriefingPreferences.CARD_MUSIC),
             BriefingPreferences.CARD_NEWS to preferences.isCardVisible(BriefingPreferences.CARD_NEWS),
             BriefingPreferences.CARD_EXPRESS to preferences.isCardVisible(BriefingPreferences.CARD_EXPRESS),
-            BriefingPreferences.CARD_DESTINATION_WEATHER to preferences.isCardVisible(BriefingPreferences.CARD_DESTINATION_WEATHER)
+            BriefingPreferences.CARD_DESTINATION_WEATHER to preferences.isCardVisible(BriefingPreferences.CARD_DESTINATION_WEATHER),
+            BriefingPreferences.CARD_CAR to preferences.isCardVisible(BriefingPreferences.CARD_CAR)
         )
     }
 
@@ -114,7 +115,8 @@ class BriefingViewModel @JvmOverloads constructor(
                 is MusicCard -> card.data.provider == preferences.musicProvider && visibility[BriefingPreferences.CARD_MUSIC] != false
                 is NewsCard -> visibility[BriefingPreferences.CARD_NEWS] != false
                 is ExpressCard -> visibility[BriefingPreferences.CARD_EXPRESS] != false
-                is CarCard -> card.data.hasData
+                is CarCard -> card.data.hasData && card.provider in preferences.carProviders &&
+                    visibility[BriefingPreferences.CARD_CAR] != false
                 is MeetingCard -> true
             }
         }

@@ -17,6 +17,8 @@ import io.github.ericfl1998.hyperbrief.data.model.TimeSlot
 import io.github.ericfl1998.hyperbrief.data.model.TrainCard
 import io.github.ericfl1998.hyperbrief.data.model.WeatherAlertCard
 import io.github.ericfl1998.hyperbrief.data.model.WeatherCard
+import io.github.ericfl1998.hyperbrief.data.source.CarCondition
+import io.github.ericfl1998.hyperbrief.data.source.SmartCarAdvisor
 import io.github.ericfl1998.hyperbrief.data.source.StressRecommendation
 import kotlin.math.abs
 import kotlin.math.min
@@ -191,7 +193,11 @@ class ProximityRankingEngine {
                 is MusicCard -> 320.0
                 is NewsCard -> 300.0
                 is ExpressCard -> 370.0
-                is CarCard -> 360.0
+                is CarCard -> when (SmartCarAdvisor.assess(card.data).condition) {
+                    CarCondition.CRITICAL -> 560.0
+                    CarCondition.WARNING -> 470.0
+                    else -> 360.0
+                }
                 else -> 350.0
             }
         }
@@ -204,7 +210,12 @@ class ProximityRankingEngine {
             is WeatherAlertCard -> 0.95
             is DestinationWeatherCard -> 0.84
             is ExpressCard -> 0.68
-            is CarCard -> 0.60
+            is CarCard -> when (SmartCarAdvisor.assess(card.data).condition) {
+                CarCondition.CRITICAL -> 0.92
+                CarCondition.WARNING -> 0.78
+                CarCondition.CHARGING -> 0.62
+                CarCondition.NORMAL -> 0.58
+            }
             is MijiaCard -> 0.66
             is MijiaAbnormalCard -> 0.88
             is SleepCard -> 0.62

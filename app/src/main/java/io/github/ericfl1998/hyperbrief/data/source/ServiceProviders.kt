@@ -38,6 +38,22 @@ enum class MusicProvider(
     }
 }
 
+/**
+ * 汽车数据来源 App，可多选。目前仅接入小米汽车，后续可继续扩展。
+ */
+enum class CarProvider(
+    val key: String,
+    val displayName: String,
+    val packages: List<String>,
+) {
+    XIAOMI("xiaomi", "小米汽车", listOf("com.mi.car.mobile"));
+
+    companion object {
+        fun fromKey(key: String?): CarProvider =
+            entries.firstOrNull { it.key == key } ?: XIAOMI
+    }
+}
+
 object ServiceProviderDetector {
 
     fun installedPackage(context: Context, packages: List<String>): String? {

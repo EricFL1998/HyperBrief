@@ -1,5 +1,6 @@
 package io.github.ericfl1998.hyperbrief.data.model
 
+import io.github.ericfl1998.hyperbrief.data.source.CarProvider
 import io.github.ericfl1998.hyperbrief.data.source.HealthProvider
 import io.github.ericfl1998.hyperbrief.data.source.MusicProvider
 
@@ -78,7 +79,8 @@ data class CarData(
 
 data class CarCard(
     override val id: String = "car",
-    val data: CarData = CarData()
+    val data: CarData = CarData(),
+    val provider: CarProvider = CarProvider.XIAOMI
 ) : BriefingCard
 
 data class DestinationWeatherCard(

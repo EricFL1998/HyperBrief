@@ -248,14 +248,17 @@ class BriefingRepository(
         val expressCard = hookDataCache.readExpress().filter { it.isPendingPickup }
             .takeIf { it.isNotEmpty() }?.let { ExpressCard(parcels = it) }
         val carStore = CarDataStore(context)
-        val carData = carStore.read(now) ?: CarProviderClient.read(context)?.also { data ->
-            carStore.save(CarDataCodec.encode(data), now)
-        }
+        val carProvider = CarProvider.XIAOMI
+        val carData = if (carProvider in preferences.carProviders) {
+            carStore.read(now) ?: CarProviderClient.read(context)?.also { data ->
+                carStore.save(CarDataCodec.encode(data), now)
+            }
+        } else null
         val rawCards = buildList {
             mijiaAbnormalCard?.let { add(it) }
             weatherAlertCard?.let { add(it) }
             expressCard?.let { add(it) }
-            carData?.takeIf { it.hasData }?.let { add(CarCard(data = it)) }
+            carData?.takeIf { it.hasData }?.let { add(CarCard(data = it, provider = carProvider)) }
             ringsData?.let { add(RainbowCard(data = it, provider = healthProvider)) }
             sleepRecord?.let { add(SleepCard(data = it, provider = healthProvider)) }
             weatherData?.let { add(WeatherCard(data = it)) }
@@ -388,7 +391,8 @@ class BriefingRepository(
         is MusicCard -> preferences.isCardVisible(BriefingPreferences.CARD_MUSIC)
         is NewsCard -> preferences.isCardVisible(BriefingPreferences.CARD_NEWS)
         is ExpressCard -> preferences.isCardVisible(BriefingPreferences.CARD_EXPRESS)
-        is CarCard -> card.data.hasData
+        is CarCard -> card.data.hasData && card.provider in preferences.carProviders &&
+            preferences.isCardVisible(BriefingPreferences.CARD_CAR)
     }
 
     private companion object {

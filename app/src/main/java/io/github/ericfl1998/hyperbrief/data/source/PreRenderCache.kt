@@ -220,6 +220,7 @@ class PreRenderCache(context: Context) {
             is CarCard -> obj.apply {
                 put("type", "car")
                 put("id", card.id)
+                put("provider", card.provider.key)
                 put("model", card.data.model)
                 putNullableInt("batteryPercent", card.data.batteryPercent)
                 putNullableInt("remainingRangeKm", card.data.remainingRangeKm)
@@ -488,6 +489,7 @@ class PreRenderCache(context: Context) {
             )
             "car" -> CarCard(
                 id = id,
+                provider = CarProvider.fromKey(obj.optString("provider")),
                 data = CarData(
                     model = obj.optString("model"),
                     batteryPercent = obj.optNullableInt("batteryPercent"),

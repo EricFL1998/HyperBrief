@@ -324,18 +324,14 @@ class HyperBriefWidgetProvider : BaseHyperBriefWidgetProvider(HyperBriefWidgetSi
                     ).joinToString(" · ")
                 )
             }
-            is CarCard -> WidgetHighlight(
-                "我的座驾",
-                listOfNotNull(
-                    card.data.model.takeIf { it.isNotBlank() }?.take(14),
-                    card.data.batteryPercent?.let { "电量 $it%" }
-                ).joinToString(" · ").ifBlank { "车辆状态" },
-                listOfNotNull(
-                    card.data.remainingRangeKm?.let { "续航 $it km" },
-                    card.data.totalMileageKm?.let { "累计 ${it.toInt()} km" },
-                    card.data.insideTempC?.let { "车内 ${it.toInt()}°" }
-                ).joinToString(" · ").ifBlank { "点击打开小米汽车" }
-            )
+            is CarCard -> {
+                val assessment = SmartCarAdvisor.assess(card.data)
+                WidgetHighlight(
+                    "我的座驾 · ${assessment.badge}",
+                    assessment.headline.take(36),
+                    assessment.suggestion.take(32).ifBlank { "点击打开小米汽车" }
+                )
+            }
             is MusicCard -> card.data.takeIf { it.songTitle.isNotBlank() }?.let {
                 WidgetHighlight(
                     "为你推荐",
@@ -392,8 +388,11 @@ class HyperBriefWidgetProvider : BaseHyperBriefWidgetProvider(HyperBriefWidgetSi
             is NewsCard -> card.data.source.takeIf { it.isNotBlank() }?.let { "${it.take(8)} 要闻" } ?: "要闻"
             is MijiaCard -> "米家 ${card.data.deviceName.take(8)}"
             is MijiaAbnormalCard -> "异常 ${card.alerts.size} 台"
-            is CarCard -> card.data.batteryPercent?.let { "车辆 $it%" }
-                ?: card.data.model.takeIf { it.isNotBlank() }?.let { "车辆 ${it.take(8)}" }
+            is CarCard -> SmartCarAdvisor.assess(card.data).let { assessment ->
+                card.data.batteryPercent?.let { "车辆 $it% · ${assessment.badge}" }
+                    ?: card.data.model.takeIf { it.isNotBlank() }?.let { "车辆 ${it.take(8)}" }
+                    ?: "车辆 ${assessment.badge}"
+            }
         }
 
         internal fun cardTitle(card: BriefingCard): String? = when (card) {
@@ -416,7 +415,9 @@ class HyperBriefWidgetProvider : BaseHyperBriefWidgetProvider(HyperBriefWidgetSi
             is CommuteCard -> card.data.routeName.ifBlank { null }
             is RainbowCard -> "步数 ${card.data.steps}"
             is ExpressCard -> "快递 ${card.parcels.size} 个"
-            is CarCard -> card.data.batteryPercent?.let { "${card.data.model.ifBlank { "车辆" }} 电量 $it%" }
+            is CarCard -> SmartCarAdvisor.assess(card.data).let { assessment ->
+                "${card.data.model.ifBlank { "车辆" }} ${assessment.badge}".trim()
+            }
         }
 
         private fun formatTime(timestamp: Long): String =

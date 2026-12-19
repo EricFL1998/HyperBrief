@@ -231,7 +231,8 @@ class VoiceStateProvider : ContentProvider() {
                 }
             }
             METHOD_CAR_DATA -> {
-                if (callingPackage != "com.mi.car.mobile" || arg.isNullOrBlank()) result(false)
+                val carEnabled = CarProvider.XIAOMI in BriefingPreferences(context).carProviders
+                if (callingPackage != "com.mi.car.mobile" || arg.isNullOrBlank() || !carEnabled) result(false)
                 else {
                     val changed = runCatching { CarDataStore(context).save(arg, now) }.getOrDefault(false)
                     if (changed) AlarmRefreshTrigger.request(context, notify = false)

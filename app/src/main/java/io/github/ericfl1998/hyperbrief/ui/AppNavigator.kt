@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.CalendarContract
+import io.github.ericfl1998.hyperbrief.data.source.CarProvider
 import io.github.ericfl1998.hyperbrief.data.source.HealthProvider
 import io.github.ericfl1998.hyperbrief.data.source.MusicProvider
 
@@ -23,7 +24,6 @@ object AppNavigator {
     private const val SAMSUNG_HEALTH_PACKAGE = "com.sec.android.app.shealth"
     private const val AMAP_PACKAGE = "com.autonavi.minimap"
     private const val PERSONAL_ASSISTANT_PACKAGE = "com.miui.personalassistant"
-    private const val XIAOMI_CAR_PACKAGE = "com.mi.car.mobile"
     private const val MIJIA_PACKAGE = "com.xiaomi.smarthome"
     private const val WEATHER_PACKAGE = "com.miui.weather2"
     private val WEATHER_PACKAGES = listOf(WEATHER_PACKAGE, "com.miui.weather")
@@ -126,7 +126,8 @@ object AppNavigator {
         return openPackage(context, MIJIA_PACKAGE)
     }
 
-    fun openCar(context: Context): Boolean = openPackage(context, XIAOMI_CAR_PACKAGE)
+    fun openCar(context: Context, provider: CarProvider = CarProvider.XIAOMI): Boolean =
+        launchPackages(context, provider.packages)
 
     fun openMusic(context: Context, provider: MusicProvider): Boolean =
         launchPackages(context, provider.packages)

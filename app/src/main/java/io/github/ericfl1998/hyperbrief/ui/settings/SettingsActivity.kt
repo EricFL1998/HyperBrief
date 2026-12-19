@@ -49,6 +49,7 @@ import io.github.ericfl1998.hyperbrief.BuildConfig
 import io.github.ericfl1998.hyperbrief.data.source.AlarmRefreshTrigger
 import io.github.ericfl1998.hyperbrief.data.source.BriefingPreferences
 import io.github.ericfl1998.hyperbrief.data.source.BriefingScheduler
+import io.github.ericfl1998.hyperbrief.data.source.CarProvider
 import io.github.ericfl1998.hyperbrief.data.source.FocusNotificationPublisher
 import io.github.ericfl1998.hyperbrief.data.source.HealthProvider
 import io.github.ericfl1998.hyperbrief.data.source.LocalModelSupport
@@ -109,6 +110,7 @@ fun SettingsScreen(onBack: () -> Unit) {
     var selectedModel by remember { mutableStateOf(prefs.localModelBackend) }
     var healthProvider by remember { mutableStateOf(prefs.healthProvider) }
     var musicProvider by remember { mutableStateOf(prefs.musicProvider) }
+    var enabledCarProviders by remember { mutableStateOf(prefs.carProviders) }
 
     var alarmLinkageEnabled by remember { mutableStateOf(prefs.alarmLinkageEnabled) }
     var briefingNotificationsEnabled by remember { mutableStateOf(prefs.briefingNotificationsEnabled) }
@@ -127,6 +129,7 @@ fun SettingsScreen(onBack: () -> Unit) {
     var showNews by remember { mutableStateOf(prefs.isCardVisible(BriefingPreferences.CARD_NEWS)) }
     var showExpress by remember { mutableStateOf(prefs.isCardVisible(BriefingPreferences.CARD_EXPRESS)) }
     var showDestinationWeather by remember { mutableStateOf(prefs.isCardVisible(BriefingPreferences.CARD_DESTINATION_WEATHER)) }
+    var showCar by remember { mutableStateOf(prefs.isCardVisible(BriefingPreferences.CARD_CAR)) }
 
     var expandedSections by remember { mutableStateOf(setOf<String>()) }
     fun toggleSection(key: String) {
@@ -269,6 +272,54 @@ fun SettingsScreen(onBack: () -> Unit) {
                                     onClick = {
                                         musicProvider = provider
                                         prefs.musicProvider = provider
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+
+                item(key = "car_data_apps") {
+                    SettingsSection(
+                        title = "汽车数据 App",
+                        subtitle = if (enabledCarProviders.isEmpty()) {
+                            "未选择"
+                        } else {
+                            enabledCarProviders.joinToString("、") { it.displayName }
+                        },
+                        backdrop = backdrop,
+                        expanded = "car_data_apps" in expandedSections,
+                        onToggle = { toggleSection("car_data_apps") },
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                text = "可多选，目前支持小米汽车；开启后会读取该 App 的车辆数据并生成智能座驾卡片。",
+                                fontSize = 12.sp,
+                                lineHeight = 18.sp,
+                                color = HyperBriefColors.TextSecondary,
+                            )
+                            CarProvider.entries.forEach { provider ->
+                                val installedPackage = remember(provider) {
+                                    ServiceProviderDetector.installedPackage(context, provider.packages)
+                                }
+                                val enabled = provider in enabledCarProviders
+                                SettingSwitchRow(
+                                    title = provider.displayName,
+                                    subtitle = if (installedPackage != null) {
+                                        "已安装 · $installedPackage"
+                                    } else {
+                                        "未安装"
+                                    },
+                                    checked = enabled,
+                                    onCheckedChange = { checked ->
+                                        val next = if (checked) {
+                                            enabledCarProviders + provider
+                                        } else {
+                                            enabledCarProviders - provider
+                                        }
+                                        enabledCarProviders = next
+                                        prefs.carProviders = next
+                                        AlarmRefreshTrigger.request(context, notify = false)
                                     },
                                 )
                             }
@@ -532,6 +583,15 @@ fun SettingsScreen(onBack: () -> Unit) {
                                 onCheckedChange = {
                                     showExpress = it
                                     prefs.setCardVisible(BriefingPreferences.CARD_EXPRESS, it)
+                                },
+                            )
+                            SettingSwitchRow(
+                                title = "我的座驾",
+                                subtitle = "智能电量、续航、充电与车内温度提醒",
+                                checked = showCar,
+                                onCheckedChange = {
+                                    showCar = it
+                                    prefs.setCardVisible(BriefingPreferences.CARD_CAR, it)
                                 },
                             )
                         }

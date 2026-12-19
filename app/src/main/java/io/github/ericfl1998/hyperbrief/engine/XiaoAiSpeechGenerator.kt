@@ -1,6 +1,7 @@
 package io.github.ericfl1998.hyperbrief.engine
 
 import io.github.ericfl1998.hyperbrief.data.model.*
+import io.github.ericfl1998.hyperbrief.data.source.SmartCarAdvisor
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -370,20 +371,7 @@ class XiaoAiSpeechGenerator {
             if (arrived) "你有 $count 个${courier}快递已经到了，记得去取。"
             else "你有 $count 个${courier}快递在路上，记得留意取件。"
         }
-        is CarCard -> {
-            val data = card.data
-            val parts = buildList {
-                data.batteryPercent?.let { add("电量 $it%") }
-                data.remainingRangeKm?.let { add("剩余续航 $it 公里") }
-                data.totalMileageKm?.let { add("累计行驶 ${it.toInt()} 公里") }
-                data.insideTempC?.let { add("车内温度 ${"%.0f".format(it)} 度") }
-                data.outsideTempC?.let { add("车外温度 ${"%.0f".format(it)} 度") }
-            }
-            if (parts.isEmpty()) null
-            else listOfNotNull(data.model.takeIf { it.isNotBlank() }?.let { "车辆 $it" } ?: "车辆")
-                .plus(parts)
-                .joinToString("，", postfix = "。")
-        }
+        is CarCard -> SmartCarAdvisor.spoken(card.data)
     }
 
     private fun relativeDay(time: Long, now: Long = System.currentTimeMillis()): String {

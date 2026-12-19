@@ -425,16 +425,15 @@ internal data class FocusNotificationPayload(
 
         private fun carDigest(card: CarCard): Digest? {
             val data = card.data
-            val parts = buildList {
-                data.batteryPercent?.let { add("电量 $it%") }
-                data.remainingRangeKm?.let { add("续航 $it km") }
-                data.totalMileageKm?.let { add("累计 ${it.toInt()} km") }
-                data.insideTempC?.let { add("车内 ${it.toInt()}℃") }
-            }
-            if (parts.isEmpty()) return null
+            val assessment = SmartCarAdvisor.assess(data)
+            if (!data.hasData) return null
             val model = data.model.trim().takeIf { it.isNotBlank() }?.take(12)
             val title = listOfNotNull("车辆状态", model).joinToString(" · ")
-            return Digest(title, parts.joinToString("，"))
+            val summary = listOf(assessment.headline, assessment.suggestion)
+                .filter { it.isNotBlank() }
+                .joinToString("，")
+                .take(90)
+            return Digest(title, summary)
         }
 
         private fun fallbackDigest(data: BriefingData): Digest {

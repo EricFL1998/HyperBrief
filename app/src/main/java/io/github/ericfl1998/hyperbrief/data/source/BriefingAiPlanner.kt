@@ -190,6 +190,12 @@ internal object BriefingAiPlanner {
                 card.data.insideTempC?.let { put("insideTempC", it) }
                 card.data.outsideTempC?.let { put("outsideTempC", it) }
                 card.data.chargeState?.let { put("chargeState", it) }
+                val assessment = SmartCarAdvisor.assess(card.data)
+                put("status", assessment.badge)
+                put("headline", assessment.headline)
+                put("suggestion", assessment.suggestion)
+                put("urgent", assessment.urgent)
+                if (assessment.alerts.isNotEmpty()) put("alerts", JSONArray(assessment.alerts))
             }
         }
     }

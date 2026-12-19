@@ -32,6 +32,14 @@ class BriefingPreferences(context: Context) {
         get() = MusicProvider.fromKey(prefs.getString(KEY_MUSIC_PROVIDER, null))
         set(value) = prefs.edit().putString(KEY_MUSIC_PROVIDER, value.key).apply()
 
+    /** 已启用的汽车数据 App，可多选；未设置时默认启用小米汽车。 */
+    var carProviders: Set<CarProvider>
+        get() {
+            val saved = prefs.getStringSet(KEY_CAR_PROVIDERS, null) ?: return setOf(CarProvider.XIAOMI)
+            return saved.mapNotNull { key -> CarProvider.entries.firstOrNull { it.key == key } }.toSet()
+        }
+        set(value) = prefs.edit().putStringSet(KEY_CAR_PROVIDERS, value.map { it.key }.toSet()).apply()
+
     var briefingNotificationsEnabled: Boolean
         get() = prefs.getBoolean(KEY_BRIEFING_NOTIFICATIONS, true)
         set(value) = prefs.edit().putBoolean(KEY_BRIEFING_NOTIFICATIONS, value).apply()
@@ -108,6 +116,7 @@ class BriefingPreferences(context: Context) {
         const val KEY_LOCAL_MODEL_BACKEND = "local_model_backend"
         const val KEY_HEALTH_PROVIDER = "health_provider"
         const val KEY_MUSIC_PROVIDER = "music_provider"
+        const val KEY_CAR_PROVIDERS = "car_providers"
         const val KEY_SCHEDULE_ENABLED = "schedule_enabled"
         const val KEY_BRIEFING_NOTIFICATIONS = "briefing_notifications_enabled"
         const val KEY_MORNING_TIME = "morning_time"
@@ -133,6 +142,7 @@ class BriefingPreferences(context: Context) {
         const val CARD_NEWS = "news"
         const val CARD_EXPRESS = "express"
         const val CARD_DESTINATION_WEATHER = "destination_weather"
+        const val CARD_CAR = "car"
 
         private fun normalizeReminderTimes(values: List<String>): List<String> = values
             .map { parseTimeOrDefault(it, -1) }
