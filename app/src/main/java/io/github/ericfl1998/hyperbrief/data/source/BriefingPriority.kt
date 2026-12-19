@@ -3,6 +3,7 @@ package io.github.ericfl1998.hyperbrief.data.source
 import io.github.ericfl1998.hyperbrief.data.model.BriefingCard
 import io.github.ericfl1998.hyperbrief.data.model.CommuteCard
 import io.github.ericfl1998.hyperbrief.data.model.SleepCard
+import io.github.ericfl1998.hyperbrief.data.model.WeatherAlertCard
 import io.github.ericfl1998.hyperbrief.data.model.WeatherCard
 import java.time.DayOfWeek
 import java.time.Instant
@@ -57,6 +58,9 @@ internal object BriefingPriority {
         val workday = local.dayOfWeek != DayOfWeek.SATURDAY && local.dayOfWeek != DayOfWeek.SUNDAY
         val result = mutableListOf<BriefingCard>()
         val used = mutableSetOf<String>()
+        cards.filterIsInstance<WeatherAlertCard>().firstOrNull()?.let {
+            if (used.add(it.id)) result.add(it)
+        }
         cards.filterIsInstance<SleepCard>().firstOrNull()?.let {
             if (used.add(it.id)) result.add(it)
         }

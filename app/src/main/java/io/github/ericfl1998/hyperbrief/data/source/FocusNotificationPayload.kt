@@ -173,6 +173,7 @@ internal data class FocusNotificationPayload(
                 now = now
             )
             is WeatherCard -> weatherDigest(card.data)
+            is WeatherAlertCard -> weatherAlertDigest(card)
             is DestinationWeatherCard -> destinationWeatherDigest(card)
             is SleepCard -> sleepDigest(card.data)
             is RainbowCard -> activityDigest(card.data)
@@ -204,6 +205,23 @@ internal data class FocusNotificationPayload(
                 if (card.location.isNotBlank()) add("地点：${card.location.trim().take(40)}")
             }
             return Digest("$prefix · ${card.title.trim().take(22)}", parts.joinToString("，"))
+        }
+
+        private fun weatherAlertDigest(card: WeatherAlertCard): Digest? {
+            val alerts = card.alerts.filter { it.isNotBlank() }
+            if (alerts.isEmpty()) return null
+            val city = card.data.city.trim().takeIf { it.isNotBlank() }
+            val title = listOfNotNull("异常天气", city?.take(10), alerts.first().take(16))
+                .filter { it.isNotBlank() }
+                .joinToString(" · ")
+            val condition = listOfNotNull(
+                card.data.condition.takeIf { it.isNotBlank() },
+                if (card.data.tempMin != null && card.data.tempMax != null) "${card.data.tempMin}到${card.data.tempMax}℃" else card.data.temp?.let { "$it℃" }
+            ).joinToString(" ")
+            val summary = (listOfNotNull(condition.takeIf { it.isNotBlank() }) + alerts.take(3))
+                .filter { it.isNotBlank() }
+                .joinToString("，")
+            return Digest(title, summary)
         }
 
         private fun destinationWeatherDigest(card: DestinationWeatherCard): Digest? {
@@ -424,6 +442,7 @@ internal data class FocusNotificationPayload(
             is MeetingCard -> "日程"
             is TrainCard, is FlightCard -> "出行"
             is WeatherCard -> "天气"
+            is WeatherAlertCard -> "天气预警"
             is DestinationWeatherCard -> "目的地天气"
             is SleepCard -> "睡眠"
             is RainbowCard -> "活动"

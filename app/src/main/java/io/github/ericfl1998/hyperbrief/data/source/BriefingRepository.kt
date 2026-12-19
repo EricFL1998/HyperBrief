@@ -98,6 +98,9 @@ class BriefingRepository(
 
         // 2. 天气
         val weatherData = weatherClient.getWeather()
+        val weatherAlarms = WeatherAlertClassifier.classify(weatherData)
+        val weatherAlertCard = weatherData?.takeIf { weatherAlarms.isNotEmpty() }
+            ?.let { WeatherAlertCard(data = it, alerts = weatherAlarms) }
 
         // 3. 通知收件箱里的建议（高德通勤 / 米家）
         val allSuggestions = inbox.readAll()
@@ -246,6 +249,7 @@ class BriefingRepository(
             .takeIf { it.isNotEmpty() }?.let { ExpressCard(parcels = it) }
         val rawCards = buildList {
             mijiaAbnormalCard?.let { add(it) }
+            weatherAlertCard?.let { add(it) }
             expressCard?.let { add(it) }
             ringsData?.let { add(RainbowCard(data = it, provider = healthProvider)) }
             sleepRecord?.let { add(SleepCard(data = it, provider = healthProvider)) }
@@ -370,6 +374,7 @@ class BriefingRepository(
         is RainbowCard -> preferences.isCardVisible(BriefingPreferences.CARD_RINGS)
         is SleepCard -> preferences.isCardVisible(BriefingPreferences.CARD_SLEEP)
         is WeatherCard -> preferences.isCardVisible(BriefingPreferences.CARD_WEATHER)
+        is WeatherAlertCard -> card.alerts.isNotEmpty()
         is CommuteCard -> card.targetId.isNotBlank() || preferences.isCardVisible(BriefingPreferences.CARD_COMMUTE)
         is TrainCard, is FlightCard -> preferences.isCardVisible(BriefingPreferences.CARD_TRAVEL)
         is DestinationWeatherCard -> preferences.isCardVisible(BriefingPreferences.CARD_DESTINATION_WEATHER)

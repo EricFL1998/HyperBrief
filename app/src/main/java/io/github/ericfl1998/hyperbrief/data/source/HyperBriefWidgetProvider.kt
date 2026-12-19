@@ -23,6 +23,7 @@ import io.github.ericfl1998.hyperbrief.data.model.NewsCard
 import io.github.ericfl1998.hyperbrief.data.model.RainbowCard
 import io.github.ericfl1998.hyperbrief.data.model.SleepCard
 import io.github.ericfl1998.hyperbrief.data.model.TrainCard
+import io.github.ericfl1998.hyperbrief.data.model.WeatherAlertCard
 import io.github.ericfl1998.hyperbrief.data.model.WeatherCard
 import io.github.ericfl1998.hyperbrief.engine.GreetingClock
 import io.github.ericfl1998.hyperbrief.ui.BriefingActivity
@@ -254,6 +255,21 @@ class HyperBriefWidgetProvider : BaseHyperBriefWidgetProvider(HyperBriefWidgetSi
                     card.data.aqiText.takeIf { card.data.hasAqi && it.isNotBlank() }?.let { "空气$it" }
                 ).joinToString(" · ")
             )
+            is WeatherAlertCard -> card.alerts.firstOrNull()?.let { alert ->
+                val range = if (card.data.tempMin != null && card.data.tempMax != null) {
+                    "${card.data.tempMin}° ~ ${card.data.tempMax}°"
+                } else card.data.temp?.let { "$it°" }.orEmpty()
+                WidgetHighlight(
+                    "异常天气",
+                    listOfNotNull(card.data.city.takeIf { it.isNotBlank() }?.take(8), alert.take(26))
+                        .joinToString(" · "),
+                    listOfNotNull(
+                        card.data.condition.takeIf { it.isNotBlank() },
+                        range.takeIf { it.isNotBlank() },
+                        card.alerts.drop(1).firstOrNull()?.take(20)
+                    ).joinToString(" · ").ifBlank { "点击查看天气详情" }
+                )
+            }
             is DestinationWeatherCard -> {
                 val range = if (card.data.tempMin != null && card.data.tempMax != null) {
                     "${card.data.tempMin}° ~ ${card.data.tempMax}°"
@@ -350,6 +366,7 @@ class HyperBriefWidgetProvider : BaseHyperBriefWidgetProvider(HyperBriefWidgetSi
                 card.data.city.takeIf { it.isNotBlank() }?.take(6),
                 card.data.temp?.let { "$it°" }
             ).joinToString(" ").takeIf { it.isNotBlank() }
+            is WeatherAlertCard -> "异常天气 ${card.alerts.firstOrNull()?.take(10).orEmpty()}".trim()
             is DestinationWeatherCard -> listOfNotNull(
                 card.destination.takeIf { it.isNotBlank() }?.take(8),
                 card.data.tempMax?.let { "$it°" }
@@ -369,6 +386,7 @@ class HyperBriefWidgetProvider : BaseHyperBriefWidgetProvider(HyperBriefWidgetSi
             is TrainCard -> "${formatTime(card.depTime)} ${card.trainNo} ${card.fromStation}→${card.toStation}".trim()
             is FlightCard -> "${formatTime(card.depTime)} ${card.flightNo} ${card.depAirport}→${card.arrAirport}".trim()
             is WeatherCard -> card.data.temp?.let { "${card.data.city} $it℃" }
+            is WeatherAlertCard -> card.alerts.firstOrNull()?.let { "${card.data.city} $it".trim() }
             is DestinationWeatherCard -> listOfNotNull(
                 card.destination.takeIf { it.isNotBlank() },
                 card.data.tempMin?.takeIf { card.data.tempMax != null }?.let { "${it}~${card.data.tempMax}℃" },

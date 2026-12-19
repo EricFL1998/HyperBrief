@@ -105,6 +105,7 @@ class BriefingViewModel @JvmOverloads constructor(
                 is RainbowCard -> card.provider == preferences.healthProvider && visibility[BriefingPreferences.CARD_RINGS] != false
                 is SleepCard -> card.provider == preferences.healthProvider && visibility[BriefingPreferences.CARD_SLEEP] != false
                 is WeatherCard -> visibility[BriefingPreferences.CARD_WEATHER] != false
+                is WeatherAlertCard -> card.alerts.isNotEmpty()
                 is CommuteCard -> card.targetId.isNotBlank() || visibility[BriefingPreferences.CARD_COMMUTE] != false
                 is TrainCard, is FlightCard -> visibility[BriefingPreferences.CARD_TRAVEL] != false
                 is DestinationWeatherCard -> visibility[BriefingPreferences.CARD_DESTINATION_WEATHER] != false

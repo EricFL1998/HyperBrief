@@ -260,6 +260,7 @@ fun BriefingScreen(
             is RainbowCard -> AppNavigator.openHealth(context, card.provider, HealthPage.ACTIVITY)
             is SleepCard -> AppNavigator.openHealth(context, card.provider, HealthPage.SLEEP)
             is WeatherCard -> AppNavigator.openWeather(context, card.data.city)
+            is WeatherAlertCard -> AppNavigator.openWeather(context, card.data.city)
             is DestinationWeatherCard -> AppNavigator.openWeather(context, card.destination)
             is CommuteCard -> {
                 val destination = card.data.routeName.substringAfter("→", "").trim()
@@ -391,6 +392,7 @@ fun BriefingScreen(
                                 is RainbowCard -> HealthActivityCard(card = card, backdrop = backdrop, onClick = click)
                                 is SleepCard -> HealthSleepCard(card = card, backdrop = backdrop, onClick = click)
                                 is WeatherCard -> Weather1x1Widget(data = card.data, backdrop = backdrop, onClick = click)
+                                is WeatherAlertCard -> WeatherAlertCardWidget(card = card, backdrop = backdrop, onClick = click)
                                 is DestinationWeatherCard -> DestinationWeatherCardWidget(card = card, backdrop = backdrop, onClick = click)
                                 is CommuteCard -> Commute1x1Widget(
                                     data = card.data,

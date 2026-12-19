@@ -14,6 +14,7 @@ import io.github.ericfl1998.hyperbrief.data.model.RainbowCard
 import io.github.ericfl1998.hyperbrief.data.model.SleepCard
 import io.github.ericfl1998.hyperbrief.data.model.TimeSlot
 import io.github.ericfl1998.hyperbrief.data.model.TrainCard
+import io.github.ericfl1998.hyperbrief.data.model.WeatherAlertCard
 import io.github.ericfl1998.hyperbrief.data.model.WeatherCard
 import io.github.ericfl1998.hyperbrief.data.source.StressRecommendation
 import kotlin.math.abs
@@ -180,6 +181,7 @@ class ProximityRankingEngine {
             return when (card) {
                 is CommuteCard -> 450.0
                 is WeatherCard -> 400.0
+                is WeatherAlertCard -> 580.0
                 is DestinationWeatherCard -> 390.0
                 is MijiaCard -> 380.0
                 is MijiaAbnormalCard -> 540.0
@@ -197,6 +199,7 @@ class ProximityRankingEngine {
             is MeetingCard -> 0.90
             is CommuteCard -> 0.82
             is WeatherCard -> 0.75
+            is WeatherAlertCard -> 0.95
             is DestinationWeatherCard -> 0.84
             is ExpressCard -> 0.68
             is MijiaCard -> 0.66
@@ -236,6 +239,7 @@ class ProximityRankingEngine {
                     TimeSlot.MORNING, TimeSlot.AFTERNOON -> 1.0
                     TimeSlot.NIGHT -> 0.4
                 }
+                is WeatherAlertCard -> 1.0
                 is SleepCard -> when (slot) {
                     TimeSlot.MORNING -> 1.0
                     TimeSlot.AFTERNOON -> 0.2
@@ -274,7 +278,7 @@ class ProximityRankingEngine {
         private fun contextRelevance(card: BriefingCard, slot: TimeSlot): Double {
             return when (slot) {
                 TimeSlot.MORNING -> when (card) {
-                    is SleepCard, is WeatherCard, is CommuteCard, is MeetingCard,
+                    is SleepCard, is WeatherCard, is WeatherAlertCard, is CommuteCard, is MeetingCard,
                     is TrainCard, is FlightCard, is DestinationWeatherCard -> 1.0
                     is NewsCard -> 0.8
                     is MusicCard -> 0.75
@@ -286,6 +290,7 @@ class ProximityRankingEngine {
                 TimeSlot.AFTERNOON -> when (card) {
                     is CommuteCard, is MeetingCard, is TrainCard, is FlightCard, is DestinationWeatherCard, is NewsCard -> 1.0
                     is WeatherCard -> 0.85
+                    is WeatherAlertCard -> 1.0
                     is RainbowCard -> 0.8
                     is MijiaCard -> 0.75
                     is MijiaAbnormalCard -> 0.95
@@ -303,6 +308,7 @@ class ProximityRankingEngine {
                     is DestinationWeatherCard -> 0.85
                     is RainbowCard -> 0.7
                     is WeatherCard -> 0.6
+                    is WeatherAlertCard -> 1.0
                     is CommuteCard -> 0.35
                 }
             }
@@ -316,6 +322,7 @@ class ProximityRankingEngine {
             is TrainCard, is FlightCard -> "travel"
             is CommuteCard -> "commute"
             is WeatherCard -> "weather"
+            is WeatherAlertCard -> "weather"
             is DestinationWeatherCard -> "travel"
             is SleepCard -> "sleep"
             is MijiaCard -> "mijia"
@@ -330,6 +337,7 @@ class ProximityRankingEngine {
             is MeetingCard, is TrainCard, is FlightCard -> "schedule"
             is SleepCard, is RainbowCard -> "wellness"
             is WeatherCard -> "weather"
+            is WeatherAlertCard -> "weather"
             is DestinationWeatherCard -> "travel"
             is CommuteCard -> "commute"
             is MijiaCard -> "home"

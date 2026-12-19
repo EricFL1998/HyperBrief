@@ -85,6 +85,23 @@ class PreRenderCache(context: Context) {
                 put("aqiText", card.data.aqiText)
                 put("alert", card.data.alert)
             }
+            is WeatherAlertCard -> obj.apply {
+                put("type", "weather_alert")
+                put("id", card.id)
+                put("alerts", JSONArray(card.alerts))
+                putNullableInt("temp", card.data.temp)
+                put("condition", card.data.condition)
+                putNullableInt("feelTemp", card.data.feelTemp)
+                put("wind", card.data.wind)
+                putNullableInt("tempMin", card.data.tempMin)
+                putNullableInt("tempMax", card.data.tempMax)
+                put("city", card.data.city)
+                putNullableInt("aqi", card.data.aqi)
+                put("aqiText", card.data.aqiText)
+                put("alert", card.data.alert)
+                putNullableInt("tempDrop", card.data.tempDrop)
+                put("tempDropText", card.data.tempDropText)
+            }
             is DestinationWeatherCard -> obj.apply {
                 put("type", "destination_weather")
                 put("id", card.id)
@@ -300,6 +317,27 @@ class PreRenderCache(context: Context) {
                     aqiText = obj.optString("aqiText"),
                     alert = obj.optString("alert")
                 )
+            )
+            "weather_alert" -> WeatherAlertCard(
+                id = id,
+                data = WeatherData(
+                    temp = obj.optNullableInt("temp"),
+                    condition = obj.optString("condition"),
+                    feelTemp = obj.optNullableInt("feelTemp"),
+                    wind = obj.optString("wind"),
+                    tempMin = obj.optNullableInt("tempMin"),
+                    tempMax = obj.optNullableInt("tempMax"),
+                    city = obj.optString("city"),
+                    aqi = obj.optNullableInt("aqi"),
+                    aqiText = obj.optString("aqiText"),
+                    alert = obj.optString("alert"),
+                    tempDrop = obj.optNullableInt("tempDrop"),
+                    tempDropText = obj.optString("tempDropText")
+                ),
+                alerts = runCatching {
+                    val array = obj.optJSONArray("alerts") ?: return@runCatching emptyList()
+                    (0 until array.length()).mapNotNull { array.optString(it).takeIf(String::isNotBlank) }
+                }.getOrDefault(emptyList())
             )
             "destination_weather" -> DestinationWeatherCard(
                 id = id,
