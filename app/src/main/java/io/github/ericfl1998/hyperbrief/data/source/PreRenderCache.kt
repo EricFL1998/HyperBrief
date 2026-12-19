@@ -232,6 +232,7 @@ class PreRenderCache(context: Context) {
                 putNullableInt("chargeState", card.data.chargeState)
                 put("updatedAt", card.data.updatedAt)
                 putNullableInt("ambientTempC", card.ambientTempC)
+                if (card.contextHint.isNotBlank()) put("contextHint", card.contextHint)
                 card.climate?.let { climate ->
                     put("climate", JSONObject().apply {
                         put("mode", climate.mode.name)
@@ -513,6 +514,7 @@ class PreRenderCache(context: Context) {
                     updatedAt = obj.optLong("updatedAt", 0L)
                 ),
                 ambientTempC = obj.optNullableInt("ambientTempC"),
+                contextHint = obj.optString("contextHint"),
                 climate = obj.optJSONObject("climate")?.let { climate ->
                     val mode = CarClimateMode.entries.firstOrNull { it.name == climate.optString("mode") }
                         ?: return@let null

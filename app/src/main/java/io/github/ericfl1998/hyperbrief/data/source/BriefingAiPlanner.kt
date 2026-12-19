@@ -135,18 +135,47 @@ internal object BriefingAiPlanner {
         val upcoming = cards.mapNotNull { card ->
             when (card) {
                 is CommuteCard -> {
+                    val mode = JourneyClassifier.of(card) ?: JourneyMode.DRIVE_COMMUTE
                     val route = card.purpose.ifBlank { card.data.routeName }.ifBlank { "通勤" }
                     val leave = card.leaveByTime.takeIf { it > 0L }?.let { "，建议 ${formatClock(it)} 出发" }.orEmpty()
                     val minutes = card.data.durationMinutes.takeIf { it > 0 }?.let { "，约 $it 分钟" }.orEmpty()
-                    "通勤 $route$leave$minutes"
+                    val traffic = card.data.condition.takeIf { it.isNotBlank() }?.let { "，路况$it" }.orEmpty()
+                    "${mode.label}：$route$leave$minutes$traffic"
                 }
-                is MeetingCard -> listOfNotNull(
-                    formatClock(card.startTime),
-                    card.title.take(30),
-                    card.location.takeIf { it.isNotBlank() }?.let { "地点 $it" }
-                ).joinToString(" ")
-                is TrainCard -> "${formatClock(card.depTime)} ${card.trainNo} 出发"
-                is FlightCard -> "${formatClock(card.depTime)} ${card.flightNo} 航班"
+                is MeetingCard -> {
+                    val drive = JourneyClassifier.of(card) == JourneyMode.DRIVE_TO_EVENT
+                    val leave = card.leaveByTime.takeIf { it > 0L }?.let { "，建议 ${formatClock(it)} 出发" }.orEmpty()
+                    listOfNotNull(
+                        if (drive) "驾车前往日程" else "日程",
+                        "${formatClock(card.startTime)} 开始",
+                        card.title.take(30),
+                        card.location.takeIf { it.isNotBlank() }?.let { "地点 $it" }
+                    ).joinToString(" ") + leave
+                }
+                is TrainCard -> listOfNotNull(
+                    "火车 ${card.trainNo}",
+                    "${formatClock(card.depTime)} 发车",
+                    listOfNotNull(
+                        card.fromStation.takeIf { it.isNotBlank() },
+                        card.toStation.takeIf { it.isNotBlank() }
+                    ).joinToString("→").takeIf { it.isNotBlank() }?.let { " $it" }.orEmpty().trim(),
+                    card.leaveByTime.takeIf { it > 0L }?.let { "建议 ${formatClock(it)} 出发" },
+                    JourneyClassifier.prepLabel(JourneyMode.TRAIN),
+                    card.checkInGate.takeIf { it.isNotBlank() }?.let { "检票口 $it" },
+                    card.waitingRoom.takeIf { it.isNotBlank() }?.let { "候车室 $it" },
+                ).filter { it.isNotBlank() }.joinToString("，")
+                is FlightCard -> listOfNotNull(
+                    "航班 ${card.flightNo}",
+                    "${formatClock(card.depTime)} 起飞",
+                    listOfNotNull(
+                        card.depAirport.takeIf { it.isNotBlank() },
+                        card.arrAirport.takeIf { it.isNotBlank() }
+                    ).joinToString("→").takeIf { it.isNotBlank() }?.let { " $it" }.orEmpty().trim(),
+                    card.leaveByTime.takeIf { it > 0L }?.let { "建议 ${formatClock(it)} 出发" },
+                    JourneyClassifier.prepLabel(JourneyMode.FLIGHT),
+                    card.counter.takeIf { it.isNotBlank() }?.let { "值机 $it" },
+                    card.boardingGate.takeIf { it.isNotBlank() }?.let { "登机口 $it" },
+                ).filter { it.isNotBlank() }.joinToString("，")
                 else -> null
             }
         }.take(6)
@@ -342,17 +371,29 @@ internal object BriefingAiPlanner {
     private fun describe(card: BriefingCard): JSONObject {
         val obj = JSONObject().put("required", required(card))
         return when (card) {
-            is MeetingCard -> obj.put("type", "日程").put("title", card.title.take(100)).put("start", time(card.startTime)).put("end", time(card.endTime)).apply {
+            is MeetingCard -> obj.put("type", "日程")
+                .put("journeyMode", JourneyClassifier.of(card)?.label.orEmpty())
+                .put("title", card.title.take(100)).put("start", time(card.startTime)).put("end", time(card.endTime)).apply {
                 if (card.location.isNotBlank()) put("location", card.location.take(100))
                 if (card.leaveByTime > 0) put("leaveBy", time(card.leaveByTime)).put("commuteMinutes", card.commuteMinutes).put("traffic", card.trafficCondition)
             }
-            is TrainCard -> obj.put("type", "火车").put("code", card.trainNo).put("departure", time(card.depTime))
-                .put("from", card.fromStation).put("to", card.toStation).apply {
+            is TrainCard -> obj.put("type", "火车").put("journeyMode", JourneyMode.TRAIN.label).put("code", card.trainNo).put("departure", time(card.depTime))
+                .put("from", card.fromStation).put("to", card.toStation)
+                .put("prepMinutes", JourneyClassifier.prepMinutes(JourneyMode.TRAIN))
+                .put("prepLabel", JourneyClassifier.prepLabel(JourneyMode.TRAIN)).apply {
                     if (card.leaveByTime > 0) put("leaveBy", time(card.leaveByTime)).put("commuteMinutes", card.commuteMinutes).put("traffic", card.trafficCondition)
+                    if (card.checkInGate.isNotBlank()) put("checkInGate", card.checkInGate)
+                    if (card.waitingRoom.isNotBlank()) put("waitingRoom", card.waitingRoom)
+                    if (card.seat.isNotBlank()) put("seat", card.seat)
                 }
-            is FlightCard -> obj.put("type", "航班").put("code", card.flightNo).put("departure", time(card.depTime))
-                .put("from", card.depAirport).put("to", card.arrAirport).apply {
+            is FlightCard -> obj.put("type", "航班").put("journeyMode", JourneyMode.FLIGHT.label).put("code", card.flightNo).put("departure", time(card.depTime))
+                .put("from", card.depAirport).put("to", card.arrAirport)
+                .put("prepMinutes", JourneyClassifier.prepMinutes(JourneyMode.FLIGHT))
+                .put("prepLabel", JourneyClassifier.prepLabel(JourneyMode.FLIGHT)).apply {
                     if (card.leaveByTime > 0) put("leaveBy", time(card.leaveByTime)).put("commuteMinutes", card.commuteMinutes).put("traffic", card.trafficCondition)
+                    if (card.boardingGate.isNotBlank()) put("boardingGate", card.boardingGate)
+                    if (card.counter.isNotBlank()) put("counter", card.counter)
+                    if (card.seat.isNotBlank()) put("seat", card.seat)
                 }
             is WeatherCard -> obj.put("type", "天气").put("temperature", card.data.temp).put("condition", card.data.condition).put("alert", card.data.alert)
                 .put("city", card.data.city).put("low", card.data.tempMin).put("high", card.data.tempMax)
@@ -368,7 +409,10 @@ internal object BriefingAiPlanner {
                 .put("deep", card.data.deepSleepMinutes).put("light", card.data.lightSleepMinutes).put("rem", card.data.remSleepMinutes).put("awake", card.data.awakeMinutes)
             is RainbowCard -> obj.put("type", "活动").put("steps", card.data.steps).put("target", card.data.stepsTarget)
                 .put("activeMinutes", card.data.activeMinutes).put("calories", card.data.calories)
-            is CommuteCard -> obj.put("type", "通勤").put("route", card.data.routeName).put("minutes", card.data.durationMinutes).put("condition", card.data.condition).put("suggestion", card.data.suggestion.take(150)).apply {
+            is CommuteCard -> obj.put("type", "通勤")
+                .put("journeyMode", JourneyClassifier.of(card)?.label.orEmpty())
+                .put("route", card.data.routeName).put("minutes", card.data.durationMinutes)
+                .put("condition", card.data.condition).put("suggestion", card.data.suggestion.take(150)).apply {
                 if (card.purpose.isNotBlank()) put("purpose", card.purpose)
                 if (card.leaveByTime > 0) put("leaveBy", time(card.leaveByTime))
                 if (card.targetTime > 0) put("targetTime", time(card.targetTime))

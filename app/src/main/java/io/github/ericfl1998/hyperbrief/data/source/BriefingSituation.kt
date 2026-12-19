@@ -42,7 +42,8 @@ internal data class BriefingSituation(
     val workday: Boolean = false,
     val hasWorkCommute: Boolean = false,
     val workCommuteRoute: String = "",
-    val stressLevel: Int? = null
+    val stressLevel: Int? = null,
+    val combinationSignals: List<String> = emptyList()
 ) {
     val stressHigh: Boolean get() = StressRecommendation.isHigh(stressLevel)
 
@@ -50,7 +51,7 @@ internal data class BriefingSituation(
         get() = listOf(
             leavingSoon, leaveBy / 60_000L, atHome, pendingParcels, arrivedParcels,
             parcelStatusSummary.hashCode(), weatherBad, morningWakeup, workday, hasWorkCommute,
-            stressLevel ?: -1, stressHigh
+            stressLevel ?: -1, stressHigh, combinationSignals.hashCode()
         ).joinToString(":")
 
     fun promptText(now: Long): String = buildString {
@@ -85,6 +86,10 @@ internal data class BriefingSituation(
         }
         appendLine("- 天气情况：${weatherSummary.ifBlank { "无天气数据" }}${if (weatherBad) "（有雨雪/降温/预警等风险）" else ""}。")
         StressRecommendation.promptLine(stressLevel)?.let { appendLine(it) }
+        if (combinationSignals.isNotEmpty()) {
+            appendLine("- 组合信号（请综合多件事一起判断，不要孤立看单卡）：")
+            combinationSignals.forEach { appendLine("  · $it") }
+        }
     }.trim()
 
     companion object {
@@ -105,7 +110,7 @@ internal data class BriefingSituation(
                         card.leaveByTime in 1L..now -> now
                         else -> card.targetTime
                     }
-                    departures.add(Triple(leaveBy, card.purpose.ifBlank { card.data.routeName }, "通勤"))
+                    departures.add(Triple(leaveBy, card.purpose.ifBlank { card.data.routeName }, JourneyClassifier.of(card)?.label ?: "通勤"))
                 }
             }
             cards.forEach { card ->
@@ -124,7 +129,7 @@ internal data class BriefingSituation(
                         card.startTime > now && card.startTime - now <= UPCOMING_WINDOW_MS) {
                         val leaveBy = if (card.leaveByTime in now..(now + UPCOMING_WINDOW_MS)) card.leaveByTime
                         else if (card.leaveByTime in 1L..now) now else card.startTime
-                        departures.add(Triple(leaveBy, "日程「${card.title.take(20)}」", "日程"))
+                        departures.add(Triple(leaveBy, "日程「${card.title.take(20)}」", JourneyClassifier.of(card)?.label ?: "日程"))
                     }
                     else -> Unit
                 }
@@ -182,7 +187,7 @@ internal data class BriefingSituation(
                 weather?.alert?.takeIf { it.isNotBlank() }?.let { "预警：${it.take(40)}" }
             ).joinToString("，")
 
-            return BriefingSituation(
+            val base = BriefingSituation(
                 leavingSoon = next != null,
                 leaveBy = next?.first ?: 0L,
                 leaveWithinMinutes = next?.let { ((it.first - now) / 60_000L).toInt().coerceAtLeast(0) },
@@ -200,6 +205,9 @@ internal data class BriefingSituation(
                 hasWorkCommute = workCommuteCard != null,
                 workCommuteRoute = workCommuteCard?.let { it.purpose.ifBlank { it.data.routeName } }.orEmpty(),
                 stressLevel = stressLevel
+            )
+            return base.copy(
+                combinationSignals = BriefingCombinationAdvisor.build(cards, base, now)
             )
         }
     }

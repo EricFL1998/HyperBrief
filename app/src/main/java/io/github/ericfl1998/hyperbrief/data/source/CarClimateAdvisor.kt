@@ -43,13 +43,13 @@ object CarClimateAdvisor {
 
     fun needsCarSoon(cards: List<BriefingCard>, now: Long): Boolean = cards.any { card ->
         when (card) {
-            is CommuteCard -> card.targetId.isNotBlank() && (
+            is CommuteCard -> JourneyClassifier.requiresDriving(card) && (
                 (card.leaveByTime > 0L && card.leaveByTime - now in -5 * 60_000L..90 * 60_000L) ||
                     (card.targetTime > 0L && card.targetTime - now in 0L..2 * 60 * 60_000L)
                 )
-            is MeetingCard -> card.location.isNotBlank() && card.startTime - now in 0L..2 * 60 * 60_000L
-            is TrainCard -> card.depTime - now in 0L..2 * 60 * 60_000L
-            is FlightCard -> card.depTime - now in 0L..2 * 60 * 60_000L
+            is MeetingCard -> JourneyClassifier.requiresDriving(card) && card.startTime - now in 0L..2 * 60 * 60_000L
+            // 纯火车/航班出行不等于需要开车；只有存在驾车前往车站/机场的 CommuteCard 时才建议车控。
+            is TrainCard, is FlightCard -> false
             else -> false
         }
     }

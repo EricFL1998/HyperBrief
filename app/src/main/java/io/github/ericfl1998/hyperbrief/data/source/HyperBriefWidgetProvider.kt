@@ -341,7 +341,7 @@ class HyperBriefWidgetProvider : BaseHyperBriefWidgetProvider(HyperBriefWidgetSi
                 WidgetHighlight(
                     "我的座驾 · ${assessment.badge}",
                     assessment.headline.take(36),
-                    assessment.suggestion.take(32).ifBlank { "点击打开小米汽车" }
+                    card.contextHint.ifBlank { assessment.suggestion }.take(32).ifBlank { "点击打开小米汽车" }
                 )
             }
             is MusicCard -> card.data.takeIf { it.songTitle.isNotBlank() }?.let {

@@ -438,7 +438,7 @@ internal data class FocusNotificationPayload(
             }
             val assessment = SmartCarAdvisor.assess(data)
             val title = listOfNotNull("车辆状态", model).joinToString(" · ")
-            val summary = listOf(assessment.headline, assessment.suggestion)
+            val summary = listOf(assessment.headline, card.contextHint.ifBlank { assessment.suggestion })
                 .filter { it.isNotBlank() }
                 .joinToString("，")
                 .take(90)

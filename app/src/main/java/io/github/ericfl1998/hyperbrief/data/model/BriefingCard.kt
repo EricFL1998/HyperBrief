@@ -92,7 +92,8 @@ data class CarCard(
     val data: CarData = CarData(),
     val provider: CarProvider = CarProvider.XIAOMI,
     val ambientTempC: Int? = null,
-    val climate: CarClimateRequest? = null
+    val climate: CarClimateRequest? = null,
+    val contextHint: String = ""
 ) : BriefingCard
 
 data class DestinationWeatherCard(

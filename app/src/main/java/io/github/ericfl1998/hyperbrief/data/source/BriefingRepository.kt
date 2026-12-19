@@ -318,12 +318,13 @@ class BriefingRepository(
         } else {
             CarClimateAdvisor.applyFallback(finalCards, now)
         }
+        val finalCardsWithContext = applyContextHints(finalCardsWithClimate, situation)
         val modelSpeech = aiPlan?.speech?.takeIf { it.isNotBlank() }
             ?.let { speechGenerator.normalizeModelSpeech(it) }
             ?.takeIf { it.isNotBlank() }
         val newBriefingData = preliminary.copy(
-            cards = finalCardsWithClimate,
-            speechText = modelSpeech ?: speechGenerator.generateFromCards(currentSlot, finalCardsWithClimate, now)
+            cards = finalCardsWithContext,
+            speechText = modelSpeech ?: speechGenerator.generateFromCards(currentSlot, finalCardsWithContext, now)
         )
         val latest = preRenderCache.getLatestBriefingData()
         if (latest.cards.isNotEmpty() && latest.generatedTimestamp > now) {
@@ -400,6 +401,25 @@ class BriefingRepository(
         is ExpressCard -> preferences.isCardVisible(BriefingPreferences.CARD_EXPRESS)
         is CarCard -> card.data.hasData && card.provider in preferences.carProviders &&
             preferences.isCardVisible(BriefingPreferences.CARD_CAR)
+    }
+
+    private fun applyContextHints(cards: List<BriefingCard>, situation: BriefingSituation): List<BriefingCard> {
+        if (cards.none { it is CarCard }) return cards
+        return cards.map { card ->
+            if (card !is CarCard) return@map card
+            val assessment = SmartCarAdvisor.assess(card.data)
+            val charging = card.data.chargeState?.let { it > 0 } == true
+            val battery = card.data.batteryPercent?.let { "电量 $it%" }
+            val hint = when {
+                situation.atHome && assessment.isAlert && !charging ->
+                    listOfNotNull(battery, "快到家了，建议到家后尽快充电").joinToString("，") + "。"
+                situation.leavingSoon && assessment.isAlert && !charging ->
+                    listOfNotNull(battery, "即将出发，建议出发前充电或确认续航").joinToString("，") + "。"
+                situation.atHome && charging -> "正在充电，到家后继续补能即可。"
+                else -> ""
+            }
+            if (hint.isBlank() || card.contextHint == hint) card else card.copy(contextHint = hint)
+        }
     }
 
     private companion object {

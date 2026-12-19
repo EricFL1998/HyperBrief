@@ -111,9 +111,10 @@ fun CarCardWidget(
             )
         }
 
-        if (assessment.suggestion.isNotBlank()) {
+        val suggestionText = card.contextHint.ifBlank { assessment.suggestion }
+        if (suggestionText.isNotBlank()) {
             Text(
-                text = assessment.suggestion,
+                text = suggestionText,
                 fontSize = 12.sp,
                 lineHeight = 17.sp,
                 color = HyperBriefColors.TextSecondary,
