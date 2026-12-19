@@ -60,7 +60,7 @@ internal object XiaoAiCloudRuntime {
                     else -> null
                 }
             }
-            val output = generate.invoke(service, "你是个人简报推荐助手，仅返回请求规定的 JSON。", prompt, "", "mimo-omni", true, null, continuation)
+            val output = generate.invoke(service, "你是个人简报决策助手，只返回用户消息要求的 JSON，不输出解释。", prompt, "", "mimo-omni", true, null, continuation)
             if (output !== suspended) complete(output)
         } catch (failure: Throwable) {
             fail(failure)

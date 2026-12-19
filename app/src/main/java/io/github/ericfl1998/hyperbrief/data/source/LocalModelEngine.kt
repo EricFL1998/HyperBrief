@@ -175,7 +175,7 @@ class LocalModelEngine(
                     if (analysis == null && backend == LocalModelBackend.VLM && !selectionChanged()) {
                         Log.w("HyperBrief-AI", "${backend.label} returned an invalid card analysis; retrying once")
                         val retry = request(
-                            "$prompt\n严格只输出一个完整 JSON 对象，不要解释，字段只包含 cardId、include、priority、summary。",
+                            "$prompt\n${BriefingDecisionPolicy.retryInstruction(card)}",
                             backend,
                             perCardTimeout
                         )

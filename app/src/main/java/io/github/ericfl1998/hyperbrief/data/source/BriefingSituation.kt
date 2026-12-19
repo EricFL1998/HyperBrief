@@ -54,14 +54,13 @@ internal data class BriefingSituation(
         ).joinToString(":")
 
     fun promptText(now: Long): String = buildString {
-        appendLine("当前场景信号（根据时间、日程、通勤、快递与天气推断）：")
+        appendLine("场景信号（事实）：")
         if (morningWakeup) {
-            appendLine("- 时段：早起/晨间。刚醒来时用户最需要先看到睡眠卡和天气卡，应把它们排在最前。")
             if (workday) {
                 if (hasWorkCommute) {
-                    appendLine("- 工作日通勤：今天是工作日，候选中有去单位的通勤卡（${workCommuteRoute.ifBlank { "家 → 单位" }}），应紧跟在睡眠、天气之后进入前三，优先于新闻、音乐、活动、快递等。")
+                    appendLine("- 早起/晨间：工作日，候选中有去公司/单位的通勤卡（${workCommuteRoute.ifBlank { "家 → 单位" }}）。")
                 } else {
-                    appendLine("- 工作日：今天是工作日，但候选里没有明确的去单位通勤卡；不要编造，继续优先睡眠和天气。")
+                    appendLine("- 早起/晨间：工作日，但候选里没有明确的去单位通勤卡；不要编造。")
                 }
             } else {
                 appendLine("- 周末晨间：今天不是工作日，无需强行突出上班通勤卡。")
@@ -69,18 +68,18 @@ internal data class BriefingSituation(
         }
         if (leavingSoon) {
             val within = leaveWithinMinutes?.let { "，约 $it 分钟后" }.orEmpty()
-            appendLine("- 即将出门：是，预计 ${formatClock(leaveBy)} 出发$within（$leaveReason）。外出前应把天气卡明显前移，尤其有降水、降温、大风或预警时；对应的通勤/行程卡保持在顶部附近。")
+            appendLine("- 即将出门：是，预计 ${formatClock(leaveBy)} 出发$within（$leaveReason）。")
         } else {
             appendLine("- 即将出门：否，接下来 2 小时内没有明确的出发安排。")
         }
         if (atHome) {
-            appendLine("- 居家状态：可能已到家（$homeReason）。如果有未取快递，请把快递卡提到前面，优先于音乐、新闻、活动等。")
+            appendLine("- 居家状态：可能已到家（$homeReason）。")
         } else {
-            appendLine("- 居家状态：白天在外或无法判断居家，不因快递刻意抬高排序。")
+            appendLine("- 居家状态：白天在外或无法判断居家。")
         }
         if (pendingParcels > 0) {
             appendLine("- 未取快递：$pendingParcels 个，其中已明确到达驿站/快递柜待取 $arrivedParcels 个。明细：${parcelStatusSummary.ifBlank { parcelCouriers.joinToString("、") }}。")
-            appendLine("  注意：只有状态原文明确包含“待取/取件/驿站/快递柜/丰巢/已到/到达”时才算已到达；其余一律按“在路上/运输中”理解，绝不能对用户说到到了、待取或去驿站取件。")
+            appendLine("  快递状态口径：只有状态原文明确包含“待取/取件/驿站/快递柜/丰巢/已到/到达”时才算已到达；其余一律按“在路上/运输中”理解，绝不能对用户说到到了、待取或去驿站取件。")
         } else {
             appendLine("- 未取快递：无。")
         }
@@ -89,7 +88,7 @@ internal data class BriefingSituation(
     }.trim()
 
     companion object {
-        private const val UPCOMING_WINDOW_MS = 2 * 60 * 60_000L
+        private const val UPCOMING_WINDOW_MS = BriefingDecisionPolicy.LEAVING_SOON_MINUTES * 60_000L
         private const val HOME_SUGGESTION_WINDOW_MS = 3 * 60 * 60_000L
 
         fun from(
@@ -135,8 +134,8 @@ internal data class BriefingSituation(
             val local = Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault())
             val weekend = local.dayOfWeek == DayOfWeek.SATURDAY || local.dayOfWeek == DayOfWeek.SUNDAY
             val workday = !weekend
-            val morningWakeup = local.hour in 5..11
-            val evening = local.hour >= 18 || local.hour < 5
+            val morningWakeup = local.hour in BriefingDecisionPolicy.MORNING_FIRST_HOUR..BriefingDecisionPolicy.MORNING_LAST_HOUR
+            val evening = local.hour >= BriefingDecisionPolicy.EVENING_HOUR || local.hour < BriefingDecisionPolicy.MORNING_FIRST_HOUR
             val goHomeRecent = suggestions.any { entry ->
                 if (now - entry.timestamp !in 0..HOME_SUGGESTION_WINDOW_MS) return@any false
                 val route = CommuteSuggestionParser.parse(entry.title, entry.body)?.routeName.orEmpty()

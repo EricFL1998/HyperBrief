@@ -16,7 +16,7 @@ internal fun formatClock(epochMillis: Long): String =
     Instant.ofEpochMilli(epochMillis).atZone(ZoneId.systemDefault()).format(CLOCK_FORMAT)
 
 internal object BriefingPriority {
-    const val URGENT_LEAD_MS = 30 * 60_000L
+    const val URGENT_LEAD_MS = BriefingDecisionPolicy.URGENT_LEAVE_MINUTES * 60_000L
 
     /**
      * 快要出发的出行/日程：对应通勤卡排第一，目标卡紧随其后，其余保持原顺序。
@@ -54,7 +54,7 @@ internal object BriefingPriority {
      */
     private fun morningOrder(cards: List<BriefingCard>, now: Long): List<BriefingCard> {
         val local = Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault())
-        if (local.hour !in 5..11) return cards
+        if (local.hour !in BriefingDecisionPolicy.MORNING_FIRST_HOUR..BriefingDecisionPolicy.MORNING_LAST_HOUR) return cards
         val workday = local.dayOfWeek != DayOfWeek.SATURDAY && local.dayOfWeek != DayOfWeek.SUNDAY
         val result = mutableListOf<BriefingCard>()
         val used = mutableSetOf<String>()
