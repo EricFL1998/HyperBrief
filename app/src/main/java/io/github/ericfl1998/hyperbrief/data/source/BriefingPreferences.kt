@@ -37,6 +37,11 @@ class BriefingPreferences(context: Context) {
         get() = MusicProvider.fromKey(prefs.getString(KEY_MUSIC_PROVIDER, null))
         set(value) = prefs.edit().putString(KEY_MUSIC_PROVIDER, value.key).apply()
 
+    /** 定时唤醒汽车 App 刷新车辆数据。 */
+    var carAutoWakeEnabled: Boolean
+        get() = prefs.getBoolean(KEY_CAR_AUTO_WAKE, true)
+        set(value) = prefs.edit().putBoolean(KEY_CAR_AUTO_WAKE, value).apply()
+
     /** 已启用的汽车数据 App，可多选；未设置时默认启用已安装的汽车 App。 */
     var carProviders: Set<CarProvider>
         get() {
@@ -126,6 +131,7 @@ class BriefingPreferences(context: Context) {
         const val KEY_HEALTH_PROVIDER = "health_provider"
         const val KEY_MUSIC_PROVIDER = "music_provider"
         const val KEY_CAR_PROVIDERS = "car_providers"
+        const val KEY_CAR_AUTO_WAKE = "car_auto_wake_enabled"
         const val KEY_SCHEDULE_ENABLED = "schedule_enabled"
         const val KEY_BRIEFING_NOTIFICATIONS = "briefing_notifications_enabled"
         const val KEY_MORNING_TIME = "morning_time"

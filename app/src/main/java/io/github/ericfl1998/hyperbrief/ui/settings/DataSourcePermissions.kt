@@ -46,6 +46,7 @@ internal fun DataSourcePermissions(backdrop: Backdrop?) {
     val context = LocalContext.current
     var revision by remember { mutableIntStateOf(0) }
     val calendarLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { revision++ }
+    val locationLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { revision++ }
     val healthLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { revision++ }
     val owner = context as? LifecycleOwner
     DisposableEffect(owner) {
@@ -58,9 +59,26 @@ internal fun DataSourcePermissions(backdrop: Backdrop?) {
     var rootGranted by remember { mutableStateOf(prefs.rootGranted) }
     var rootRequesting by remember { mutableStateOf(false) }
     val calendarGranted = remember(revision) { context.checkSelfPermission(Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED }
+    val locationGranted = remember(revision) {
+        context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+            context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+    }
     val notificationGranted = remember(revision) { context.packageName in NotificationManagerCompat.getEnabledListenerPackages(context) }
     val healthGranted = remember(revision) { HealthConnectReader.permissions.count { context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED } }
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        PermissionRow(
+            "位置",
+            "定位 · ${if (locationGranted) "已授权" else "未授权"} · 用于获取当前位置和当地天气",
+            if (locationGranted) null else "授权",
+            backdrop
+        ) {
+            locationLauncher.launch(
+                arrayOf(
+                    Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION
+                )
+            )
+        }
         PermissionRow("日程", "系统日历 · ${if (calendarGranted) "已授权" else "未授权"}", if (calendarGranted) null else "授权", backdrop) {
             calendarLauncher.launch(Manifest.permission.READ_CALENDAR)
         }

@@ -58,6 +58,8 @@ import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import androidx.navigationevent.compose.rememberNavigationEventDispatcherOwner
 import io.github.ericfl1998.hyperbrief.data.model.*
 import io.github.ericfl1998.hyperbrief.BuildConfig
+import io.github.ericfl1998.hyperbrief.data.source.AlarmRefreshTrigger
+import io.github.ericfl1998.hyperbrief.data.source.BriefingForegroundState
 import io.github.ericfl1998.hyperbrief.data.source.BriefingScheduler
 import io.github.ericfl1998.hyperbrief.data.source.FocusNotificationPublisher
 import io.github.ericfl1998.hyperbrief.data.source.LocalTtsBridge
@@ -148,7 +150,6 @@ fun BriefingScreen(
     val deviceCache = remember { MijiaDeviceCache(context) }
     val ttsBridge = remember { XiaoAiTtsBridge(context) }
     val localTtsBridge = remember { LocalTtsBridge(context) }
-    var firstResume by remember { mutableStateOf(true) }
     var isSpeaking by remember { mutableStateOf(false) }
     val lifecycleOwner = context as? LifecycleOwner
     val listState = rememberLazyListState()
@@ -228,18 +229,28 @@ fun BriefingScreen(
 
     DisposableEffect(lifecycleOwner) {
         val owner = lifecycleOwner ?: return@DisposableEffect onDispose {}
+        viewModel.setScreenForeground(true)
+        BriefingForegroundState.isForeground = true
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                if (!firstResume) {
-                    viewModel.refresh()
-                } else {
-                    firstResume = false
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> {
+                    viewModel.setScreenForeground(true)
+                    BriefingForegroundState.isForeground = true
                 }
+                Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP -> {
+                    viewModel.setScreenForeground(false)
+                    BriefingForegroundState.isForeground = false
+                    // 离开前台后再在后台刷新，前台期间保持内容不变。
+                    AlarmRefreshTrigger.request(context, notify = false)
+                }
+                else -> {}
             }
         }
         owner.lifecycle.addObserver(observer)
         onDispose {
             owner.lifecycle.removeObserver(observer)
+            viewModel.setScreenForeground(false)
+            BriefingForegroundState.isForeground = false
             localTtsBridge.shutdown()
         }
     }

@@ -41,8 +41,11 @@ class BriefingViewModel @JvmOverloads constructor(
     private var allCards: List<BriefingCard> = _uiState.value.cards
 
     private val cachePrefs = application.getSharedPreferences(PreRenderCache.PREFS_NAME, Context.MODE_PRIVATE)
+    @Volatile
+    private var foreground = false
+
     private val cacheListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-        if (key == PreRenderCache.KEY_CACHE_JSON) {
+        if (key == PreRenderCache.KEY_CACHE_JSON && !foreground) {
             viewModelScope.launch {
                 val cached = repository.getCachedBriefing()
                 val visibility = loadVisibility()
@@ -62,7 +65,11 @@ class BriefingViewModel @JvmOverloads constructor(
 
     init {
         cachePrefs.registerOnSharedPreferenceChangeListener(cacheListener)
-        refresh()
+    }
+
+    /** 页面在前台时保持当前展示内容不变，避免后台刷新或重新进入时突然跳变。 */
+    fun setScreenForeground(value: Boolean) {
+        foreground = value
     }
 
     override fun onCleared() {

@@ -24,11 +24,19 @@ class PassiveBriefingRefreshService : JobService() {
         active[id] = scope.launch {
             var retry = false
             try {
-                refreshLock.withLock {
-                    RecommendationFeedbackStore(applicationContext).consolidateIfDue()
-                    BriefingRepository(applicationContext).refreshBriefing(notify = id == AlarmRefreshTrigger.REMINDER_JOB_ID)
+                if (BriefingForegroundState.isForeground) {
+                    Log.i("HyperBrief-Refresh", "Skip refresh job $id: briefing UI is in foreground")
+                } else {
+                    refreshLock.withLock {
+                        if (id == AlarmRefreshTrigger.CAR_WAKE_JOB_ID) {
+                            val woken = CarAppWakeManager(applicationContext).wakeAllAndKill()
+                            Log.i("HyperBrief-Refresh", "Car wake job woke $woken apps")
+                        }
+                        RecommendationFeedbackStore(applicationContext).consolidateIfDue()
+                        BriefingRepository(applicationContext).refreshBriefing(notify = id == AlarmRefreshTrigger.REMINDER_JOB_ID)
+                    }
+                    Log.i("HyperBrief-Refresh", "Refresh job $id completed")
                 }
-                Log.i("HyperBrief-Refresh", "Refresh job $id completed")
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {

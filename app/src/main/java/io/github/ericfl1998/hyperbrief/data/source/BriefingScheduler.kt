@@ -15,6 +15,7 @@ class BriefingScheduler(private val context: Context) {
 
     fun reschedule() {
         AlarmRefreshTrigger.ensurePeriodic(context)
+        AlarmRefreshTrigger.ensureCarWake(context)
         val prefs = BriefingPreferences(context)
         cancelAll()
         val now = System.currentTimeMillis()

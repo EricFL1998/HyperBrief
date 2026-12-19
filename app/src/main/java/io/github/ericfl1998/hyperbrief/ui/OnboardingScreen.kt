@@ -68,7 +68,7 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 
-private const val ONBOARDING_PAGE_COUNT = 4
+private const val ONBOARDING_PAGE_COUNT = 6
 
 /**
  * 首次启动的多页欢迎引导：欢迎 → 智能编排 → 生活互联 → 权限。
@@ -82,10 +82,8 @@ fun OnboardingScreen(onFinish: () -> Unit) {
     val scope = rememberCoroutineScope()
     val prefs = remember { BriefingPreferences(context) }
     var revision by remember { mutableIntStateOf(0) }
-    var stage by remember { mutableIntStateOf(0) }
     var rootGranted by remember { mutableStateOf(prefs.rootGranted) }
     var rootRequesting by remember { mutableStateOf(false) }
-    var rootRequestedOnLanding by remember { mutableStateOf(false) }
     val requestRoot: () -> Unit = {
         if (!rootRequesting) {
             scope.launch {
@@ -110,6 +108,10 @@ fun OnboardingScreen(onFinish: () -> Unit) {
     val calendarGranted = remember(revision) {
         context.checkSelfPermission(Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED
     }
+    val locationGranted = remember(revision) {
+        context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+            context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+    }
     val healthGrantedCount = remember(revision) {
         HealthConnectReader.permissions.count { context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
     }
@@ -123,34 +125,10 @@ fun OnboardingScreen(onFinish: () -> Unit) {
         batteryManager?.isIgnoringBatteryOptimizations(context.packageName) == true
     }
 
-    val notificationLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-        revision++
-        stage = 2
-    }
-    val calendarLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-        revision++
-        stage = 3
-    }
-    val healthLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-        revision++
-        stage = 4
-    }
-
-    LaunchedEffect(pagerState.currentPage) {
-        if (pagerState.currentPage == ONBOARDING_PAGE_COUNT - 1 && !rootRequestedOnLanding) {
-            rootRequestedOnLanding = true
-            requestRoot()
-        }
-    }
-
-    LaunchedEffect(stage) {
-        when (stage) {
-            1 -> if (notificationGranted) stage = 2 else notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-            2 -> if (calendarGranted) stage = 3 else calendarLauncher.launch(Manifest.permission.READ_CALENDAR)
-            3 -> if (healthGranted) stage = 4 else healthLauncher.launch(HealthConnectReader.permissions)
-            4 -> onFinish()
-        }
-    }
+    val notificationLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { revision++ }
+    val locationLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { revision++ }
+    val calendarLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { revision++ }
+    val healthLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { revision++ }
 
     Box(modifier = Modifier.fillMaxSize()) {
         BriefingBackground(
@@ -171,45 +149,124 @@ fun OnboardingScreen(onFinish: () -> Unit) {
                     0 -> WelcomePage(backdrop)
                     1 -> FeaturePage(
                         backdrop = backdrop,
-                        eyebrow = "01 · 智能编排",
+                        eyebrow = "01 · AI 智能编排",
                         title = "此刻最重要的事，由 AI 排好",
-                        subtitle = "模型会根据时间、出行、居家和天气场景动态调整卡片顺序。",
+                        subtitle = "决策引擎按时段、出行、居家、天气、座舱与健康信号，动态组合出今天的简报顺序。",
                         features = listOf(
-                            "动态卡片排序" to "快出门时把天气与通勤提前；到家后有待取快递时把快递顶上来",
-                            "本地模型 / 超级小爱" to "Qwen、MiMo 或云端小爱引擎，按场景与偏好实时决策",
-                            "健康与睡眠" to "支持小米、三星、OPPO、vivo 健康，包含步数、热量与睡眠分期",
+                            "先看什么由场景决定" to "快出门时天气与通勤提前；到家后有待取快递时把快递顶上来；异常天气、安全告警优先展示",
+                            "本地模型 / 超级小爱" to "内置 Qwen3.5 2B 本地模型，支持 MiMo 3B 与超级小爱云端自由切换，离线也能完成推理",
+                            "越用越懂你的偏好" to "点赞点踩、播放和阅读反馈每晚汇总为长期画像，跨模型共享，不会因为换模型重新开始",
                         ),
+                        footnote = "模型、偏好画像与简报缓存都保存在本机，不上传云端。",
                     )
                     2 -> FeaturePage(
                         backdrop = backdrop,
-                        eyebrow = "02 · 生活互联",
-                        title = "生活里的信息，一屏串起来",
-                        subtitle = "把分散在系统与第三方应用里的重要信息，整理成简洁的玻璃卡片。",
+                        eyebrow = "02 · 出行与座舱",
+                        title = "从出门到上车，都替你算好",
+                        subtitle = "把日程、行程、实时路况和车辆状态串成一条完整的出行链路。",
                         features = listOf(
-                            "出行与通勤" to "日程、火车、航班结合高德路况，给出从家出发的合适时间",
-                            "音乐与资讯" to "QQ音乐 / 网易云 / 酷狗与多源新闻，点赞点踩让推荐越用越懂你",
-                            "快递与智能家居" to "只展示未取快递，接入小爱建议物流与米家设备建议",
-                            "小米超级岛" to "出发前、日程前的智能提醒，与超级岛胶囊实时同步",
+                            "智能通勤与出发时间" to "结合高德实时路况与日程 / 火车 / 航班，算出从家出发的合适时间；赶车时把通勤卡排第一",
+                            "行程与目的地天气" to "火车、航班保留检票口 / 登机口与建议出发时间，自动补充目的地天气和穿衣建议",
+                            "多品牌车辆支持" to "小米汽车、比亚迪王朝、My BMW、理想汽车、小鹏汽车：电量、续航、充电、胎压、车内温度与用车建议",
                         ),
+                        footnote = "汽车数据优先通过 root 读取本地缓存，不向加固车厂 App 注入 Hook。",
+                        permissions = {
+                            OnboardingPermissionRow(
+                                title = "位置",
+                                subtitle = if (locationGranted) "已授权 · 用于获取当前位置和当地天气"
+                                else "用于获取当前位置、当地天气与通勤建议",
+                                granted = locationGranted,
+                                backdrop = backdrop,
+                                onAction = {
+                                    locationLauncher.launch(
+                                        arrayOf(
+                                            Manifest.permission.ACCESS_FINE_LOCATION,
+                                            Manifest.permission.ACCESS_COARSE_LOCATION
+                                        )
+                                    )
+                                },
+                            )
+                            OnboardingPermissionRow(
+                                title = "日程",
+                                subtitle = if (calendarGranted) "已授权 · 读取系统日历" else "用于展示即将到来的日程与出发建议",
+                                granted = calendarGranted,
+                                backdrop = backdrop,
+                                onAction = { calendarLauncher.launch(Manifest.permission.READ_CALENDAR) },
+                            )
+                            OnboardingPermissionRow(
+                                title = "Root 权限",
+                                subtitle = when {
+                                    rootGranted -> "已授权 · 读取小米汽车 / 比亚迪 / My BMW / 理想 / 小鹏车辆数据"
+                                    rootRequesting -> "等待 Root 授权…"
+                                    else -> "用于读取汽车 App 的车辆、胎压数据，并支持定时唤醒刷新"
+                                },
+                                granted = rootGranted,
+                                backdrop = backdrop,
+                                onAction = requestRoot,
+                            )
+                        },
                     )
-                    else -> PermissionsPage(
+                    3 -> FeaturePage(
                         backdrop = backdrop,
-                        notificationGranted = notificationGranted,
-                        calendarGranted = calendarGranted,
-                        healthApplicable = healthApplicable,
-                        healthGranted = healthGranted,
-                        healthGrantedCount = healthGrantedCount,
-                        listenerGranted = listenerGranted,
-                        batteryUnrestricted = batteryUnrestricted,
-                        rootGranted = rootGranted,
-                        rootRequesting = rootRequesting,
-                        onRequestRoot = requestRoot,
-                        onRequestNotification = { notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) },
-                        onRequestCalendar = { calendarLauncher.launch(Manifest.permission.READ_CALENDAR) },
-                        onRequestHealth = { healthLauncher.launch(HealthConnectReader.permissions) },
-                        onOpenListener = { context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) },
-                        onOpenBattery = { context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) },
+                        eyebrow = "03 · 健康与生活",
+                        title = "生活里的信息，一屏串起来",
+                        subtitle = "健康、音乐、新闻、快递与智能家居，都整理成简洁的玻璃卡片。",
+                        features = listOf(
+                            "健康与睡眠" to "支持小米运动健康、三星健康、OPPO 健康、vivo 健康，包含步数、热量、睡眠分期与运动记录",
+                            "音乐与新闻" to "QQ 音乐 / 网易云 / 酷狗 / 汽水音乐与多源新闻，结合压力与偏好推荐，点赞点踩实时反馈",
+                            "定位天气与预警" to "使用定位获取当前城市天气，异常天气自动生成预警卡片",
+                            "快递与米家" to "只展示未取快递；米家设备离线、低电量、故障、漏水等异常自动提醒",
+                        ),
+                        permissions = {
+                            if (healthApplicable) {
+                                OnboardingPermissionRow(
+                                    title = "健康数据",
+                                    subtitle = if (healthGranted) "已授权 · 步数、热量、睡眠分期与运动"
+                                    else "通过 Health Connect 读取 $healthGrantedCount/${HealthConnectReader.permissions.size} 项",
+                                    granted = healthGranted,
+                                    backdrop = backdrop,
+                                    onAction = { healthLauncher.launch(HealthConnectReader.permissions) },
+                                )
+                            }
+                            OnboardingPermissionRow(
+                                title = "通知使用权",
+                                subtitle = if (listenerGranted) "已授权 · 小爱建议、快递、音乐与米家提醒"
+                                else "用于读取小爱建议、快递物流、音乐和米家建议",
+                                granted = listenerGranted,
+                                backdrop = backdrop,
+                                onAction = { context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) },
+                            )
+                        },
                     )
+                    4 -> FeaturePage(
+                        backdrop = backdrop,
+                        eyebrow = "04 · 通知与桌面",
+                        title = "重要的事，在合适的时间出现",
+                        subtitle = "从超级岛通知到桌面小组件，随时查看简报，也可以锁屏直达。",
+                        features = listOf(
+                            "小米超级岛通知" to "简报内容直接进入超级通知，单行摘要不截断，支持朗读与「正在朗读」状态切换",
+                            "桌面小组件" to "2×2 / 4×2 / 4×4 三套玻璃组件、应用快捷方式与控制中心快捷开关",
+                            "锁屏直达与定时刷新" to "锁屏无需解锁即可打开简报；后台定时刷新，并定时唤醒汽车 App 更新数据后自动关闭",
+                        ),
+                        permissions = {
+                            OnboardingPermissionRow(
+                                title = "通知",
+                                subtitle = if (notificationGranted) "已授权 · 简报与出发提醒" else "用于发送简报与智能提醒",
+                                granted = notificationGranted,
+                                backdrop = backdrop,
+                                onAction = { notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) },
+                            )
+                            OnboardingPermissionRow(
+                                title = "后台保活",
+                                subtitle = if (batteryUnrestricted) "已设为不限制 · 后台定时刷新"
+                                else "将电池策略设为不限制，避免简报被系统清理",
+                                granted = batteryUnrestricted,
+                                backdrop = backdrop,
+                                onAction = { context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) },
+                            )
+                        },
+                    )
+                    5 -> ReadyPage(backdrop)
                 }
             }
 
@@ -290,25 +347,13 @@ fun OnboardingScreen(onFinish: () -> Unit) {
                     } else {
                         GlassPill(
                             backdrop = backdrop,
-                            onClick = onFinish,
-                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
-                        ) {
-                            Text(
-                                text = "稍后再说",
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = HyperBriefColors.TextSecondary,
-                            )
-                        }
-                        GlassPill(
-                            backdrop = backdrop,
                             modifier = Modifier.weight(1f),
-                            onClick = { if (stage == 0) stage = 1 },
+                            onClick = onFinish,
                             contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
                             tint = HyperBriefColors.EmeraldGreen.copy(alpha = 0.18f),
                         ) {
                             Text(
-                                text = if (stage in 1..3) "正在请求权限…" else "授权并开始",
+                                text = "开始使用",
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = HyperBriefColors.TextPrimary,
@@ -359,13 +404,18 @@ private fun WelcomePage(backdrop: Backdrop?) {
             textAlign = TextAlign.Center,
         )
         Text(
-            text = "三星 Now Brief 式智能简报，由 AI 根据你的日程、健康、出行、快递、音乐与资讯实时编排。",
+            text = "三星 Now Brief 式 AI 智能简报，把日程、出行、健康、座舱、快递、音乐与资讯编排成一张随时可看的玻璃卡片。",
             fontSize = 13.sp,
             lineHeight = 19.sp,
             color = HyperBriefColors.TextSecondary,
             textAlign = TextAlign.Center,
             modifier = Modifier.padding(horizontal = 8.dp),
         )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            WelcomeTag("AI 动态排序")
+            WelcomeTag("本地模型")
+            WelcomeTag("超级岛通知")
+        }
         Spacer(modifier = Modifier.height(2.dp))
         OnboardingPreviewCard(backdrop)
     }
@@ -378,6 +428,8 @@ private fun FeaturePage(
     title: String,
     subtitle: String,
     features: List<Pair<String, String>>,
+    footnote: String? = null,
+    permissions: (@Composable () -> Unit)? = null,
 ) {
     OnboardingPageContainer {
         Spacer(modifier = Modifier.height(14.dp))
@@ -426,39 +478,48 @@ private fun FeaturePage(
                 }
             }
         }
+        if (!footnote.isNullOrBlank()) {
+            Text(
+                text = footnote,
+                fontSize = 11.sp,
+                lineHeight = 17.sp,
+                color = HyperBriefColors.TextTertiary,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(horizontal = 10.dp),
+            )
+        }
+        if (permissions != null) {
+            Text(
+                text = "相关权限",
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = HyperBriefColors.TextPrimary,
+                modifier = Modifier.fillMaxWidth().padding(start = 4.dp),
+            )
+            HyperBriefGlassCard(
+                backdrop = backdrop,
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(13.dp),
+            ) {
+                permissions()
+            }
+        }
     }
 }
 
 @Composable
-private fun PermissionsPage(
-    backdrop: Backdrop?,
-    notificationGranted: Boolean,
-    calendarGranted: Boolean,
-    healthApplicable: Boolean,
-    healthGranted: Boolean,
-    healthGrantedCount: Int,
-    listenerGranted: Boolean,
-    batteryUnrestricted: Boolean,
-    rootGranted: Boolean,
-    rootRequesting: Boolean,
-    onRequestRoot: () -> Unit,
-    onRequestNotification: () -> Unit,
-    onRequestCalendar: () -> Unit,
-    onRequestHealth: () -> Unit,
-    onOpenListener: () -> Unit,
-    onOpenBattery: () -> Unit,
-) {
+private fun ReadyPage(backdrop: Backdrop?) {
     OnboardingPageContainer {
         Spacer(modifier = Modifier.height(12.dp))
         Text(
-            text = "03 · 最后一步",
+            text = "05 · 准备就绪",
             fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold,
             color = HyperBriefColors.EmeraldGreen,
             letterSpacing = 1.sp,
         )
         Text(
-            text = "开启完整体验",
+            text = "开始你的智能简报",
             fontSize = 26.sp,
             lineHeight = 33.sp,
             fontWeight = FontWeight.SemiBold,
@@ -466,7 +527,7 @@ private fun PermissionsPage(
             textAlign = TextAlign.Center,
         )
         Text(
-            text = "授予以下权限后，HyperBrief 才能读取日程、健康和通知建议，并持续在后台刷新。",
+            text = "权限已经在对应的特色页按需申请，没开启的也可以稍后在设置里逐项补充。",
             fontSize = 13.sp,
             lineHeight = 19.sp,
             color = HyperBriefColors.TextSecondary,
@@ -475,7 +536,8 @@ private fun PermissionsPage(
 
         HyperBriefGlassCard(
             backdrop = backdrop,
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
                 text = "LSPosed 提示",
@@ -483,7 +545,6 @@ private fun PermissionsPage(
                 fontWeight = FontWeight.SemiBold,
                 color = HyperBriefColors.TextPrimary,
             )
-            Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = "首次使用请在 LSPosed 中启用 HyperBrief 模块并勾选作用域，然后重启系统界面、智能助理、超级小爱等相关应用。",
                 fontSize = 12.sp,
@@ -495,60 +556,33 @@ private fun PermissionsPage(
         HyperBriefGlassCard(
             backdrop = backdrop,
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(13.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            OnboardingPermissionRow(
-                title = "通知",
-                subtitle = if (notificationGranted) "已授权 · 简报与出发提醒" else "用于发送简报与智能提醒",
-                granted = notificationGranted,
-                backdrop = backdrop,
-                onAction = onRequestNotification,
+            Text(
+                text = "使用小贴士",
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = HyperBriefColors.TextPrimary,
             )
-            OnboardingPermissionRow(
-                title = "日程",
-                subtitle = if (calendarGranted) "已授权 · 读取系统日历" else "用于展示即将到来的日程与出发建议",
-                granted = calendarGranted,
-                backdrop = backdrop,
-                onAction = onRequestCalendar,
-            )
-            if (healthApplicable) {
-                OnboardingPermissionRow(
-                    title = "健康数据",
-                    subtitle = if (healthGranted) "已授权 · 步数、热量与睡眠"
-                    else "通过 Health Connect 读取 $healthGrantedCount/${HealthConnectReader.permissions.size} 项",
-                    granted = healthGranted,
-                    backdrop = backdrop,
-                    onAction = onRequestHealth,
-                )
-            }
-            OnboardingPermissionRow(
-                title = "Root 权限",
-                subtitle = when {
-                    rootGranted -> "已授权 · 读取小米汽车 / 比亚迪车辆数据"
-                    rootRequesting -> "等待 Root 授权…"
-                    else -> "用于读取小米汽车 / 比亚迪 App 的车辆与胎压数据"
-                },
-                granted = rootGranted,
-                backdrop = backdrop,
-                onAction = onRequestRoot,
-            )
-            OnboardingPermissionRow(
-                title = "通知使用权",
-                subtitle = if (listenerGranted) "已授权 · 小爱建议、快递、音乐与米家提醒"
-                else "用于读取小爱建议、快递物流、音乐和米家建议",
-                granted = listenerGranted,
-                backdrop = backdrop,
-                onAction = onOpenListener,
-            )
-            OnboardingPermissionRow(
-                title = "后台保活",
-                subtitle = if (batteryUnrestricted) "已设为不限制 · 后台定时刷新"
-                else "将电池策略设为不限制，避免简报被系统清理",
-                granted = batteryUnrestricted,
-                backdrop = backdrop,
-                onAction = onOpenBattery,
+            Text(
+                text = "简报会在后台定时刷新，打开 App 时不会打断当前内容；下拉即可手动刷新。汽车数据可通过定时唤醒汽车 App 保持更新。",
+                fontSize = 12.sp,
+                lineHeight = 18.sp,
+                color = HyperBriefColors.TextSecondary,
             )
         }
+    }
+}
+
+@Composable
+private fun WelcomeTag(text: String) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(999.dp))
+            .background(HyperBriefColors.NestedBoxBackground)
+            .padding(horizontal = 11.dp, vertical = 6.dp),
+    ) {
+        Text(text = text, fontSize = 11.sp, fontWeight = FontWeight.Medium, color = HyperBriefColors.TextSecondary)
     }
 }
 

@@ -339,7 +339,10 @@ class WeatherProviderClient(
     private val weatherFetcher: (XiaomiWeatherCity) -> WeatherData? = XiaomiWeatherApi::weather,
     private val ipCityResolver: () -> String? = XiaomiWeatherApi::ipCity,
     private val cityResolver: (String) -> XiaomiWeatherCity? = XiaomiWeatherApi::citySearch,
-    private val dayWeatherFetcher: (XiaomiWeatherCity, Int) -> WeatherData? = XiaomiWeatherApi::weatherForDay
+    private val dayWeatherFetcher: (XiaomiWeatherCity, Int) -> WeatherData? = XiaomiWeatherApi::weatherForDay,
+    private val locationResolver: () -> DeviceLocation? = {
+        runCatching { DeviceLocationProvider(context).getLocation() }.getOrNull()
+    }
 ) {
 
     private val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -371,10 +374,16 @@ class WeatherProviderClient(
             city.takeIf { it.locationKey.isNotBlank() && it.latitude.isNotBlank() && it.longitude.isNotBlank() }
         }.getOrNull()
         val savedAt = prefs.getLong(KEY_CITY_TIME, 0L)
-        if (saved != null && now - savedAt in 0..CITY_TTL_MS) return saved
+        val deviceLocation = runCatching { locationResolver() }.getOrNull()
+        val locatedCity = deviceLocation?.city?.trim().orEmpty()
+        val sameLocatedCity = locatedCity.isBlank() || saved?.name?.let { cityMatches(it, locatedCity) } == true
+        if (saved != null && now - savedAt in 0..CITY_TTL_MS && sameLocatedCity) return saved
 
-        val cityName = ipCityResolver()
-        val found = cityName?.let { cityResolver(it) }
+        val found = locatedCity.takeIf { it.isNotBlank() }?.let { cityResolver(it) }
+            ?: run {
+                val ipCity = ipCityResolver().orEmpty().trim()
+                if (ipCity.isNotBlank() && !cityMatches(ipCity, locatedCity)) cityResolver(ipCity) else null
+            }
         if (found != null) {
             prefs.edit().putString(KEY_CITY, JSONObject().apply {
                 put("name", found.name)
@@ -385,6 +394,14 @@ class WeatherProviderClient(
             return found
         }
         return saved
+    }
+
+    private fun cityMatches(savedName: String, locatedCity: String): Boolean {
+        val first = savedName.trim().removeSuffix("市")
+        val second = locatedCity.trim().removeSuffix("市")
+        if (first.isBlank() || second.isBlank()) return false
+        return first == second || (first.length >= 2 && second.contains(first.take(2))) ||
+            (second.length >= 2 && first.contains(second.take(2)))
     }
 
     fun getDestinationWeather(
