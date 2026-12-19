@@ -386,7 +386,11 @@ internal data class FocusNotificationPayload(
             val first = alerts.first()
             val device = first.deviceName.ifBlank { "米家设备" }.take(16)
             val more = if (alerts.size > 1) "，共 ${alerts.size} 台设备" else ""
-            val summary = listOf(first.issue.trim().take(60), first.detail.trim().take(40))
+            val summary = listOf(
+                first.issue.trim().take(42),
+                card.contextHint.takeIf { it.isNotBlank() }?.take(60)
+                    ?: listOf(first.detail.trim().take(40)).joinToString("")
+            )
                 .filter { it.isNotBlank() }
                 .joinToString("，")
                 .ifBlank { "设备状态异常，请打开米家处理" }

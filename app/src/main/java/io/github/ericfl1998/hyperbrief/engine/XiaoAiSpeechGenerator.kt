@@ -356,7 +356,12 @@ class XiaoAiSpeechGenerator {
         is MijiaAbnormalCard -> card.alerts.firstOrNull()?.let { alert ->
             val device = alert.deviceName.ifBlank { "米家设备" }
             val issue = alert.issue.ifBlank { alert.detail }
-            "米家设备异常：${device}${if (issue.isNotBlank()) "，${issue.take(36)}" else ""}，请及时处理。"
+            val hint = card.contextHint.trim().takeIf { it.isNotBlank() }
+            if (hint != null) {
+                "米家设备异常：${device}${if (issue.isNotBlank()) "，${issue.take(36)}" else ""}。$hint"
+            } else {
+                "米家设备异常：${device}${if (issue.isNotBlank()) "，${issue.take(36)}" else ""}，请及时处理。"
+            }
         }
         is MusicCard -> card.data.takeIf { it.source != MusicSource.ENTRY && it.songTitle.isNotBlank() }?.let {
             val artist = it.artist.takeIf(String::isNotBlank)?.let { name -> "$name 的" }.orEmpty()

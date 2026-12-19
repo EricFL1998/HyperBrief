@@ -55,6 +55,63 @@ class BriefingCombinationAdvisorTest {
     }
 
     @Test
+    fun `low battery lock before leaving suggests buying batteries`() {
+        val now = time(8)
+        val cards = listOf<BriefingCard>(
+            MijiaAbnormalCard(alerts = listOf(MijiaDeviceAlert(deviceId = "lock", deviceName = "智能门锁", issue = "电量不足 10%"))),
+            CommuteCard(
+                id = "commute_work",
+                data = CommuteData(durationMinutes = 25, routeName = "家 → 公司", condition = "缓行"),
+                purpose = "去公司",
+                targetId = "work",
+                targetTime = now + 40 * 60_000L,
+                leaveByTime = now + 10 * 60_000L
+            )
+        )
+        val situation = BriefingSituation.from(cards, now)
+        val hint = BriefingCombinationAdvisor.mijiaSmartHint(
+            cards.filterIsInstance<MijiaAbnormalCard>().flatMap { it.alerts }, null, emptyList(), situation
+        )
+        assertTrue(hint.contains("门锁") && hint.contains("买门锁电池"))
+        assertTrue(situation.combinationSignals.any { it.contains("设备低电量 + 即将出门") && it.contains("买") })
+    }
+
+    @Test
+    fun `abnormal weather and purifier fault combine with going out`() {
+        val now = time(8)
+        val weather = WeatherAlertCard(
+            data = WeatherData(city = "宁波", condition = "暴雨", temp = 12, aqi = 180),
+            alerts = listOf("暴雨", "空气污染")
+        )
+        val cards = listOf<BriefingCard>(
+            weather,
+            MijiaAbnormalCard(alerts = listOf(MijiaDeviceAlert(deviceName = "空气净化器", issue = "滤芯即将用尽"))),
+            CommuteCard(
+                id = "commute_work",
+                data = CommuteData(durationMinutes = 25, routeName = "家 → 公司", condition = "拥堵"),
+                targetId = "work",
+                targetTime = now + 45 * 60_000L,
+                leaveByTime = now + 15 * 60_000L
+            )
+        )
+        val situation = BriefingSituation.from(cards, now)
+        val signals = situation.combinationSignals.joinToString("\n")
+        assertTrue(signals.contains("异常天气（降雨/雷电/台风）+ 即将出门"))
+        assertTrue(signals.contains("雾霾/污染 + 空气净化设备异常"))
+        assertTrue(signals.contains("滤芯/耗材即将用尽 + 即将出门"))
+    }
+
+    @Test
+    fun `security device alert is always urgent`() {
+        val now = time(20)
+        val alert = MijiaDeviceAlert(deviceName = "厨房烟雾报警器", issue = "烟雾报警")
+        val situation = BriefingSituation.from(listOf<BriefingCard>(MijiaAbnormalCard(alerts = listOf(alert))), now)
+        val hint = BriefingCombinationAdvisor.mijiaSmartHint(listOf(alert), null, emptyList(), situation)
+        assertTrue(hint.contains("立即") || hint.contains("安全"))
+        assertTrue(situation.combinationSignals.any { it.contains("居家安全异常") })
+    }
+
+    @Test
     fun `high stress at night suggests calming content`() {
         val now = time(22)
         val cards = listOf<BriefingCard>(

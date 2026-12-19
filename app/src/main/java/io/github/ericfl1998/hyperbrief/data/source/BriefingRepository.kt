@@ -321,7 +321,7 @@ class BriefingRepository(
         } else {
             CarClimateAdvisor.applyFallback(finalCards, now)
         }
-        val finalCardsWithContext = applyContextHints(finalCardsWithClimate, situation)
+        val finalCardsWithContext = applyContextHints(finalCardsWithClimate, situation, weatherData, weatherAlarms)
         val modelSpeech = aiPlan?.speech?.takeIf { it.isNotBlank() }
             ?.let { speechGenerator.normalizeModelSpeech(it) }
             ?.takeIf { it.isNotBlank() }
@@ -406,22 +406,35 @@ class BriefingRepository(
             preferences.isCardVisible(BriefingPreferences.CARD_CAR)
     }
 
-    private fun applyContextHints(cards: List<BriefingCard>, situation: BriefingSituation): List<BriefingCard> {
-        if (cards.none { it is CarCard }) return cards
+    private fun applyContextHints(
+        cards: List<BriefingCard>,
+        situation: BriefingSituation,
+        weather: WeatherData?,
+        weatherAlerts: List<String>
+    ): List<BriefingCard> {
+        if (cards.none { it is CarCard || it is MijiaAbnormalCard }) return cards
         return cards.map { card ->
-            if (card !is CarCard) return@map card
-            val assessment = SmartCarAdvisor.assess(card.data)
-            val charging = card.data.chargeState?.let { it > 0 } == true
-            val battery = card.data.batteryPercent?.let { "电量 $it%" }
-            val hint = when {
-                situation.atHome && assessment.isAlert && !charging ->
-                    listOfNotNull(battery, "快到家了，建议到家后尽快充电").joinToString("，") + "。"
-                situation.leavingSoon && assessment.isAlert && !charging ->
-                    listOfNotNull(battery, "即将出发，建议出发前充电或确认续航").joinToString("，") + "。"
-                situation.atHome && charging -> "正在充电，到家后继续补能即可。"
-                else -> ""
+            when (card) {
+                is CarCard -> {
+                    val assessment = SmartCarAdvisor.assess(card.data)
+                    val charging = card.data.chargeState?.let { it > 0 } == true
+                    val battery = card.data.batteryPercent?.let { "电量 $it%" }
+                    val hint = when {
+                        situation.atHome && assessment.isAlert && !charging ->
+                            listOfNotNull(battery, "快到家了，建议到家后尽快充电").joinToString("，") + "。"
+                        situation.leavingSoon && assessment.isAlert && !charging ->
+                            listOfNotNull(battery, "即将出发，建议出发前充电或确认续航").joinToString("，") + "。"
+                        situation.atHome && charging -> "正在充电，到家后继续补能即可。"
+                        else -> ""
+                    }
+                    if (hint.isBlank() || card.contextHint == hint) card else card.copy(contextHint = hint)
+                }
+                is MijiaAbnormalCard -> {
+                    val hint = BriefingCombinationAdvisor.mijiaSmartHint(card.alerts, weather, weatherAlerts, situation)
+                    if (hint.isBlank() || card.contextHint == hint) card else card.copy(contextHint = hint)
+                }
+                else -> card
             }
-            if (hint.isBlank() || card.contextHint == hint) card else card.copy(contextHint = hint)
         }
     }
 

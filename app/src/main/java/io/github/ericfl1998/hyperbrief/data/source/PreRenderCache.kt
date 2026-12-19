@@ -171,6 +171,7 @@ class PreRenderCache(context: Context) {
             is MijiaAbnormalCard -> obj.apply {
                 put("type", "mijia_abnormal")
                 put("id", card.id)
+                if (card.contextHint.isNotBlank()) put("contextHint", card.contextHint)
                 put("alerts", JSONArray(card.alerts.map { alert ->
                     JSONObject().apply {
                         put("deviceId", alert.deviceId)
@@ -438,6 +439,7 @@ class PreRenderCache(context: Context) {
             )
             "mijia_abnormal" -> MijiaAbnormalCard(
                 id = id,
+                contextHint = obj.optString("contextHint"),
                 alerts = runCatching {
                     val array = obj.optJSONArray("alerts") ?: return@runCatching emptyList()
                     (0 until array.length()).mapNotNull { index ->

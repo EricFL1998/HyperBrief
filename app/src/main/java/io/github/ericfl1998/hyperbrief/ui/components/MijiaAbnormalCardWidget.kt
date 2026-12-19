@@ -156,6 +156,26 @@ fun MijiaAbnormalCardWidget(
             }
         }
 
+        if (card.contextHint.isNotBlank()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(HyperBriefColors.RingOrange.copy(alpha = 0.10f))
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+            ) {
+                Text(
+                    text = card.contextHint,
+                    fontSize = 12.sp,
+                    lineHeight = 17.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = HyperBriefColors.RingOrange,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+
         Text(
             text = "点击打开米家处理",
             fontSize = 11.sp,

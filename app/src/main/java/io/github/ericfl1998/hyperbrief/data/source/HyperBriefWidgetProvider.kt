@@ -371,7 +371,8 @@ class HyperBriefWidgetProvider : BaseHyperBriefWidgetProvider(HyperBriefWidgetSi
                     "米家设备异常",
                     "${alert.deviceName.ifBlank { "米家设备" }} ${alert.issue}".trim().take(36),
                     listOfNotNull(
-                        alert.detail.takeIf { it.isNotBlank() }?.take(28),
+                        card.contextHint.takeIf { it.isNotBlank() }?.take(28)
+                            ?: alert.detail.takeIf { it.isNotBlank() }?.take(28),
                         "点击打开米家处理"
                     ).joinToString(" · ")
                 )

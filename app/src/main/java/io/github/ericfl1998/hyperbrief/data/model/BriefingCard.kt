@@ -132,7 +132,8 @@ data class MijiaDeviceAlert(
 
 data class MijiaAbnormalCard(
     override val id: String = "mijia_abnormal",
-    val alerts: List<MijiaDeviceAlert> = emptyList()
+    val alerts: List<MijiaDeviceAlert> = emptyList(),
+    val contextHint: String = ""
 ) : BriefingCard
 
 data class MusicCard(
