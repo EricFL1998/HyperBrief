@@ -198,7 +198,7 @@ fun OnboardingScreen(onFinish: () -> Unit) {
                                 subtitle = when {
                                     rootGranted -> "已授权 · 读取小米汽车 / 比亚迪 / My BMW / 理想 / 小鹏车辆数据"
                                     rootRequesting -> "等待 Root 授权…"
-                                    else -> "用于读取汽车 App 的车辆、胎压数据，并支持定时唤醒刷新"
+                                    else -> "用于读取汽车 App 的车辆与胎压数据"
                                 },
                                 granted = rootGranted,
                                 backdrop = backdrop,
@@ -246,7 +246,7 @@ fun OnboardingScreen(onFinish: () -> Unit) {
                         features = listOf(
                             "小米超级岛通知" to "简报内容直接进入超级通知，单行摘要不截断，支持朗读与「正在朗读」状态切换",
                             "桌面小组件" to "2×2 / 4×2 / 4×4 三套玻璃组件、应用快捷方式与控制中心快捷开关",
-                            "锁屏直达与定时刷新" to "锁屏无需解锁即可打开简报；后台定时刷新，并定时唤醒汽车 App 更新数据后自动关闭",
+                            "锁屏直达与定时刷新" to "锁屏无需解锁即可打开简报；后台定时刷新，离开前台后自动更新简报",
                         ),
                         permissions = {
                             OnboardingPermissionRow(
@@ -565,7 +565,7 @@ private fun ReadyPage(backdrop: Backdrop?) {
                 color = HyperBriefColors.TextPrimary,
             )
             Text(
-                text = "简报会在后台定时刷新，打开 App 时不会打断当前内容；下拉即可手动刷新。汽车数据可通过定时唤醒汽车 App 保持更新。",
+                text = "简报会在后台定时刷新，打开 App 时不会打断当前内容；下拉即可手动刷新。",
                 fontSize = 12.sp,
                 lineHeight = 18.sp,
                 color = HyperBriefColors.TextSecondary,

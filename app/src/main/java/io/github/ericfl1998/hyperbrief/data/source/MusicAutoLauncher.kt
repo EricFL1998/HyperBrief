@@ -1,7 +1,6 @@
 package io.github.ericfl1998.hyperbrief.data.source
 
 import android.content.Context
-import android.content.Intent
 
 /**
  * 当所选音乐 App 今天还没有回传推荐数据时，自动拉起对应 App 触发 hook 采集，
@@ -16,11 +15,16 @@ internal class MusicAutoLauncher(context: Context) {
         val last = prefs.getLong(key, 0L)
         if (last > 0L && now >= last && now - last < COOLDOWN_MS) return false
         val packageName = ServiceProviderDetector.installedPackage(appContext, provider.packages) ?: return false
-        val intent = appContext.packageManager.getLaunchIntentForPackage(packageName) ?: return false
-        val launched = runCatching {
-            appContext.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        }.isSuccess
-        if (launched) prefs.edit().putLong(key, now).apply()
+        val launched = BackgroundAppLauncher.launch(appContext, packageName)
+        if (launched) {
+            prefs.edit().putLong(key, now).apply()
+            Thread {
+                runCatching {
+                    Thread.sleep(400L)
+                    BackgroundAppLauncher.minimizeIfForeground(packageName)
+                }
+            }.apply { isDaemon = true }.start()
+        }
         return launched
     }
 

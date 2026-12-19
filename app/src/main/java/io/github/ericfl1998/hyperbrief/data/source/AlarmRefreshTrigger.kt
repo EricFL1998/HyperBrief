@@ -12,10 +12,8 @@ internal object AlarmRefreshTrigger {
     const val REMINDER_JOB_ID = 5422
     const val PERIODIC_JOB_ID = 5423
     const val CAR_REFRESH_JOB_ID = 5424
-    const val CAR_WAKE_JOB_ID = 5425
+    private const val LEGACY_CAR_WAKE_JOB_ID = 5425
     private const val PERIOD_MS = 30 * 60_000L
-    private const val CAR_WAKE_PERIOD_MS = 60 * 60_000L
-    private const val CAR_WAKE_FLEX_MS = 15 * 60_000L
     private const val PASSIVE_INTERVAL_MS = 120_000L
     private var lastPassiveRefresh = 0L
     private val running = mutableSetOf<Int>()
@@ -24,25 +22,10 @@ internal object AlarmRefreshTrigger {
     @Synchronized
     fun ensurePeriodic(context: Context) {
         val scheduler = context.getSystemService(JobScheduler::class.java) ?: return
+        scheduler.cancel(LEGACY_CAR_WAKE_JOB_ID)
         if (scheduler.getPendingJob(PERIODIC_JOB_ID) != null) return
         schedule(scheduler, builder(context, PERIODIC_JOB_ID)
             .setPeriodic(PERIOD_MS, 10 * 60_000L)
-            .build())
-    }
-
-    @Synchronized
-    fun ensureCarWake(context: Context) {
-        val appContext = context.applicationContext ?: context
-        val scheduler = appContext.getSystemService(JobScheduler::class.java) ?: return
-        val prefs = BriefingPreferences(appContext)
-        val hasProviders = prefs.carProviders.any { ServiceProviderDetector.isInstalled(appContext, it.packages) }
-        if (!prefs.carAutoWakeEnabled || !hasProviders) {
-            scheduler.cancel(CAR_WAKE_JOB_ID)
-            return
-        }
-        if (scheduler.getPendingJob(CAR_WAKE_JOB_ID) != null) return
-        schedule(scheduler, builder(appContext, CAR_WAKE_JOB_ID)
-            .setPeriodic(CAR_WAKE_PERIOD_MS, CAR_WAKE_FLEX_MS)
             .build())
     }
 

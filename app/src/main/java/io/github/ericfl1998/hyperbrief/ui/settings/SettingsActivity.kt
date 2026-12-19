@@ -134,7 +134,6 @@ fun SettingsScreen(onBack: () -> Unit) {
     var enabledCarProviders by remember {
         mutableStateOf(prefs.carProviders.filter { it in installedCarProviders }.toSet())
     }
-    var carAutoWakeEnabled by remember { mutableStateOf(prefs.carAutoWakeEnabled) }
     LaunchedEffect(Unit) {
         val saved = prefs.carProviders
         val sanitized = saved.filter { it in installedCarProviders }.toSet()
@@ -369,16 +368,6 @@ fun SettingsScreen(onBack: () -> Unit) {
                                     lineHeight = 18.sp,
                                     color = HyperBriefColors.TextSecondary,
                                 )
-                                SettingSwitchRow(
-                                    title = "定时唤醒汽车 App",
-                                    subtitle = "每小时唤醒所选汽车 App 刷新数据，随后自动关闭（需要 root）",
-                                    checked = carAutoWakeEnabled,
-                                    onCheckedChange = { checked ->
-                                        carAutoWakeEnabled = checked
-                                        prefs.carAutoWakeEnabled = checked
-                                        AlarmRefreshTrigger.ensureCarWake(context)
-                                    },
-                                )
                                 CarProvider.entries.forEach { provider ->
                                     val installedPackage = installedCarPackages[provider]
                                     val installed = installedPackage != null
@@ -401,7 +390,6 @@ fun SettingsScreen(onBack: () -> Unit) {
                                             }
                                             enabledCarProviders = next
                                             prefs.carProviders = next
-                                            AlarmRefreshTrigger.ensureCarWake(context)
                                             AlarmRefreshTrigger.request(context, notify = false)
                                         },
                                     )
