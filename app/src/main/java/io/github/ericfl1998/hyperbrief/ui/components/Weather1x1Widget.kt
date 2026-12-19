@@ -168,7 +168,7 @@ fun Weather1x1Widget(
 }
 
 @Composable
-private fun WeatherGlyph(
+internal fun WeatherGlyph(
     condition: String,
     modifier: Modifier = Modifier,
 ) {

@@ -16,6 +16,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -28,11 +30,16 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
+import io.github.ericfl1998.hyperbrief.data.source.BriefingPreferences
 import io.github.ericfl1998.hyperbrief.data.source.HealthConnectReader
+import io.github.ericfl1998.hyperbrief.data.source.RootAccess
 import io.github.ericfl1998.hyperbrief.ui.components.GlassPill
 import io.github.ericfl1998.hyperbrief.ui.theme.HyperBriefColors
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.Backdrop
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 internal fun DataSourcePermissions(backdrop: Backdrop?) {
@@ -46,6 +53,10 @@ internal fun DataSourcePermissions(backdrop: Backdrop?) {
         owner?.lifecycle?.addObserver(observer)
         onDispose { owner?.lifecycle?.removeObserver(observer) }
     }
+    val prefs = remember { BriefingPreferences(context) }
+    val scope = rememberCoroutineScope()
+    var rootGranted by remember { mutableStateOf(prefs.rootGranted) }
+    var rootRequesting by remember { mutableStateOf(false) }
     val calendarGranted = remember(revision) { context.checkSelfPermission(Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED }
     val notificationGranted = remember(revision) { context.packageName in NotificationManagerCompat.getEnabledListenerPackages(context) }
     val healthGranted = remember(revision) { HealthConnectReader.permissions.count { context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED } }
@@ -60,6 +71,18 @@ internal fun DataSourcePermissions(backdrop: Backdrop?) {
         }
         PermissionRow("音乐、资讯和设备建议", "通知使用权 · ${if (notificationGranted) "已授权" else "未授权"}", "管理", backdrop) {
             context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+        }
+        PermissionRow(
+            "Root 权限",
+            if (rootRequesting) "等待 Root 授权…" else "读取小米汽车 / 比亚迪 App 车辆数据 · ${if (rootGranted) "已授权" else "未授权"}",
+            if (rootRequesting) null else if (rootGranted) "重新授权" else "授权",
+            backdrop
+        ) {
+            scope.launch {
+                rootRequesting = true
+                rootGranted = withContext(Dispatchers.IO) { RootAccess.request(context) }
+                rootRequesting = false
+            }
         }
     }
 }

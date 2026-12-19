@@ -68,7 +68,7 @@ class JourneyClassifierTest {
             TrainCard(id = "train_G1", trainNo = "G1", depTime = now + 90 * 60_000L, fromStation = "上海", toStation = "杭州", checkInGate = "3A"),
             FlightCard(id = "flight_MU1", flightNo = "MU1", depTime = now + 3 * 60 * 60_000L, depAirport = "虹桥", arrAirport = "北京", boardingGate = "B12")
         )
-        val prompt = BriefingAiPlanner.buildCardPrompt(cards, 0, TimeSlot.MORNING, now)
+        val prompt = BriefingAiPlanner.buildPrompt(cards, TimeSlot.MORNING, now)
         assertTrue(prompt.contains("驾车通勤"))
         assertTrue(prompt.contains("火车 G1"))
         assertTrue(prompt.contains("提前 25 分钟到站"))

@@ -39,21 +39,23 @@ internal object BriefingAiPlanner {
         val articles = JSONArray(news.mapIndexed { index, article -> JSONObject().put("id", "n$index")
             .put("title", article.title.take(140)).put("source", article.source).put("minutesAgo", (now - article.publishedAt) / 60_000L) })
         val preferences = RecommendationFeedback.promptHistory(feedback)
+        val scene = scenePrompt(cards, slot, now, situation)
         return """
             你是个人简报 AI 决策引擎。现在 ${Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault()).toLocalDateTime()}，时段 $slot。
             ${BriefingDecisionPolicy.timeFocus(slot, now)}
             卡片排序必须由你根据下方场景信号动态决定，cards 数组的顺序就是最终展示顺序。
             ${BriefingDecisionPolicy.globalRules()}
             ${requiredCardInstruction(cards)}
+            场景与独立信号=$scene
             ${situation.promptText(now)}
-            只返回 JSON 对象，字段 cards、music、news 是按优先级排列的字符串 ID 数组，carClimate 取 heat/cool/none，speech 是一段自然口语化的中文生活播报。示例结构：{"cards":["c0","c1"],"music":["m0","m1"],"news":["n0"],"carClimate":"none","speech":"你有 1 个中通快递在路上，明天 18:50 还要去看电影，记得留意时间。"}。未选择音乐或新闻卡片时对应数组为空。
+            只返回 JSON 对象，字段 cards、music、news 是按优先级排列的字符串 ID 数组，carClimate 取 heat/cool/none，advices 是可选对象（仅给需要行动建议的卡片写，例如 {"c0":{"advice":"不超过40字的可执行建议","urgency":"low|normal|high|critical"}}），speech 是一段自然口语化的中文生活播报。示例结构：{"cards":["c0","c1"],"music":["m0","m1"],"news":["n0"],"carClimate":"none","advices":{"c0":{"advice":"出门记得带伞","urgency":"normal"}},"speech":"你有 1 个中通快递在路上，明天 18:50 还要去看电影，记得留意时间。"}。未选择音乐或新闻卡片时对应数组为空。
+            advices 要求：只对需要行动的卡片给建议，必须基于场景信号与卡片数据组合判断，禁止编造 signals 中不存在的信息，禁止输出设备控制指令；安全类异常 urgency 用 critical，其余用 low/normal/high。
             播报要求：像朋友提醒一样自然口语，最多 2 到 3 句、不超过 90 字；结合当前场景只简述最重要且即将发生的事，不要逐条复述所有卡片，不出现“卡片”“日程卡片”“快递动态”等标签词、列表符号或“置顶”，不要编造候选里没有的内容。快递状态必须严格依据原文：只有明确到达驿站/快递柜/待取件时才能说“到了/去取”，否则只能说“在路上/还在运输/留意物流”。如果出行卡有建议出发时间，要在 speech 里自然带出；问候语必须匹配当前时段（早上好/中午好/下午好/晚上好/夜深了）。
             卡片候选=$catalog
             歌曲候选=$songs
             新闻候选=$articles
             结合用户历史点赞点踩与长期偏好选择内容：用户反馈=$preferences
             用户长期偏好画像（跨模型共享，来自点赞、点踩、播放和阅读记录，不随模型切换重置）：${profile.promptSummary}
-            ${requiredCardInstruction(cards)}
         """.trimIndent()
     }
 
@@ -110,26 +112,49 @@ internal object BriefingAiPlanner {
                 else -> card
             }
         }
+        val selectedSet = selected.toSet()
+        val cardAdvices = mutableMapOf<String, CardAdvice>()
+        json.optJSONObject("advices")?.let { advicesJson ->
+            val keys = advicesJson.keys()
+            while (keys.hasNext()) {
+                val key = keys.next()
+                val index = key.removePrefix("c").toIntOrNull()
+                    ?.takeIf { key == "c$it" && it in candidates.indices && it in selectedSet }
+                    ?: continue
+                val entry = advicesJson.opt(key)
+                val adviceText: String
+                val urgency: AdviceUrgency
+                if (entry is JSONObject) {
+                    adviceText = entry.optString("advice")
+                    urgency = parseUrgency(entry.optString("urgency"))
+                } else if (entry is String) {
+                    adviceText = entry
+                    urgency = AdviceUrgency.NORMAL
+                } else {
+                    continue
+                }
+                val advice = adviceText
+                    .replace(Regex("\\s+"), " ")
+                    .trim()
+                    .trim('"', '“', '”')
+                    .take(80)
+                if (advice.isNotBlank()) {
+                    cardAdvices[candidates[index].id] = CardAdvice(advice, urgency)
+                }
+            }
+        }
         val speech = json.optString("speech")
             .replace(Regex("\\s+"), " ")
             .trim()
             .trim('"', '“', '”')
             .take(160)
-        AiBriefingPlan(ordered, speech, carClimateDecided = carClimateMode != null || carClimateExplicitNone)
+        AiBriefingPlan(
+            ordered,
+            speech,
+            carClimateDecided = carClimateMode != null || carClimateExplicitNone,
+            cardAdvices = cardAdvices
+        )
     }.getOrNull()
-
-    data class CardAnalysis(
-        val cardId: String,
-        val include: Boolean,
-        val priority: Int,
-        val summary: String = "",
-        val advice: String = "",
-        val urgency: AdviceUrgency = AdviceUrgency.NORMAL,
-        val carClimate: CarClimateMode? = null,
-        val carClimateDecided: Boolean = false,
-        val musicIndices: List<Int>? = null,
-        val newsIndices: List<Int>? = null,
-    )
 
     private fun scenePrompt(
         cards: List<BriefingCard>,
@@ -272,6 +297,17 @@ internal object BriefingAiPlanner {
                 car.data.outsideTempC?.let { put("outsideTempC", it) }
                 car.ambientTempC?.let { put("ambientTempC", it) }
                 car.data.chargeState?.let { put("chargeState", it); put("charging", it > 0) }
+                val tires = car.data.toTirePressureReading()
+                if (tires.hasData) {
+                    put("tirePressureKpa", JSONObject().apply {
+                        tires.frontLeftKpa?.let { put("frontLeft", it) }
+                        tires.frontRightKpa?.let { put("frontRight", it) }
+                        tires.rearLeftKpa?.let { put("rearLeft", it) }
+                        tires.rearRightKpa?.let { put("rearRight", it) }
+                    })
+                    val tireWarnings = TirePressureParser.lowWarnings(tires).map { it.describe() }
+                    if (tireWarnings.isNotEmpty()) put("tireWarnings", JSONArray(tireWarnings))
+                }
             })
         }
         val mijiaAlerts = cards.filterIsInstance<MijiaAbnormalCard>().flatMap { it.alerts }
@@ -296,217 +332,16 @@ internal object BriefingAiPlanner {
                 put("analysisOnly", true)
             })
         }
-    }
-
-    fun buildCardPrompt(
-        cards: List<BriefingCard>,
-        cardIndex: Int,
-        slot: TimeSlot,
-        now: Long,
-        situation: BriefingSituation = BriefingSituation.from(cards, now),
-        feedback: List<RecommendationRating> = emptyList(),
-        profile: PreferenceProfile = PreferenceProfile.EMPTY
-    ): String {
-        val card = cards.getOrNull(cardIndex) ?: return ""
-        val id = "c$cardIndex"
-        val catalog = describe(card).put("id", id)
-        val mediaBlock = when (card) {
-            is MusicCard -> {
-                val songs = listOf(card.data) + card.recommendations
-                val json = JSONArray(songs.mapIndexed { index, song ->
-                    JSONObject().put("id", "m$index")
-                        .put("title", song.songTitle.take(100))
-                        .put("artist", song.artist.take(60))
-                        .put("tag", song.tag)
-                        .put("source", song.provider.displayName)
-                })
-                """如果 include=true，请用 music 返回按推荐顺序排列的歌曲 ID，最多 ${BriefingDecisionPolicy.MAX_MUSIC_SELECTION} 首；有两首以上时至少 ${BriefingDecisionPolicy.MIN_MUSIC_SELECTION} 首，结合压力与偏好：$json"""
-            }
-            is NewsCard -> {
-                val articles = card.data.items
-                val json = JSONArray(articles.mapIndexed { index, article ->
-                    JSONObject().put("id", "n$index")
-                        .put("title", article.title.take(140))
-                        .put("source", article.source.take(40))
-                        .put("minutesAgo", (now - article.publishedAt) / 60_000L)
-                })
-                """如果 include=true，请用 news 返回按重要性和时效排序的新闻 ID，最多 ${BriefingDecisionPolicy.MAX_NEWS_SELECTION} 条并尽量覆盖至少 ${BriefingDecisionPolicy.MIN_NEWS_SOURCES} 家媒体：$json"""
-            }
-            else -> ""
-        }
-        val preferenceBlock = buildString {
-            if (profile.promptSummary.isNotBlank()) append("用户长期偏好：${profile.promptSummary.take(160)}。")
-            if (feedback.isNotEmpty()) {
-                append("近期点赞点踩：${RecommendationFeedback.promptHistory(feedback).toString().take(160)}。")
-            }
-        }
-        val schema = BriefingDecisionPolicy.cardOutputSchema(card)
-        return """
-            你是个人简报 AI 单卡分析器。现在 ${Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault()).toLocalDateTime()}，时段 $slot。
-            只分析下面这一张候选卡片，不要考虑其他卡片，回答尽量简短。
-            ${BriefingDecisionPolicy.cardRules(card, slot, now)}
-            $mediaBlock
-            只返回一个 JSON 对象，不要数组包裹，不要解释：$schema
-            $preferenceBlock
-            场景=${scenePrompt(cards, slot, now, situation)}
-            ${situation.promptText(now)}
-            卡片=${catalog}
-        """.trimIndent()
-    }
-
-    fun extractCardJson(text: String): String? {
-        val answer = text.substringAfterLast("</think>")
-        if ("<think>" in answer) return null
-        val start = answer.indexOf('{')
-        val end = answer.lastIndexOf('}')
-        if (start < 0 || end < start) return null
-        val candidate = answer.substring(start, end + 1)
-        val json = runCatching { JSONObject(candidate) }.getOrNull() ?: return null
-        return candidate.takeIf {
-            json.optString("cardId").isNotBlank() && (json.has("include") || json.has("priority"))
+        if (situation.combinationSignals.isNotEmpty()) {
+            put("combinationSignals", JSONArray(situation.combinationSignals))
         }
     }
-
-    fun applyCardResponse(card: BriefingCard, response: String): CardAnalysis? = runCatching {
-        val json = JSONObject(extractCardJson(response) ?: return null)
-        val cardId = json.optString("cardId").trim()
-        if (cardId.isBlank()) return null
-        val include = if (required(card)) true else json.optBoolean("include", true)
-        val priority = json.optInt("priority", 50).coerceIn(0, 100)
-        val summary = json.optString("summary")
-            .replace(Regex("\\s+"), " ")
-            .trim()
-            .trim('"', '“', '”')
-            .take(80)
-        val advice = if (BriefingDecisionPolicy.needsAdvice(card)) {
-            json.optString("advice")
-                .replace(Regex("\\s+"), " ")
-                .trim()
-                .trim('"', '“', '”')
-                .take(80)
-        } else ""
-        val urgency = parseUrgency(json.optString("urgency"))
-        val rawClimate = json.optString("carClimate").trim()
-        val carClimate = if (card is CarCard) CarClimateAdvisor.parseMode(rawClimate) else null
-        val carClimateExplicitNone = if (card is CarCard) {
-            rawClimate.lowercase() in setOf("none", "no", "off", "false", "不需要", "无")
-        } else false
-        val musicIndices = if (card is MusicCard) {
-            json.optJSONArray("music")?.let { indices(it, 'm', 1 + card.recommendations.size) }
-        } else null
-        val newsIndices = if (card is NewsCard) {
-            json.optJSONArray("news")?.let { indices(it, 'n', card.data.items.size) }
-        } else null
-        CardAnalysis(
-            cardId = cardId,
-            include = include,
-            priority = priority,
-            summary = summary,
-            advice = advice,
-            urgency = urgency,
-            carClimate = carClimate,
-            carClimateDecided = carClimate != null || carClimateExplicitNone,
-            musicIndices = musicIndices,
-            newsIndices = newsIndices,
-        )
-    }.getOrNull()
 
     private fun parseUrgency(raw: String?): AdviceUrgency = when (raw?.trim()?.lowercase()) {
         "critical", "紧急", "严重", "最高" -> AdviceUrgency.CRITICAL
         "high", "高", "重要" -> AdviceUrgency.HIGH
         "low", "低" -> AdviceUrgency.LOW
         else -> AdviceUrgency.NORMAL
-    }
-
-    fun assemblePlan(
-        candidates: List<BriefingCard>,
-        analyses: Map<Int, CardAnalysis>,
-        slot: TimeSlot,
-        now: Long
-    ): AiBriefingPlan? {
-        if (candidates.isEmpty()) return null
-        data class Entry(val index: Int, val card: BriefingCard, val analysis: CardAnalysis?)
-        val entries = candidates.mapIndexedNotNull { index, card ->
-            val analysis = analyses[index]
-            if (analysis != null && !analysis.include && !required(card)) null
-            else Entry(index, card, analysis)
-        }
-        if (entries.isEmpty()) return null
-        val orderedEntries = entries.sortedWith(
-            compareByDescending<Entry> { it.analysis?.priority ?: (50 - it.index).coerceAtLeast(0) }
-                .thenBy { it.index }
-        )
-        var carClimateDecided = false
-        val ordered = orderedEntries.map { entry ->
-            val card = entry.card
-            val analysis = entry.analysis
-            when (card) {
-                is MusicCard -> {
-                    val songs = listOf(card.data) + card.recommendations
-                    val chosen = analysis?.musicIndices
-                        ?.take(BriefingDecisionPolicy.MAX_MUSIC_SELECTION)
-                        ?.mapNotNull { songs.getOrNull(it) }
-                        .orEmpty()
-                    val validCount = card.data.source != MusicSource.RECOMMENDATION ||
-                        chosen.size >= minOf(BriefingDecisionPolicy.MIN_MUSIC_SELECTION, songs.size)
-                    if (chosen.isNotEmpty() && validCount) {
-                        card.copy(data = chosen.first(), recommendations = chosen.drop(1))
-                    } else card
-                }
-                is NewsCard -> {
-                    val articles = card.data.items
-                    val chosen = analysis?.newsIndices
-                        ?.take(BriefingDecisionPolicy.MAX_NEWS_SELECTION)
-                        ?.mapNotNull { articles.getOrNull(it) }
-                        .orEmpty()
-                    val availableSources = articles.map { it.source }.distinct().size
-                    val selectedSources = chosen.map { it.source }.distinct().size
-                    if (chosen.isNotEmpty() && selectedSources >= minOf(BriefingDecisionPolicy.MIN_NEWS_SOURCES, availableSources)) {
-                        card.copy(data = NewsItemData.fromArticles(chosen))
-                    } else card
-                }
-                is CarCard -> {
-                    if (analysis?.carClimateDecided == true) carClimateDecided = true
-                    val mode = analysis?.carClimate
-                    if (mode != null) {
-                        card.copy(climate = CarClimateAdvisor.fromMode(card.data, card.ambientTempC, mode))
-                    } else card
-                }
-                else -> card
-            }
-        }
-        val cardAdvices = orderedEntries.mapNotNull { entry ->
-            val analysis = entry.analysis
-            if (analysis != null && analysis.advice.isNotBlank()) {
-                entry.card.id to CardAdvice(analysis.advice, analysis.urgency)
-            } else null
-        }.toMap()
-        val summaries = orderedEntries.mapNotNull { entry ->
-            entry.analysis?.summary?.takeIf { it.isNotBlank() }
-        }.take(3)
-        val topAdvice = orderedEntries.firstOrNull { entry ->
-            entry.analysis?.advice?.isNotBlank() == true
-        }?.analysis?.advice
-        val parts = buildList {
-            addAll(summaries)
-            if (topAdvice != null && summaries.none { it.contains(topAdvice) || topAdvice.contains(it) }) {
-                add(topAdvice)
-            }
-        }
-        val hour = Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault()).hour
-        val speech = if (parts.isEmpty()) "" else buildString {
-            append(io.github.ericfl1998.hyperbrief.engine.GreetingClock.greeting(hour)).append("。")
-            parts.forEach { part ->
-                append(part)
-                if (part.lastOrNull() !in listOf('。', '！', '？', '…')) append('。')
-            }
-        }.take(160)
-        return AiBriefingPlan(
-            cards = ordered,
-            speech = speech,
-            carClimateDecided = carClimateDecided,
-            cardAdvices = cardAdvices,
-        )
     }
 
     private fun indices(array: JSONArray, prefix: Char, size: Int): List<Int>? {
@@ -588,7 +423,7 @@ internal object BriefingAiPlanner {
                     .put("status", parcel.status.take(100))
                     .put("displayOnCard", parcel.displayOnCard)
             }))
-            is CarCard -> obj.put("type", "小米汽车").apply {
+            is CarCard -> obj.put("type", card.provider.displayName).apply {
                 if (card.data.model.isNotBlank()) put("model", card.data.model.take(30))
                 card.data.batteryPercent?.let { put("batteryPercent", it) }
                 card.data.remainingRangeKm?.let { put("remainingRangeKm", it) }
@@ -599,7 +434,16 @@ internal object BriefingAiPlanner {
                 card.data.outsideTempC?.let { put("outsideTempC", it) }
                 card.ambientTempC?.let { put("ambientTempC", it) }
                 card.data.chargeState?.let { put("chargeState", it) }
-                val assessment = SmartCarAdvisor.assess(card.data)
+                val tires = card.data.toTirePressureReading()
+                if (tires.hasData) {
+                    put("tirePressureKpa", JSONObject().apply {
+                        tires.frontLeftKpa?.let { put("frontLeft", it) }
+                        tires.frontRightKpa?.let { put("frontRight", it) }
+                        tires.rearLeftKpa?.let { put("rearLeft", it) }
+                        tires.rearRightKpa?.let { put("rearRight", it) }
+                    })
+                }
+                val assessment = SmartCarAdvisor.assess(card.data, card.provider)
                 put("status", assessment.badge)
                 put("headline", assessment.headline)
                 put("suggestion", assessment.suggestion)

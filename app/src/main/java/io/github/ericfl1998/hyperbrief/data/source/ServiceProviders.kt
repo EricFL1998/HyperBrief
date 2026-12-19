@@ -39,14 +39,15 @@ enum class MusicProvider(
 }
 
 /**
- * 汽车数据来源 App，可多选。目前仅接入小米汽车，后续可继续扩展。
+ * 汽车数据来源 App，可多选。目前接入小米汽车和比亚迪王朝，后续可继续扩展。
  */
 enum class CarProvider(
     val key: String,
     val displayName: String,
     val packages: List<String>,
 ) {
-    XIAOMI("xiaomi", "小米汽车", listOf("com.mi.car.mobile"));
+    XIAOMI("xiaomi", "小米汽车", listOf("com.mi.car.mobile")),
+    BYD("byd_wangchao", "比亚迪王朝", listOf("com.byd.aeri.caranywhere"));
 
     companion object {
         fun fromKey(key: String?): CarProvider =

@@ -57,6 +57,50 @@ class SmartCarAdvisorTest {
     }
 
     @Test
+    fun `low tire pressure becomes warning with tire focus`() {
+        val data = CarData(
+            model = "汉EV",
+            batteryPercent = 68,
+            remainingRangeKm = 350,
+            frontLeftTireKpa = 240,
+            frontRightTireKpa = 190,
+            rearLeftTireKpa = 240,
+            rearRightTireKpa = 240
+        )
+        val assessment = SmartCarAdvisor.assess(data, CarProvider.BYD)
+        assertEquals(CarCondition.WARNING, assessment.condition)
+        assertEquals(CarFocus.TIRE, assessment.focus)
+        assertEquals("胎压异常", assessment.badge)
+        assertTrue(assessment.headline.contains("右前轮"))
+        assertTrue(assessment.headline.contains("1.9 bar"))
+        assertTrue(assessment.alerts.any { it.contains("胎压") })
+        val spoken = SmartCarAdvisor.spoken(data, CarProvider.BYD).orEmpty()
+        assertTrue(spoken.contains("右前轮"))
+        assertTrue(spoken.contains("胎压"))
+    }
+
+    @Test
+    fun `critical tire pressure is urgent`() {
+        val data = CarData(
+            model = "汉EV",
+            batteryPercent = 68,
+            rearLeftTireKpa = 150
+        )
+        val assessment = SmartCarAdvisor.assess(data)
+        assertEquals(CarCondition.CRITICAL, assessment.condition)
+        assertEquals(CarFocus.TIRE, assessment.focus)
+        assertTrue(assessment.urgent)
+        assertTrue(assessment.headline.contains("严重偏低"))
+    }
+
+    @Test
+    fun `byd normal suggestion uses byd app name`() {
+        val data = CarData(model = "汉EV", batteryPercent = 68, remainingRangeKm = 350)
+        val assessment = SmartCarAdvisor.assess(data, CarProvider.BYD)
+        assertTrue(assessment.suggestion.contains("比亚迪王朝"))
+    }
+
+    @Test
     fun `extreme inside temperature becomes a warning`() {
         val hot = CarData(batteryPercent = 70, insideTempC = 52.0)
         val assessment = SmartCarAdvisor.assess(hot)

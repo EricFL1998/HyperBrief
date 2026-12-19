@@ -20,6 +20,10 @@ class CarDataStoreTest {
             insideTempC = 21.5,
             outsideTempC = -3.0,
             chargeState = 0,
+            frontLeftTireKpa = 240,
+            frontRightTireKpa = 245,
+            rearLeftTireKpa = 230,
+            rearRightTireKpa = 235,
             updatedAt = 1_700_000_000_000L
         )
         val decoded = CarDataCodec.decode(CarDataCodec.encode(original))

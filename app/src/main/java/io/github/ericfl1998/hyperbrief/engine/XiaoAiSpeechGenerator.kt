@@ -385,7 +385,7 @@ class XiaoAiSpeechGenerator {
             ).joinToString("，")
             val prefix = card.data.model.trim().takeIf { it.isNotBlank() }?.let { "$it " }.orEmpty()
             "${prefix}即将用车${if (temps.isNotBlank()) "，$temps" else ""}，建议提前开启${modeText}。"
-        } ?: card.contextHint.takeIf { it.isNotBlank() } ?: SmartCarAdvisor.spoken(card.data)
+        } ?: card.contextHint.takeIf { it.isNotBlank() } ?: SmartCarAdvisor.spoken(card.data, card.provider)
     }
 
     private fun relativeDay(time: Long, now: Long = System.currentTimeMillis()): String {

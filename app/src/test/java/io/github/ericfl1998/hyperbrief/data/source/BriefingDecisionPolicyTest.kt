@@ -28,33 +28,17 @@ class BriefingDecisionPolicyTest {
     }
 
     @Test
-    fun `global and per-card prompts share one rule set`() {
+    fun `fused prompt carries one shared rule set`() {
         val card = WeatherCard(data = WeatherData(temp = 15, condition = "晴"))
         val now = 1_799_999_000_000L
         val global = BriefingAiPlanner.buildPrompt(listOf(card), TimeSlot.AFTERNOON, now)
-        val single = BriefingAiPlanner.buildCardPrompt(listOf(card), 0, TimeSlot.AFTERNOON, now)
         assertTrue(global.contains("个人简报决策规则"))
         assertTrue(global.contains("区分出行方式"))
         assertTrue(global.contains("火车出行"))
         assertTrue(global.contains("飞机出行"))
         assertTrue(global.contains("异常优先：异常天气"))
         assertTrue(global.contains("小米汽车"))
-        assertTrue(single.contains("优先级评分标准"))
-        assertTrue(single.contains("该卡片为必选卡"))
-        assertTrue(single.contains("\"cardId\":\"c0\""))
-    }
-
-    @Test
-    fun `card output schema and retry instruction vary by card type`() {
-        val car = CarCard(data = CarData(batteryPercent = 50))
-        val music = MusicCard(data = MusicRecommendData(songTitle = "歌"))
-        val news = NewsCard(data = NewsItemData(title = "要闻"))
-        assertTrue(BriefingDecisionPolicy.cardOutputSchema(car).contains("carClimate"))
-        assertTrue(BriefingDecisionPolicy.cardOutputSchema(music).contains("music"))
-        assertTrue(BriefingDecisionPolicy.cardOutputSchema(news).contains("news"))
-        assertTrue(BriefingDecisionPolicy.retryInstruction(car).contains("carClimate"))
-        assertTrue(BriefingDecisionPolicy.retryInstruction(music).contains("music"))
-        assertTrue(BriefingDecisionPolicy.retryInstruction(news).contains("news"))
+        assertTrue(global.contains("advices"))
     }
 
     @Test

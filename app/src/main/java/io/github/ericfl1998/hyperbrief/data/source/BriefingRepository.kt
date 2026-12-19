@@ -251,19 +251,42 @@ class BriefingRepository(
         val expressCard = hookDataCache.readExpress().filter { it.isPendingPickup }
             .takeIf { it.isNotEmpty() }?.let { ExpressCard(parcels = it) }
         val carStore = CarDataStore(context)
-        val carProvider = CarProvider.XIAOMI
-        val carData = if (carProvider in preferences.carProviders) {
-            carStore.read(now) ?: CarProviderClient.read(context)?.also { data ->
-                carStore.save(CarDataCodec.encode(data), now)
+        val carCards = preferences.carProviders.mapNotNull { provider ->
+            val carData = when (provider) {
+                CarProvider.XIAOMI -> {
+                    val providerData = CarProviderClient.read(context)
+                    val fresh = providerData ?: XiaomiCarDataReader.read(context, now)
+                    if (fresh != null) {
+                        carStore.save(CarDataCodec.encode(fresh), CarProvider.XIAOMI, now)
+                        fresh
+                    } else {
+                        carStore.read(CarProvider.XIAOMI, now)
+                    }
+                }
+                CarProvider.BYD -> {
+                    val fresh = BydCarDataReader.read(context, now)
+                    if (fresh != null) {
+                        carStore.save(CarDataCodec.encode(fresh), CarProvider.BYD, now)
+                        fresh
+                    } else {
+                        carStore.read(CarProvider.BYD, now)
+                    }
+                }
             }
-        } else null
+            carData?.takeIf { it.hasData }?.let { data ->
+                CarCard(
+                    id = if (provider == CarProvider.XIAOMI) "car" else "car_${provider.key}",
+                    data = data,
+                    provider = provider,
+                    ambientTempC = weatherData?.temp
+                )
+            }
+        }
         val rawCards = buildList {
             mijiaAbnormalCard?.let { add(it) }
             weatherAlertCard?.let { add(it) }
             expressCard?.let { add(it) }
-            carData?.takeIf { it.hasData }?.let {
-                add(CarCard(data = it, provider = carProvider, ambientTempC = weatherData?.temp))
-            }
+            addAll(carCards)
             ringsData?.let { add(RainbowCard(data = it, provider = healthProvider)) }
             sleepRecord?.let { add(SleepCard(data = it, provider = healthProvider)) }
             weatherData?.let { add(WeatherCard(data = it)) }
@@ -420,10 +443,16 @@ class BriefingRepository(
             val llmAdvice = cardAdvices[card.id]?.text?.takeIf { it.isNotBlank() }
             when (card) {
                 is CarCard -> {
-                    val assessment = SmartCarAdvisor.assess(card.data)
+                    val assessment = SmartCarAdvisor.assess(card.data, card.provider)
                     val charging = card.data.chargeState?.let { it > 0 } == true
                     val battery = card.data.batteryPercent?.let { "电量 $it%" }
+                    val tireIssue = assessment.focus == CarFocus.TIRE || assessment.alerts.any { it.contains("胎压") }
+                    val tireHint = assessment.alerts.firstOrNull { it.contains("胎压") }
                     val fallbackHint = when {
+                        tireIssue && situation.leavingSoon ->
+                            listOfNotNull(tireHint, "出发前先检查胎压并补气").joinToString("，") + "。"
+                        tireIssue && situation.atHome ->
+                            listOfNotNull(tireHint, "建议尽快检查轮胎并补气，不影响正常用车前先确认胎压").joinToString("，") + "。"
                         situation.atHome && assessment.isAlert && !charging ->
                             listOfNotNull(battery, "快到家了，建议到家后尽快充电").joinToString("，") + "。"
                         situation.leavingSoon && assessment.isAlert && !charging ->

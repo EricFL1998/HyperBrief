@@ -30,6 +30,9 @@ import io.github.ericfl1998.hyperbrief.data.source.CarAssessment
 import io.github.ericfl1998.hyperbrief.data.source.CarCondition
 import io.github.ericfl1998.hyperbrief.data.source.CarFocus
 import io.github.ericfl1998.hyperbrief.data.source.SmartCarAdvisor
+import io.github.ericfl1998.hyperbrief.data.source.TirePressureParser
+import io.github.ericfl1998.hyperbrief.data.source.formatBar
+import io.github.ericfl1998.hyperbrief.data.source.toTirePressureReading
 import io.github.ericfl1998.hyperbrief.ui.theme.HyperBriefColors
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.Backdrop
@@ -56,14 +59,14 @@ fun CarCardWidget(
         CarClimateControlCard(card = card, backdrop = backdrop, onClick = onClick, modifier = modifier)
         return
     }
-    val assessment = SmartCarAdvisor.assess(data)
+    val assessment = SmartCarAdvisor.assess(data, card.provider)
     val accent: Color = when (assessment.condition) {
         CarCondition.CRITICAL, CarCondition.WARNING -> HyperBriefColors.RingOrange
         CarCondition.CHARGING -> HyperBriefColors.RingSky
         CarCondition.NORMAL -> HyperBriefColors.EmeraldGreen
     }
     val contentPadding = when (assessment.focus) {
-        CarFocus.BATTERY, CarFocus.RANGE, CarFocus.TEMPERATURE, CarFocus.CHARGING ->
+        CarFocus.BATTERY, CarFocus.RANGE, CarFocus.TEMPERATURE, CarFocus.TIRE, CarFocus.CHARGING ->
             PaddingValues(horizontal = 14.dp, vertical = 14.dp)
         CarFocus.NORMAL -> PaddingValues(horizontal = 14.dp, vertical = 12.dp)
     }
@@ -93,7 +96,12 @@ fun CarCardWidget(
                 assessment = assessment,
                 accent = accent,
             )
-            CarFocus.NORMAL -> NormalOverview(
+            CarFocus.TIRE -> TirePressureHero(
+                data = data,
+                assessment = assessment,
+                accent = accent,
+            )
+            CarFocus.NORMAL -> GenericCarOverview(
                 data = data,
                 assessment = assessment,
                 accent = accent,
@@ -124,7 +132,7 @@ fun CarCardWidget(
         }
 
         Text(
-            text = "点击打开小米汽车",
+            text = "点击打开${card.provider.displayName}",
             fontSize = 11.sp,
             color = HyperBriefColors.EmeraldGreen,
             modifier = Modifier.fillMaxWidth(),
@@ -143,7 +151,7 @@ private fun CarClimateControlCard(
     val climate = card.climate ?: return
     val isHeat = climate.mode == CarClimateMode.HEAT
     val accent = if (isHeat) HyperBriefColors.RingOrange else HyperBriefColors.RingSky
-    val assessment = SmartCarAdvisor.assess(data)
+    val assessment = SmartCarAdvisor.assess(data, card.provider)
     val modeLabel = if (isHeat) "提前制热" else "提前制冷"
     val targetLabel = if (isHeat) "建议预热温度" else "建议预冷温度"
 
@@ -272,7 +280,7 @@ private fun CarClimateControlCard(
         }
 
         Text(
-            text = "点击打开小米汽车空调控制",
+            text = "点击打开${card.provider.displayName}",
             fontSize = 11.sp,
             color = HyperBriefColors.EmeraldGreen,
             modifier = Modifier.fillMaxWidth(),
@@ -546,34 +554,150 @@ private fun TemperatureHero(
 }
 
 @Composable
-private fun NormalOverview(
+private fun TirePressureHero(
+    data: CarData,
+    assessment: CarAssessment,
+    accent: Color,
+) {
+    val warnings = TirePressureParser.lowWarnings(data.toTirePressureReading())
+    val lowKeys = warnings.map { it.positionKey }.toSet()
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            TireCell(
+                label = "左前轮",
+                kpa = data.frontLeftTireKpa,
+                low = "front_left" in lowKeys,
+                accent = accent,
+                modifier = Modifier.weight(1f),
+            )
+            TireCell(
+                label = "右前轮",
+                kpa = data.frontRightTireKpa,
+                low = "front_right" in lowKeys,
+                accent = accent,
+                modifier = Modifier.weight(1f),
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            TireCell(
+                label = "左后轮",
+                kpa = data.rearLeftTireKpa,
+                low = "rear_left" in lowKeys,
+                accent = accent,
+                modifier = Modifier.weight(1f),
+            )
+            TireCell(
+                label = "右后轮",
+                kpa = data.rearRightTireKpa,
+                low = "rear_right" in lowKeys,
+                accent = accent,
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+    data.batteryPercent?.let { battery ->
+        Text(
+            text = "当前电量 $battery%",
+            fontSize = 12.sp,
+            color = HyperBriefColors.TextSecondary,
+        )
+    }
+    Text(
+        text = assessment.headline,
+        fontSize = 14.sp,
+        lineHeight = 20.sp,
+        fontWeight = FontWeight.SemiBold,
+        color = accent,
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+    )
+}
+
+@Composable
+private fun TireCell(
+    label: String,
+    kpa: Int?,
+    low: Boolean,
+    accent: Color,
+    modifier: Modifier = Modifier,
+) {
+    val valueColor = when {
+        kpa == null -> HyperBriefColors.TextTertiary
+        low -> HyperBriefColors.RingOrange
+        else -> HyperBriefColors.TextPrimary
+    }
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (low) HyperBriefColors.RingOrange.copy(alpha = 0.10f) else Color.Transparent)
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(1.dp),
+    ) {
+        Text(
+            text = label,
+            fontSize = 11.sp,
+            color = HyperBriefColors.TextTertiary,
+            maxLines = 1,
+        )
+        Text(
+            text = kpa?.let { formatBar(it) } ?: "--",
+            fontSize = 20.sp,
+            fontWeight = FontWeight.Bold,
+            color = valueColor,
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
+private fun GenericCarOverview(
     data: CarData,
     assessment: CarAssessment,
     accent: Color,
 ) {
     data.batteryPercent?.let { battery ->
         val batteryColor = if (battery <= 30) HyperBriefColors.RingOrange else HyperBriefColors.EmeraldGreen
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
-                text = "$battery%",
-                fontSize = 26.sp,
-                fontWeight = FontWeight.Bold,
-                color = batteryColor,
+                text = "电池电量",
+                fontSize = 11.sp,
+                color = HyperBriefColors.TextTertiary,
             )
-            ProgressBar(
-                fraction = battery / 100f,
-                color = batteryColor,
-                height = 7.dp,
-                modifier = Modifier.weight(1f),
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    text = "$battery%",
+                    fontSize = 30.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = batteryColor,
+                )
+                ProgressBar(
+                    fraction = battery / 100f,
+                    color = batteryColor,
+                    height = 8.dp,
+                    modifier = Modifier.weight(1f),
+                )
+            }
         }
     }
     Text(
-        text = assessment.headline,
+        text = if (assessment.condition == CarCondition.NORMAL && assessment.alerts.isEmpty()) {
+            "车辆状态正常"
+        } else {
+            assessment.headline
+        },
         fontSize = 14.sp,
         lineHeight = 20.sp,
         fontWeight = FontWeight.SemiBold,
@@ -583,12 +707,24 @@ private fun NormalOverview(
     )
     val metrics = buildList {
         data.remainingRangeKm?.let { add("剩余续航" to "$it km") }
-        data.realRangeKm?.takeIf { it != data.remainingRangeKm }?.let { add("真实续航" to "$it km") }
-        data.cltcRangeKm?.let { add("CLTC" to "$it km") }
+        if (data.hasTirePressure) {
+            val tireText = listOf(
+                data.frontLeftTireKpa,
+                data.frontRightTireKpa,
+                data.rearLeftTireKpa,
+                data.rearRightTireKpa
+            ).joinToString("/") { kpa ->
+                kpa?.let { formatBar(it).removeSuffix(" bar") } ?: "--"
+            } + " bar"
+            add("胎压" to tireText)
+        }
         data.totalMileageKm?.let { add("累计里程" to "${it.roundToInt()} km") }
         data.insideTempC?.let { add("车内温度" to "${it.roundToInt()}℃") }
         data.outsideTempC?.let { add("车外温度" to "${it.roundToInt()}℃") }
-    }.take(4)
+        data.chargeState?.let { add("充电状态" to if (it > 0) "充电中" else "未充电") }
+        data.cltcRangeKm?.let { add("CLTC" to "$it km") }
+        data.realRangeKm?.takeIf { it != data.remainingRangeKm }?.let { add("真实续航" to "$it km") }
+    }.take(6)
     if (metrics.isNotEmpty()) {
         metrics.chunked(2).forEach { rowItems ->
             Row(

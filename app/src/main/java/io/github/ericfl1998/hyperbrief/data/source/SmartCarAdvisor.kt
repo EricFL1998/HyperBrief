@@ -5,7 +5,7 @@ import kotlin.math.roundToInt
 
 enum class CarCondition { CRITICAL, WARNING, CHARGING, NORMAL }
 
-enum class CarFocus { BATTERY, RANGE, TEMPERATURE, CHARGING, NORMAL }
+enum class CarFocus { BATTERY, RANGE, TEMPERATURE, TIRE, CHARGING, NORMAL }
 
 data class CarAssessment(
     val condition: CarCondition,
@@ -20,7 +20,7 @@ data class CarAssessment(
 }
 
 /**
- * 根据车辆当前状态生成智能结论：低电量、低续航、充电中、车内温度异常等。
+ * 根据车辆当前状态生成智能结论：低电量、低续航、充电中、车内温度异常、胎压偏低等。
  */
 object SmartCarAdvisor {
     private const val CRITICAL_BATTERY = 10
@@ -29,21 +29,25 @@ object SmartCarAdvisor {
     private const val HIGH_INSIDE_TEMP = 45.0
     private const val LOW_INSIDE_TEMP = -10.0
 
-    fun assess(data: CarData): CarAssessment {
+    fun assess(data: CarData, provider: CarProvider = CarProvider.XIAOMI): CarAssessment {
         val charging = data.chargeState?.let { it > 0 } == true
         val battery = data.batteryPercent
         val range = data.remainingRangeKm ?: data.realRangeKm
-        val alerts = mutableListOf<String>()
+        val appName = provider.displayName
+        val tireWarnings = TirePressureParser.lowWarnings(data.toTirePressureReading())
+        val tireAlerts = tireWarnings.map { it.describe() }
+        val tempAlerts = mutableListOf<String>()
         val model = data.model.trim()
         val rangeText = range?.let { "剩余续航 $it 公里" }
 
         val inside = data.insideTempC
         if (inside != null) {
             when {
-                inside >= HIGH_INSIDE_TEMP -> alerts += "车内温度 ${inside.roundToInt()}℃，上车前先通风降温"
-                inside <= LOW_INSIDE_TEMP -> alerts += "车内温度 ${inside.roundToInt()}℃，注意保暖和预热"
+                inside >= HIGH_INSIDE_TEMP -> tempAlerts += "车内温度 ${inside.roundToInt()}℃，上车前先通风降温"
+                inside <= LOW_INSIDE_TEMP -> tempAlerts += "车内温度 ${inside.roundToInt()}℃，注意保暖和预热"
             }
         }
+        val alerts = (tireAlerts + tempAlerts).toMutableList()
 
         var condition: CarCondition
         var focus: CarFocus
@@ -80,6 +84,17 @@ object SmartCarAdvisor {
                 headline = "剩余续航仅 $range 公里"
                 suggestion = "建议尽快充电或规划补能路线"
             }
+            tireWarnings.isNotEmpty() -> {
+                val critical = tireWarnings.any { it.critical }
+                condition = if (critical) CarCondition.CRITICAL else CarCondition.WARNING
+                focus = CarFocus.TIRE
+                badge = if (critical) "胎压告急" else "胎压异常"
+                headline = tireWarnings.first().describe()
+                suggestion = listOfNotNull(
+                    if (critical) "请立即停车检查轮胎并补气" else "尽快检查轮胎并补气",
+                    battery?.let { "当前电量 $it%" }
+                ).joinToString("，")
+            }
             else -> {
                 condition = CarCondition.NORMAL
                 focus = CarFocus.NORMAL
@@ -90,21 +105,21 @@ object SmartCarAdvisor {
                 ).joinToString(" · ").ifBlank { "车辆已同步" }
                 suggestion = listOfNotNull(
                     data.totalMileageKm?.let { "累计行驶 ${it.roundToInt()} 公里" },
-                    "点击打开小米汽车查看详情",
+                    "点击打开${appName}查看详情",
                 ).joinToString("，")
             }
         }
 
-        val primaryAlert = alerts.firstOrNull()
-        if (primaryAlert != null && condition == CarCondition.NORMAL) {
+        val primaryTempAlert = tempAlerts.firstOrNull()
+        if (primaryTempAlert != null && condition == CarCondition.NORMAL) {
             condition = CarCondition.WARNING
             focus = CarFocus.TEMPERATURE
             badge = "温度提醒"
-            headline = primaryAlert
+            headline = primaryTempAlert
             suggestion = listOfNotNull(
                 battery?.let { "当前电量 $it%" },
                 rangeText,
-                "点击打开小米汽车查看详情",
+                "点击打开${appName}查看详情",
             ).joinToString("，")
         }
 
@@ -118,20 +133,27 @@ object SmartCarAdvisor {
         )
     }
 
-    fun spoken(data: CarData): String? {
-        val assessment = assess(data)
+    fun spoken(data: CarData, provider: CarProvider = CarProvider.XIAOMI): String? {
+        val assessment = assess(data, provider)
         val model = data.model.trim().takeIf { it.isNotBlank() }?.let { "$it " }.orEmpty()
         val battery = data.batteryPercent
         val range = data.remainingRangeKm ?: data.realRangeKm
         val rangePart = range?.let { "，剩余续航 $it 公里" }.orEmpty()
+        val tireWarnings = TirePressureParser.lowWarnings(data.toTirePressureReading())
+        val tirePart = tireWarnings.firstOrNull()?.let { "；${it.positionLabel}轮胎压${if (it.critical) "严重偏低" else "偏低"} ${formatBar(it.kpa)}" }.orEmpty()
         return when (assessment.condition) {
-            CarCondition.CRITICAL -> "${model}电量仅剩 $battery%$rangePart，请尽快充电。"
-            CarCondition.WARNING -> when {
-                battery != null && battery <= LOW_BATTERY -> "${model}电量 $battery%$rangePart，建议尽快充电。"
-                range != null && range <= LOW_RANGE_KM -> "${model}剩余续航仅 $range 公里，建议尽快补能。"
-                else -> "${model}${assessment.headline.removePrefix("· ")}。"
+            CarCondition.CRITICAL -> when {
+                assessment.focus == CarFocus.TIRE ->
+                    "${model}${assessment.headline}。"
+                else -> "${model}电量仅剩 $battery%$rangePart$tirePart，请尽快充电。"
             }
-            CarCondition.CHARGING -> "${model}正在充电，当前电量 ${battery ?: "--"}%$rangePart。"
+            CarCondition.WARNING -> when {
+                assessment.focus == CarFocus.TIRE -> "${model}${assessment.headline}。"
+                battery != null && battery <= LOW_BATTERY -> "${model}电量 $battery%$rangePart$tirePart，建议尽快充电。"
+                range != null && range <= LOW_RANGE_KM -> "${model}剩余续航仅 $range 公里$tirePart，建议尽快补能。"
+                else -> "${model}${assessment.headline.removePrefix("· ")}$tirePart。"
+            }
+            CarCondition.CHARGING -> "${model}正在充电，当前电量 ${battery ?: "--"}%$rangePart$tirePart。"
             CarCondition.NORMAL -> {
                 val parts = listOfNotNull(
                     battery?.let { "电量 $it%" },

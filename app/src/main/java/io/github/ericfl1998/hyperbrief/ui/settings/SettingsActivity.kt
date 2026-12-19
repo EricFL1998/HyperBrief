@@ -9,7 +9,9 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,12 +24,16 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -42,7 +48,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -115,7 +123,25 @@ fun SettingsScreen(onBack: () -> Unit) {
     var selectedModel by remember { mutableStateOf(prefs.localModelBackend) }
     var healthProvider by remember { mutableStateOf(prefs.healthProvider) }
     var musicProvider by remember { mutableStateOf(prefs.musicProvider) }
-    var enabledCarProviders by remember { mutableStateOf(prefs.carProviders) }
+    val installedCarPackages = remember {
+        CarProvider.entries.associateWith { provider ->
+            ServiceProviderDetector.installedPackage(context, provider.packages)
+        }
+    }
+    val installedCarProviders = remember(installedCarPackages) {
+        installedCarPackages.filterValues { it != null }.keys
+    }
+    var enabledCarProviders by remember {
+        mutableStateOf(prefs.carProviders.filter { it in installedCarProviders }.toSet())
+    }
+    LaunchedEffect(Unit) {
+        val saved = prefs.carProviders
+        val sanitized = saved.filter { it in installedCarProviders }.toSet()
+        if (sanitized != saved) {
+            prefs.carProviders = sanitized
+            AlarmRefreshTrigger.request(context, notify = false)
+        }
+    }
 
     var alarmLinkageEnabled by remember { mutableStateOf(prefs.alarmLinkageEnabled) }
     var briefingNotificationsEnabled by remember { mutableStateOf(prefs.briefingNotificationsEnabled) }
@@ -137,8 +163,19 @@ fun SettingsScreen(onBack: () -> Unit) {
     var showCar by remember { mutableStateOf(prefs.isCardVisible(BriefingPreferences.CARD_CAR)) }
 
     var expandedSections by remember { mutableStateOf(setOf<String>()) }
+    var activeCategory by remember { mutableStateOf(SettingsCategory.ENGINE) }
+    val settingsListState = rememberLazyListState()
+    val swipeThreshold = with(LocalDensity.current) { 64.dp.toPx() }
+    fun selectCategory(category: SettingsCategory) {
+        if (category == activeCategory) return
+        activeCategory = category
+        expandedSections = emptySet()
+    }
     fun toggleSection(key: String) {
         expandedSections = if (key in expandedSections) expandedSections - key else expandedSections + key
+    }
+    LaunchedEffect(activeCategory) {
+        settingsListState.scrollToItem(0)
     }
 
     val scope = rememberCoroutineScope()
@@ -165,10 +202,29 @@ fun SettingsScreen(onBack: () -> Unit) {
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
         ) { innerPadding ->
             LazyColumn(
+                state = settingsListState,
                 modifier = Modifier
                     .fillMaxSize()
                     .statusBarsPadding()
-                    .padding(innerPadding),
+                    .padding(innerPadding)
+                    .pointerInput(activeCategory, swipeThreshold) {
+                        var totalDrag = 0f
+                        detectHorizontalDragGestures(
+                            onDragStart = { totalDrag = 0f },
+                            onHorizontalDrag = { change, dragAmount ->
+                                totalDrag += dragAmount
+                                change.consume()
+                            },
+                            onDragEnd = {
+                                if (totalDrag <= -swipeThreshold) {
+                                    SettingsCategory.entries.getOrNull(activeCategory.ordinal + 1)?.let(::selectCategory)
+                                } else if (totalDrag >= swipeThreshold) {
+                                    SettingsCategory.entries.getOrNull(activeCategory.ordinal - 1)?.let(::selectCategory)
+                                }
+                            },
+                            onDragCancel = { totalDrag = 0f },
+                        )
+                    },
                 contentPadding = PaddingValues(bottom = 24.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()),
             ) {
                 item(key = "settings_header") {
@@ -198,490 +254,499 @@ fun SettingsScreen(onBack: () -> Unit) {
                     }
                 }
 
-                item(key = "local_model") {
-                    SettingsSection(
-                        title = "智能引擎",
-                        subtitle = if (localModelEnabled && modelStatus.supported) "${selectedModel.label} · 端侧推理" else "超级小爱 LLM · 云端推理",
-                        backdrop = backdrop,
-                        expanded = "local_model" in expandedSections,
-                        onToggle = { toggleSection("local_model") },
-                    ) {
-                        LocalModelSection(
-                            status = modelStatus,
-                            enabled = localModelEnabled,
-                            selectedModel = selectedModel,
-                            onModelChange = {
-                                selectedModel = it
-                                prefs.localModelBackend = it
-                            },
-                            onEnabledChange = {
-                                localModelEnabled = it
-                                prefs.localModelEnabled = it
-                            },
-                        )
-                    }
+                item(key = "settings_tabs") {
+                    SettingsTabBar(
+                        selected = activeCategory,
+                        onSelect = ::selectCategory,
+                    )
                 }
 
-                item(key = "health_provider") {
-                    SettingsSection(
-                        title = "健康数据提供商",
-                        subtitle = healthProvider.displayName,
-                        backdrop = backdrop,
-                        expanded = "health_provider" in expandedSections,
-                        onToggle = { toggleSection("health_provider") },
-                    ) {
-                        Column {
-                            HealthProvider.entries.forEach { provider ->
-                                val installedPackage = remember(provider) {
-                                    ServiceProviderDetector.installedPackage(context, provider.packages)
-                                }
-                                ProviderRow(
-                                    title = provider.displayName,
-                                    subtitle = if (installedPackage != null) {
-                                        "已安装 · $installedPackage"
-                                    } else {
-                                        "未安装"
-                                    },
-                                    selected = provider == healthProvider,
-                                    onClick = {
-                                        healthProvider = provider
-                                        prefs.healthProvider = provider
-                                    },
-                                )
-                            }
-                        }
-                    }
-                }
+                when (activeCategory) {
 
-                item(key = "music_provider") {
-                    SettingsSection(
-                        title = "音乐服务提供商",
-                        subtitle = musicProvider.displayName,
-                        backdrop = backdrop,
-                        expanded = "music_provider" in expandedSections,
-                        onToggle = { toggleSection("music_provider") },
-                    ) {
-                        Column {
-                            MusicProvider.entries.forEach { provider ->
-                                val installedPackage = remember(provider) {
-                                    ServiceProviderDetector.installedPackage(context, provider.packages)
-                                }
-                                ProviderRow(
-                                    title = provider.displayName,
-                                    subtitle = if (installedPackage != null) {
-                                        "已安装 · $installedPackage"
-                                    } else {
-                                        "未安装"
-                                    },
-                                    selected = provider == musicProvider,
-                                    onClick = {
-                                        musicProvider = provider
-                                        prefs.musicProvider = provider
-                                    },
-                                )
-                            }
-                        }
-                    }
-                }
-
-                item(key = "car_data_apps") {
-                    SettingsSection(
-                        title = "汽车数据 App",
-                        subtitle = if (enabledCarProviders.isEmpty()) {
-                            "未选择"
-                        } else {
-                            enabledCarProviders.joinToString("、") { it.displayName }
-                        },
-                        backdrop = backdrop,
-                        expanded = "car_data_apps" in expandedSections,
-                        onToggle = { toggleSection("car_data_apps") },
-                    ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(
-                                text = "可多选，目前支持小米汽车；开启后会读取该 App 的车辆数据并生成智能座驾卡片。",
-                                fontSize = 12.sp,
-                                lineHeight = 18.sp,
-                                color = HyperBriefColors.TextSecondary,
-                            )
-                            CarProvider.entries.forEach { provider ->
-                                val installedPackage = remember(provider) {
-                                    ServiceProviderDetector.installedPackage(context, provider.packages)
-                                }
-                                val enabled = provider in enabledCarProviders
-                                SettingSwitchRow(
-                                    title = provider.displayName,
-                                    subtitle = if (installedPackage != null) {
-                                        "已安装 · $installedPackage"
-                                    } else {
-                                        "未安装"
-                                    },
-                                    checked = enabled,
-                                    onCheckedChange = { checked ->
-                                        val next = if (checked) {
-                                            enabledCarProviders + provider
-                                        } else {
-                                            enabledCarProviders - provider
-                                        }
-                                        enabledCarProviders = next
-                                        prefs.carProviders = next
-                                        AlarmRefreshTrigger.request(context, notify = false)
-                                    },
-                                )
-                            }
-                        }
-                    }
-                }
-
-                item(key = "news_sources") {
-                    SettingsSection(
-                        title = "新闻源选择",
-                        subtitle = "${enabledNewsSources.size}/${newsOptions.size} 个来源已开启",
-                        backdrop = backdrop,
-                        expanded = "news_sources" in expandedSections,
-                        onToggle = { toggleSection("news_sources") },
-                    ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            newsOptions.forEach { option ->
-                                val enabled = option.key in enabledNewsSources
-                                SettingSwitchRow(
-                                    title = option.name,
-                                    subtitle = "${option.url.removePrefix("https://").substringBefore("/")} · ${if (enabled) "已开启" else "已关闭，不参与简报" }",
-                                    checked = enabled,
-                                    onCheckedChange = { checked ->
-                                        newsSource.setSourceEnabled(option.key, checked)
-                                        enabledNewsSources = newsSource.enabledSourceKeys()
-                                        AlarmRefreshTrigger.request(context, notify = false)
-                                    },
-                                )
-                            }
-                        }
-                    }
-                }
-
-                item(key = "data_permissions") {
-                    SettingsSection(
-                        title = "数据读取权限",
-                        subtitle = "日历 · 健康数据 · 通知使用权",
-                        backdrop = backdrop,
-                        expanded = "data_permissions" in expandedSections,
-                        onToggle = { toggleSection("data_permissions") },
-                    ) {
-                        DataSourcePermissions(backdrop)
-                    }
-                }
-
-                item(key = "trigger") {
-                    SettingsSection(
-                        title = "触发与联动",
-                        subtitle = if (alarmLinkageEnabled) "闹钟联动已开启" else "闹钟联动已关闭",
-                        backdrop = backdrop,
-                        expanded = "trigger" in expandedSections,
-                        onToggle = { toggleSection("trigger") },
-                    ) {
-                        SettingSwitchRow(
-                            title = "闹钟联动触发",
-                            subtitle = "关闭早晨闹钟后，自动在负一屏与前台开启今日晨报",
-                            checked = alarmLinkageEnabled,
-                            onCheckedChange = {
-                                alarmLinkageEnabled = it
-                                prefs.alarmLinkageEnabled = it
-                            },
-                        )
-                    }
-                }
-
-                item(key = "schedule") {
-                    SettingsSection(
-                        title = "简报提醒",
-                        subtitle = reminderTimes.joinToString(" / "),
-                        backdrop = backdrop,
-                        expanded = "schedule" in expandedSections,
-                        onToggle = { toggleSection("schedule") },
-                    ) {
-                        ReminderSettings(
-                            times = reminderTimes,
+                        SettingsCategory.ENGINE -> {
+                    item(key = "local_model") {
+                        SettingsSection(
+                            title = "智能引擎",
+                            subtitle = if (localModelEnabled && modelStatus.supported) "${selectedModel.label} · 端侧推理" else "超级小爱 LLM · 云端推理",
                             backdrop = backdrop,
-                            onTimesChange = { times ->
-                                prefs.reminderTimes = times
-                                reminderTimes = prefs.reminderTimes
-                                BriefingScheduler(context).reschedule()
-                            },
-                        )
-                    }
-                }
-
-                item(key = "briefing_notification") {
-                    SettingsSection(
-                        title = "简报通知",
-                        subtitle = if (briefingNotificationsEnabled) "超级岛提醒已开启" else "超级岛提醒已关闭",
-                        backdrop = backdrop,
-                        expanded = "briefing_notification" in expandedSections,
-                        onToggle = { toggleSection("briefing_notification") },
-                    ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            SettingSwitchRow(
-                                title = "超级岛简报提醒",
-                                subtitle = "简报更新后在超级岛显示，打开简报后清除",
-                                checked = briefingNotificationsEnabled,
-                                onCheckedChange = {
-                                    briefingNotificationsEnabled = it
-                                    prefs.briefingNotificationsEnabled = it
-                                    if (!it) FocusNotificationPublisher(context).cancel()
+                            expanded = "local_model" in expandedSections,
+                            onToggle = { toggleSection("local_model") },
+                        ) {
+                            LocalModelSection(
+                                status = modelStatus,
+                                enabled = localModelEnabled,
+                                selectedModel = selectedModel,
+                                onModelChange = {
+                                    selectedModel = it
+                                    prefs.localModelBackend = it
+                                },
+                                onEnabledChange = {
+                                    localModelEnabled = it
+                                    prefs.localModelEnabled = it
                                 },
                             )
-                            GlassPill(
-                                backdrop = backdrop,
-                                onClick = {
-                                    val sent = FocusNotificationPublisher(context).preview()
-                                    if (!sent) Toast.makeText(context, "请在系统设置中开启简报通知", Toast.LENGTH_SHORT).show()
-                                },
-                                modifier = Modifier.fillMaxWidth(),
-                                enabled = briefingNotificationsEnabled,
-                            ) {
-                                Text("预览通知", modifier = Modifier.padding(vertical = 4.dp), color = HyperBriefColors.TextPrimary)
+                        }
+                    }
+                        }
+                        SettingsCategory.SOURCES -> {
+                    item(key = "health_provider") {
+                        SettingsSection(
+                            title = "健康数据提供商",
+                            subtitle = healthProvider.displayName,
+                            backdrop = backdrop,
+                            expanded = "health_provider" in expandedSections,
+                            onToggle = { toggleSection("health_provider") },
+                        ) {
+                            Column {
+                                HealthProvider.entries.forEach { provider ->
+                                    val installedPackage = remember(provider) {
+                                        ServiceProviderDetector.installedPackage(context, provider.packages)
+                                    }
+                                    ProviderRow(
+                                        title = provider.displayName,
+                                        subtitle = if (installedPackage != null) {
+                                            "已安装 · $installedPackage"
+                                        } else {
+                                            "未安装"
+                                        },
+                                        selected = provider == healthProvider,
+                                        onClick = {
+                                            healthProvider = provider
+                                            prefs.healthProvider = provider
+                                        },
+                                    )
+                                }
                             }
                         }
                     }
-                }
-
-                item(key = "voice") {
-                    SettingsSection(
-                        title = "小爱播报音色",
-                        subtitle = selectedVoice,
-                        backdrop = backdrop,
-                        expanded = "voice" in expandedSections,
-                        onToggle = { toggleSection("voice") },
-                    ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text(
-                                text = "优先使用系统离线语音引擎朗读，不可用时回退到超级小爱播报",
-                                fontSize = 13.sp,
-                                color = HyperBriefColors.TextSecondary,
-                            )
-                            FlowRow(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                voiceOptions.forEach { voice ->
-                                    val isSelected = voice == selectedVoice
-                                    Surface(
-                                        modifier = Modifier.clickable {
-                                            selectedVoice = voice
-                                            prefs.voice = voice
-                                        },
-                                        shape = RoundedCornerShape(10.dp),
-                                        color = if (isSelected) {
-                                            HyperBriefColors.EmeraldGreen.copy(alpha = 0.15f)
+                    item(key = "music_provider") {
+                        SettingsSection(
+                            title = "音乐服务提供商",
+                            subtitle = musicProvider.displayName,
+                            backdrop = backdrop,
+                            expanded = "music_provider" in expandedSections,
+                            onToggle = { toggleSection("music_provider") },
+                        ) {
+                            Column {
+                                MusicProvider.entries.forEach { provider ->
+                                    val installedPackage = remember(provider) {
+                                        ServiceProviderDetector.installedPackage(context, provider.packages)
+                                    }
+                                    ProviderRow(
+                                        title = provider.displayName,
+                                        subtitle = if (installedPackage != null) {
+                                            "已安装 · $installedPackage"
                                         } else {
-                                            HyperBriefColors.NestedBoxBackground
+                                            "未安装"
                                         },
-                                    ) {
-                                        Text(
-                                            text = if (isSelected) "✓ $voice" else voice,
-                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                                            fontSize = 13.sp,
-                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                            color = if (isSelected) HyperBriefColors.EmeraldGreen else HyperBriefColors.TextPrimary,
-                                        )
+                                        selected = provider == musicProvider,
+                                        onClick = {
+                                            musicProvider = provider
+                                            prefs.musicProvider = provider
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    item(key = "car_data_apps") {
+                        SettingsSection(
+                            title = "汽车数据 App",
+                            subtitle = if (enabledCarProviders.isEmpty()) {
+                                "未选择"
+                            } else {
+                                enabledCarProviders.joinToString("、") { it.displayName }
+                            },
+                            backdrop = backdrop,
+                            expanded = "car_data_apps" in expandedSections,
+                            onToggle = { toggleSection("car_data_apps") },
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(
+                                    text = "可多选，目前支持小米汽车和比亚迪王朝；开启后会读取对应 App 的车辆数据并生成智能座驾卡片。",
+                                    fontSize = 12.sp,
+                                    lineHeight = 18.sp,
+                                    color = HyperBriefColors.TextSecondary,
+                                )
+                                CarProvider.entries.forEach { provider ->
+                                    val installedPackage = installedCarPackages[provider]
+                                    val installed = installedPackage != null
+                                    val enabled = installed && provider in enabledCarProviders
+                                    SettingSwitchRow(
+                                        title = provider.displayName,
+                                        subtitle = if (installed) {
+                                            "已安装 · $installedPackage"
+                                        } else {
+                                            "未安装，安装后才能选择"
+                                        },
+                                        checked = enabled,
+                                        enabled = installed,
+                                        onCheckedChange = { checked ->
+                                            if (!installed) return@SettingSwitchRow
+                                            val next = if (checked) {
+                                                enabledCarProviders + provider
+                                            } else {
+                                                enabledCarProviders - provider
+                                            }
+                                            enabledCarProviders = next
+                                            prefs.carProviders = next
+                                            AlarmRefreshTrigger.request(context, notify = false)
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    item(key = "news_sources") {
+                        SettingsSection(
+                            title = "新闻源选择",
+                            subtitle = "${enabledNewsSources.size}/${newsOptions.size} 个来源已开启",
+                            backdrop = backdrop,
+                            expanded = "news_sources" in expandedSections,
+                            onToggle = { toggleSection("news_sources") },
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                newsOptions.forEach { option ->
+                                    val enabled = option.key in enabledNewsSources
+                                    SettingSwitchRow(
+                                        title = option.name,
+                                        subtitle = "${option.url.removePrefix("https://").substringBefore("/")} · ${if (enabled) "已开启" else "已关闭，不参与简报" }",
+                                        checked = enabled,
+                                        onCheckedChange = { checked ->
+                                            newsSource.setSourceEnabled(option.key, checked)
+                                            enabledNewsSources = newsSource.enabledSourceKeys()
+                                            AlarmRefreshTrigger.request(context, notify = false)
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                        }
+                        SettingsCategory.CARDS -> {
+                    item(key = "cards") {
+                        SettingsSection(
+                            title = "组件显示管理",
+                            subtitle = "选择在简报中显示的卡片",
+                            backdrop = backdrop,
+                            expanded = "cards" in expandedSections,
+                            onToggle = { toggleSection("cards") },
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                SettingSwitchRow(
+                                    title = "活力三环",
+                                    subtitle = "卡路里、步数与活动目标",
+                                    checked = showRings,
+                                    onCheckedChange = {
+                                        showRings = it
+                                        prefs.setCardVisible(BriefingPreferences.CARD_RINGS, it)
+                                    },
+                                )
+                                SettingSwitchRow(
+                                    title = "昨夜睡眠",
+                                    subtitle = "睡眠评分与深睡 / 浅睡 / 快速眼动分期",
+                                    checked = showSleep,
+                                    onCheckedChange = {
+                                        showSleep = it
+                                        prefs.setCardVisible(BriefingPreferences.CARD_SLEEP, it)
+                                    },
+                                )
+                                SettingSwitchRow(
+                                    title = "实时天气",
+                                    subtitle = "温度、体感风向与空气质量",
+                                    checked = showWeather,
+                                    onCheckedChange = {
+                                        showWeather = it
+                                        prefs.setCardVisible(BriefingPreferences.CARD_WEATHER, it)
+                                    },
+                                )
+                                SettingSwitchRow(
+                                    title = "目的地天气",
+                                    subtitle = "远途出行目的地的天气与穿衣推荐",
+                                    checked = showDestinationWeather,
+                                    onCheckedChange = {
+                                        showDestinationWeather = it
+                                        prefs.setCardVisible(BriefingPreferences.CARD_DESTINATION_WEATHER, it)
+                                    },
+                                )
+                                SettingSwitchRow(
+                                    title = "通勤路况",
+                                    subtitle = "高德地图实时路况与出发建议",
+                                    checked = showCommute,
+                                    onCheckedChange = {
+                                        showCommute = it
+                                        prefs.setCardVisible(BriefingPreferences.CARD_COMMUTE, it)
+                                    },
+                                )
+                                SettingSwitchRow(
+                                    title = "差旅出行",
+                                    subtitle = "高铁检票口 / 航班登机口行程提醒",
+                                    checked = showTravel,
+                                    onCheckedChange = {
+                                        showTravel = it
+                                        prefs.setCardVisible(BriefingPreferences.CARD_TRAVEL, it)
+                                    },
+                                )
+                                SettingSwitchRow(
+                                    title = "米家建议",
+                                    subtitle = "离家关机等智能家居快捷建议",
+                                    checked = showMijia,
+                                    onCheckedChange = {
+                                        showMijia = it
+                                        prefs.setCardVisible(BriefingPreferences.CARD_MIJIA, it)
+                                    },
+                                )
+                                SettingSwitchRow(
+                                    title = "晨间音乐",
+                                    subtitle = "早间唤醒音乐推荐",
+                                    checked = showMusic,
+                                    onCheckedChange = {
+                                        showMusic = it
+                                        prefs.setCardVisible(BriefingPreferences.CARD_MUSIC, it)
+                                    },
+                                )
+                                SettingSwitchRow(
+                                    title = "早间要闻",
+                                    subtitle = "多来源端侧热点精选",
+                                    checked = showNews,
+                                    onCheckedChange = {
+                                        showNews = it
+                                        prefs.setCardVisible(BriefingPreferences.CARD_NEWS, it)
+                                    },
+                                )
+                                SettingSwitchRow(
+                                    title = "快递动态",
+                                    subtitle = "小爱建议的包裹物流状态与运单",
+                                    checked = showExpress,
+                                    onCheckedChange = {
+                                        showExpress = it
+                                        prefs.setCardVisible(BriefingPreferences.CARD_EXPRESS, it)
+                                    },
+                                )
+                                SettingSwitchRow(
+                                    title = "我的座驾",
+                                    subtitle = "智能电量、续航、充电与车内温度提醒",
+                                    checked = showCar,
+                                    onCheckedChange = {
+                                        showCar = it
+                                        prefs.setCardVisible(BriefingPreferences.CARD_CAR, it)
+                                    },
+                                )
+                            }
+                        }
+                    }
+                        }
+                        SettingsCategory.REMINDERS -> {
+                    item(key = "trigger") {
+                        SettingsSection(
+                            title = "触发与联动",
+                            subtitle = if (alarmLinkageEnabled) "闹钟联动已开启" else "闹钟联动已关闭",
+                            backdrop = backdrop,
+                            expanded = "trigger" in expandedSections,
+                            onToggle = { toggleSection("trigger") },
+                        ) {
+                            SettingSwitchRow(
+                                title = "闹钟联动触发",
+                                subtitle = "关闭早晨闹钟后，自动在负一屏与前台开启今日晨报",
+                                checked = alarmLinkageEnabled,
+                                onCheckedChange = {
+                                    alarmLinkageEnabled = it
+                                    prefs.alarmLinkageEnabled = it
+                                },
+                            )
+                        }
+                    }
+                    item(key = "schedule") {
+                        SettingsSection(
+                            title = "简报提醒",
+                            subtitle = reminderTimes.joinToString(" / "),
+                            backdrop = backdrop,
+                            expanded = "schedule" in expandedSections,
+                            onToggle = { toggleSection("schedule") },
+                        ) {
+                            ReminderSettings(
+                                times = reminderTimes,
+                                backdrop = backdrop,
+                                onTimesChange = { times ->
+                                    prefs.reminderTimes = times
+                                    reminderTimes = prefs.reminderTimes
+                                    BriefingScheduler(context).reschedule()
+                                },
+                            )
+                        }
+                    }
+                    item(key = "briefing_notification") {
+                        SettingsSection(
+                            title = "简报通知",
+                            subtitle = if (briefingNotificationsEnabled) "超级岛提醒已开启" else "超级岛提醒已关闭",
+                            backdrop = backdrop,
+                            expanded = "briefing_notification" in expandedSections,
+                            onToggle = { toggleSection("briefing_notification") },
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                SettingSwitchRow(
+                                    title = "超级岛简报提醒",
+                                    subtitle = "简报更新后在超级岛显示，打开简报后清除",
+                                    checked = briefingNotificationsEnabled,
+                                    onCheckedChange = {
+                                        briefingNotificationsEnabled = it
+                                        prefs.briefingNotificationsEnabled = it
+                                        if (!it) FocusNotificationPublisher(context).cancel()
+                                    },
+                                )
+                                GlassPill(
+                                    backdrop = backdrop,
+                                    onClick = {
+                                        val sent = FocusNotificationPublisher(context).preview()
+                                        if (!sent) Toast.makeText(context, "请在系统设置中开启简报通知", Toast.LENGTH_SHORT).show()
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    enabled = briefingNotificationsEnabled,
+                                ) {
+                                    Text("预览通知", modifier = Modifier.padding(vertical = 4.dp), color = HyperBriefColors.TextPrimary)
+                                }
+                            }
+                        }
+                    }
+                    item(key = "voice") {
+                        SettingsSection(
+                            title = "小爱播报音色",
+                            subtitle = selectedVoice,
+                            backdrop = backdrop,
+                            expanded = "voice" in expandedSections,
+                            onToggle = { toggleSection("voice") },
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text(
+                                    text = "优先使用系统离线语音引擎朗读，不可用时回退到超级小爱播报",
+                                    fontSize = 13.sp,
+                                    color = HyperBriefColors.TextSecondary,
+                                )
+                                FlowRow(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    voiceOptions.forEach { voice ->
+                                        val isSelected = voice == selectedVoice
+                                        Surface(
+                                            modifier = Modifier.clickable {
+                                                selectedVoice = voice
+                                                prefs.voice = voice
+                                            },
+                                            shape = RoundedCornerShape(10.dp),
+                                            color = if (isSelected) {
+                                                HyperBriefColors.EmeraldGreen.copy(alpha = 0.15f)
+                                            } else {
+                                                HyperBriefColors.NestedBoxBackground
+                                            },
+                                        ) {
+                                            Text(
+                                                text = if (isSelected) "✓ $voice" else voice,
+                                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                                                fontSize = 13.sp,
+                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                                color = if (isSelected) HyperBriefColors.EmeraldGreen else HyperBriefColors.TextPrimary,
+                                            )
+                                        }
                                     }
                                 }
                             }
                         }
                     }
-                }
-
-                item(key = "cards") {
-                    SettingsSection(
-                        title = "组件显示管理",
-                        subtitle = "选择在简报中显示的卡片",
-                        backdrop = backdrop,
-                        expanded = "cards" in expandedSections,
-                        onToggle = { toggleSection("cards") },
-                    ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            SettingSwitchRow(
-                                title = "活力三环",
-                                subtitle = "卡路里、步数与活动目标",
-                                checked = showRings,
-                                onCheckedChange = {
-                                    showRings = it
-                                    prefs.setCardVisible(BriefingPreferences.CARD_RINGS, it)
-                                },
-                            )
-                            SettingSwitchRow(
-                                title = "昨夜睡眠",
-                                subtitle = "睡眠评分与深睡 / 浅睡 / 快速眼动分期",
-                                checked = showSleep,
-                                onCheckedChange = {
-                                    showSleep = it
-                                    prefs.setCardVisible(BriefingPreferences.CARD_SLEEP, it)
-                                },
-                            )
-                            SettingSwitchRow(
-                                title = "实时天气",
-                                subtitle = "温度、体感风向与空气质量",
-                                checked = showWeather,
-                                onCheckedChange = {
-                                    showWeather = it
-                                    prefs.setCardVisible(BriefingPreferences.CARD_WEATHER, it)
-                                },
-                            )
-                            SettingSwitchRow(
-                                title = "目的地天气",
-                                subtitle = "远途出行目的地的天气与穿衣推荐",
-                                checked = showDestinationWeather,
-                                onCheckedChange = {
-                                    showDestinationWeather = it
-                                    prefs.setCardVisible(BriefingPreferences.CARD_DESTINATION_WEATHER, it)
-                                },
-                            )
-                            SettingSwitchRow(
-                                title = "通勤路况",
-                                subtitle = "高德地图实时路况与出发建议",
-                                checked = showCommute,
-                                onCheckedChange = {
-                                    showCommute = it
-                                    prefs.setCardVisible(BriefingPreferences.CARD_COMMUTE, it)
-                                },
-                            )
-                            SettingSwitchRow(
-                                title = "差旅出行",
-                                subtitle = "高铁检票口 / 航班登机口行程提醒",
-                                checked = showTravel,
-                                onCheckedChange = {
-                                    showTravel = it
-                                    prefs.setCardVisible(BriefingPreferences.CARD_TRAVEL, it)
-                                },
-                            )
-                            SettingSwitchRow(
-                                title = "米家建议",
-                                subtitle = "离家关机等智能家居快捷建议",
-                                checked = showMijia,
-                                onCheckedChange = {
-                                    showMijia = it
-                                    prefs.setCardVisible(BriefingPreferences.CARD_MIJIA, it)
-                                },
-                            )
-                            SettingSwitchRow(
-                                title = "晨间音乐",
-                                subtitle = "早间唤醒音乐推荐",
-                                checked = showMusic,
-                                onCheckedChange = {
-                                    showMusic = it
-                                    prefs.setCardVisible(BriefingPreferences.CARD_MUSIC, it)
-                                },
-                            )
-                            SettingSwitchRow(
-                                title = "早间要闻",
-                                subtitle = "多来源端侧热点精选",
-                                checked = showNews,
-                                onCheckedChange = {
-                                    showNews = it
-                                    prefs.setCardVisible(BriefingPreferences.CARD_NEWS, it)
-                                },
-                            )
-                            SettingSwitchRow(
-                                title = "快递动态",
-                                subtitle = "小爱建议的包裹物流状态与运单",
-                                checked = showExpress,
-                                onCheckedChange = {
-                                    showExpress = it
-                                    prefs.setCardVisible(BriefingPreferences.CARD_EXPRESS, it)
-                                },
-                            )
-                            SettingSwitchRow(
-                                title = "我的座驾",
-                                subtitle = "智能电量、续航、充电与车内温度提醒",
-                                checked = showCar,
-                                onCheckedChange = {
-                                    showCar = it
-                                    prefs.setCardVisible(BriefingPreferences.CARD_CAR, it)
-                                },
-                            )
+                        }
+                        SettingsCategory.SYSTEM -> {
+                    item(key = "data_permissions") {
+                        SettingsSection(
+                            title = "数据读取权限",
+                            subtitle = "日历 · 健康数据 · 通知使用权",
+                            backdrop = backdrop,
+                            expanded = "data_permissions" in expandedSections,
+                            onToggle = { toggleSection("data_permissions") },
+                        ) {
+                            DataSourcePermissions(backdrop)
                         }
                     }
-                }
-
-                item(key = "update") {
-                    SettingsSection(
-                        title = "检查更新",
-                        subtitle = "当前版本 ${BuildConfig.VERSION_NAME}",
-                        backdrop = backdrop,
-                        expanded = "update" in expandedSections,
-                        onToggle = { toggleSection("update") },
-                    ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Text(
-                                text = "当前版本 ${BuildConfig.VERSION_NAME}，点击检查是否有新版本。发现新版本时会弹窗提醒并打开发布页。",
-                                fontSize = 13.sp,
-                                lineHeight = 19.sp,
-                                color = HyperBriefColors.TextSecondary,
-                            )
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                GlassPill(
-                                    backdrop = backdrop,
-                                    modifier = Modifier.weight(1f),
-                                    enabled = !checkingUpdate,
-                                    onClick = {
-                                        if (!checkingUpdate) {
-                                            checkingUpdate = true
-                                            scope.launch {
-                                                val result = UpdateChecker.checkLatest(BuildConfig.VERSION_NAME)
-                                                checkingUpdate = false
-                                                updatePreferences.lastCheckedAt = System.currentTimeMillis()
-                                                result.onSuccess { info ->
-                                                    if (info != null) {
-                                                        updateInfo = info
-                                                        showUpdateDialog = true
-                                                        updatePreferences.markPrompted(info.versionName)
-                                                    } else {
-                                                        Toast.makeText(context, "已是最新版本", Toast.LENGTH_SHORT).show()
+                    item(key = "update") {
+                        SettingsSection(
+                            title = "检查更新",
+                            subtitle = "当前版本 ${BuildConfig.VERSION_NAME}",
+                            backdrop = backdrop,
+                            expanded = "update" in expandedSections,
+                            onToggle = { toggleSection("update") },
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Text(
+                                    text = "当前版本 ${BuildConfig.VERSION_NAME}，点击检查是否有新版本。发现新版本时会弹窗提醒并打开发布页。",
+                                    fontSize = 13.sp,
+                                    lineHeight = 19.sp,
+                                    color = HyperBriefColors.TextSecondary,
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    GlassPill(
+                                        backdrop = backdrop,
+                                        modifier = Modifier.weight(1f),
+                                        enabled = !checkingUpdate,
+                                        onClick = {
+                                            if (!checkingUpdate) {
+                                                checkingUpdate = true
+                                                scope.launch {
+                                                    val result = UpdateChecker.checkLatest(BuildConfig.VERSION_NAME)
+                                                    checkingUpdate = false
+                                                    updatePreferences.lastCheckedAt = System.currentTimeMillis()
+                                                    result.onSuccess { info ->
+                                                        if (info != null) {
+                                                            updateInfo = info
+                                                            showUpdateDialog = true
+                                                            updatePreferences.markPrompted(info.versionName)
+                                                        } else {
+                                                            Toast.makeText(context, "已是最新版本", Toast.LENGTH_SHORT).show()
+                                                        }
+                                                    }.onFailure {
+                                                        Toast.makeText(context, "检查更新失败，请检查网络连接", Toast.LENGTH_SHORT).show()
                                                     }
-                                                }.onFailure {
-                                                    Toast.makeText(context, "检查更新失败，请检查网络连接", Toast.LENGTH_SHORT).show()
                                                 }
                                             }
+                                        },
+                                    ) {
+                                        Box(
+                                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Text(
+                                                text = if (checkingUpdate) "检查中…" else "检查更新",
+                                                fontSize = 14.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = HyperBriefColors.TextPrimary,
+                                            )
                                         }
-                                    },
-                                ) {
-                                    Box(
-                                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Text(
-                                            text = if (checkingUpdate) "检查中…" else "检查更新",
-                                            fontSize = 14.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = HyperBriefColors.TextPrimary,
-                                        )
                                     }
-                                }
-                                GlassPill(
-                                    backdrop = backdrop,
-                                    modifier = Modifier.weight(1f),
-                                    onClick = { openReleasePage(UpdateChecker.RELEASES_PAGE) },
-                                ) {
-                                    Box(
-                                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                                        contentAlignment = Alignment.Center,
+                                    GlassPill(
+                                        backdrop = backdrop,
+                                        modifier = Modifier.weight(1f),
+                                        onClick = { openReleasePage(UpdateChecker.RELEASES_PAGE) },
                                     ) {
-                                        Text(
-                                            text = "打开发布页",
-                                            fontSize = 14.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = HyperBriefColors.TextPrimary,
-                                        )
+                                        Box(
+                                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Text(
+                                                text = "打开发布页",
+                                                fontSize = 14.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = HyperBriefColors.TextPrimary,
+                                            )
+                                        }
                                     }
                                 }
                             }
                         }
                     }
+                        }
                 }
-
                 item { Spacer(modifier = Modifier.height(24.dp)) }
             }
         }
@@ -694,6 +759,52 @@ fun SettingsScreen(onBack: () -> Unit) {
         onDismiss = { showUpdateDialog = false },
         onOpenUpdate = { openReleasePage(updateInfo?.releaseUrl ?: UpdateChecker.RELEASES_PAGE) },
     )
+}
+
+private enum class SettingsCategory(val title: String) {
+    ENGINE("智能引擎"),
+    SOURCES("数据源"),
+    CARDS("卡片显示"),
+    REMINDERS("提醒与播报"),
+    SYSTEM("权限与更新"),
+}
+
+@Composable
+private fun SettingsTabBar(
+    selected: SettingsCategory,
+    onSelect: (SettingsCategory) -> Unit,
+) {
+    val tabState = rememberLazyListState()
+    LaunchedEffect(selected) {
+        tabState.animateScrollToItem(selected.ordinal)
+    }
+    LazyRow(
+        state = tabState,
+        modifier = Modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        items(SettingsCategory.entries.size) { index ->
+            val category = SettingsCategory.entries[index]
+            val active = category == selected
+            GlassPill(
+                backdrop = null,
+                onClick = { onSelect(category) },
+                tint = if (active) HyperBriefColors.EmeraldGreen.copy(alpha = 0.18f) else null,
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                cornerRadius = 16.dp,
+            ) {
+                Text(
+                    text = category.title,
+                    fontSize = 13.sp,
+                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                    color = if (active) HyperBriefColors.EmeraldGreen else HyperBriefColors.TextPrimary,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
 }
 
 @Composable
@@ -1033,6 +1144,7 @@ private fun SettingSwitchRow(
     subtitle: String,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
+    enabled: Boolean = true,
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -1049,17 +1161,18 @@ private fun SettingSwitchRow(
                 text = title,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = HyperBriefColors.TextPrimary,
+                color = if (enabled) HyperBriefColors.TextPrimary else HyperBriefColors.TextTertiary,
             )
             Text(
                 text = subtitle,
                 fontSize = 12.sp,
-                color = HyperBriefColors.TextSecondary,
+                color = HyperBriefColors.TextSecondary.copy(alpha = if (enabled) 1f else 0.6f),
             )
         }
         Switch(
             checked = checked,
             onCheckedChange = onCheckedChange,
+            enabled = enabled,
         )
     }
 }

@@ -189,4 +189,31 @@ class WidgetComponentTest {
         assertTrue(newsData.headlines[1].contains("京沪高铁"))
         assertTrue(newsData.headlines[2].contains("健康贴士"))
     }
+
+    @Test
+    fun `cards auto group into 2x2 pairs only when both are compact`() {
+        val weather = io.github.ericfl1998.hyperbrief.data.model.WeatherCard(
+            data = WeatherData(temp = 8, condition = "多云")
+        )
+        val sleep = io.github.ericfl1998.hyperbrief.data.model.SleepCard(
+            data = SleepRecord(score = 90, durationMinutes = 480)
+        )
+        val express = io.github.ericfl1998.hyperbrief.data.model.ExpressCard(
+            parcels = listOf(io.github.ericfl1998.hyperbrief.data.model.ExpressParcel("1", "顺丰", status = "待取件", displayOnCard = true))
+        )
+        val commute = io.github.ericfl1998.hyperbrief.data.model.CommuteCard(
+            data = CommuteData(durationMinutes = 25, routeName = "家 → 公司", condition = "缓行")
+        )
+        val rows = groupCardsForLayout(listOf(sleep, weather, express, commute))
+        assertEquals(3, rows.size)
+        assertEquals(listOf("sleep", "weather"), rows[0].map { it.id })
+        assertEquals(listOf("express"), rows[1].map { it.id })
+        assertEquals(listOf("commute"), rows[2].map { it.id })
+        // 带明确目的地的通勤属于重要卡片，即使和普通通勤相邻也保持整行
+        val targeted = commute.copy(id = "commute_target", targetId = "meeting_1")
+        val rows2 = groupCardsForLayout(listOf(commute, targeted, weather))
+        assertEquals(1, rows2[0].size)
+        assertEquals(1, rows2[1].size)
+        assertEquals(1, rows2[2].size)
+    }
 }

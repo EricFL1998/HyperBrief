@@ -33,6 +33,7 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.math.roundToInt
 
 /**
  * 三星 Now Brief 风格桌面小组件：
@@ -337,11 +338,28 @@ class HyperBriefWidgetProvider : BaseHyperBriefWidgetProvider(HyperBriefWidgetSi
                     ).joinToString(" · ").take(48)
                 )
             } ?: run {
-                val assessment = SmartCarAdvisor.assess(card.data)
+                val assessment = SmartCarAdvisor.assess(card.data, card.provider)
+                val basicInfo = buildList {
+                    card.data.batteryPercent?.let { add("电量 $it%") }
+                    (card.data.remainingRangeKm ?: card.data.realRangeKm)?.let { add("续航 $it km") }
+                    card.data.totalMileageKm?.let { add("里程 ${it.roundToInt()} km") }
+                    if (card.data.hasTirePressure) {
+                        val tireText = listOf(
+                            card.data.frontLeftTireKpa,
+                            card.data.frontRightTireKpa,
+                            card.data.rearLeftTireKpa,
+                            card.data.rearRightTireKpa
+                        ).joinToString("/") { kpa -> kpa?.let { formatBar(it).removeSuffix(" bar") } ?: "--" } + " bar"
+                        add("胎压 $tireText")
+                    }
+                }.joinToString(" · ")
+                val detail = card.contextHint.ifBlank {
+                    if (assessment.condition == CarCondition.NORMAL && basicInfo.isNotBlank()) basicInfo else assessment.suggestion
+                }.take(48).ifBlank { "点击打开${card.provider.displayName}" }
                 WidgetHighlight(
                     "我的座驾 · ${assessment.badge}",
                     assessment.headline.take(36),
-                    card.contextHint.ifBlank { assessment.suggestion }.take(32).ifBlank { "点击打开小米汽车" }
+                    detail
                 )
             }
             is MusicCard -> card.data.takeIf { it.songTitle.isNotBlank() }?.let {
@@ -403,7 +421,7 @@ class HyperBriefWidgetProvider : BaseHyperBriefWidgetProvider(HyperBriefWidgetSi
             is MijiaAbnormalCard -> "异常 ${card.alerts.size} 台"
             is CarCard -> card.climate?.let { climate ->
                 "空调 ${if (climate.mode == CarClimateMode.HEAT) "制热" else "制冷"} ${climate.targetTempC}℃"
-            } ?: SmartCarAdvisor.assess(card.data).let { assessment ->
+            } ?: SmartCarAdvisor.assess(card.data, card.provider).let { assessment ->
                 card.data.batteryPercent?.let { "车辆 $it% · ${assessment.badge}" }
                     ?: card.data.model.takeIf { it.isNotBlank() }?.let { "车辆 ${it.take(8)}" }
                     ?: "车辆 ${assessment.badge}"
@@ -432,7 +450,7 @@ class HyperBriefWidgetProvider : BaseHyperBriefWidgetProvider(HyperBriefWidgetSi
             is ExpressCard -> "快递 ${card.parcels.size} 个"
             is CarCard -> card.climate?.let { climate ->
                 "${card.data.model.ifBlank { "车辆" }} 空调${if (climate.mode == CarClimateMode.HEAT) "制热" else "制冷"}".trim()
-            } ?: SmartCarAdvisor.assess(card.data).let { assessment ->
+            } ?: SmartCarAdvisor.assess(card.data, card.provider).let { assessment ->
                 "${card.data.model.ifBlank { "车辆" }} ${assessment.badge}".trim()
             }
         }

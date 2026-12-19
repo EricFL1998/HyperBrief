@@ -71,15 +71,7 @@ fun BriefingBackground(
             )
 
             // 细小光点让玻璃折射和边缘高光更明显
-            val dots = listOf(
-                0.12f to 0.22f,
-                0.82f to 0.12f,
-                0.68f to 0.46f,
-                0.18f to 0.58f,
-                0.9f to 0.68f,
-                0.42f to 0.84f,
-            )
-            dots.forEachIndexed { index, (x, y) ->
+            BACKGROUND_DOTS.forEachIndexed { index, (x, y) ->
                 drawCircle(
                     color = Color.White.copy(alpha = if (dark) 0.10f else 0.22f),
                     radius = if (index % 2 == 0) 3.5f else 2.2f,
@@ -89,6 +81,15 @@ fun BriefingBackground(
         }
     }
 }
+
+private val BACKGROUND_DOTS = listOf(
+    0.12f to 0.22f,
+    0.82f to 0.12f,
+    0.68f to 0.46f,
+    0.18f to 0.58f,
+    0.9f to 0.68f,
+    0.42f to 0.84f,
+)
 
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawGlow(
     center: Offset,

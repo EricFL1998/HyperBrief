@@ -71,11 +71,20 @@ data class CarData(
     val insideTempC: Double? = null,
     val outsideTempC: Double? = null,
     val chargeState: Int? = null,
+    val frontLeftTireKpa: Int? = null,
+    val frontRightTireKpa: Int? = null,
+    val rearLeftTireKpa: Int? = null,
+    val rearRightTireKpa: Int? = null,
     val updatedAt: Long = 0L
 ) {
     val hasData: Boolean
         get() = batteryPercent != null || remainingRangeKm != null || cltcRangeKm != null ||
-            realRangeKm != null || totalMileageKm != null || insideTempC != null || outsideTempC != null
+            realRangeKm != null || totalMileageKm != null || insideTempC != null || outsideTempC != null ||
+            hasTirePressure
+
+    val hasTirePressure: Boolean
+        get() = frontLeftTireKpa != null || frontRightTireKpa != null ||
+            rearLeftTireKpa != null || rearRightTireKpa != null
 }
 
 enum class CarClimateMode { HEAT, COOL }

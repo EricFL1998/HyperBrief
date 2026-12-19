@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 
 class BriefingPreferences(context: Context) {
+    private val appContext: Context = context.applicationContext ?: context
     private val prefs: SharedPreferences = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     var alarmLinkageEnabled: Boolean
@@ -13,6 +14,10 @@ class BriefingPreferences(context: Context) {
     var onboardingCompleted: Boolean
         get() = prefs.getBoolean(KEY_ONBOARDING_COMPLETED, false)
         set(value) = prefs.edit().putBoolean(KEY_ONBOARDING_COMPLETED, value).apply()
+
+    var rootGranted: Boolean
+        get() = prefs.getBoolean(KEY_ROOT_GRANTED, false)
+        set(value) = prefs.edit().putBoolean(KEY_ROOT_GRANTED, value).apply()
 
     /** 开启时使用端侧模型，关闭时由超级小爱云端 LLM 生成简报决策。 */
     var localModelEnabled: Boolean
@@ -32,10 +37,13 @@ class BriefingPreferences(context: Context) {
         get() = MusicProvider.fromKey(prefs.getString(KEY_MUSIC_PROVIDER, null))
         set(value) = prefs.edit().putString(KEY_MUSIC_PROVIDER, value.key).apply()
 
-    /** 已启用的汽车数据 App，可多选；未设置时默认启用小米汽车。 */
+    /** 已启用的汽车数据 App，可多选；未设置时默认启用已安装的汽车 App。 */
     var carProviders: Set<CarProvider>
         get() {
-            val saved = prefs.getStringSet(KEY_CAR_PROVIDERS, null) ?: return setOf(CarProvider.XIAOMI)
+            val saved = prefs.getStringSet(KEY_CAR_PROVIDERS, null)
+                ?: return CarProvider.entries
+                    .filter { provider -> ServiceProviderDetector.isInstalled(appContext, provider.packages) }
+                    .toSet()
             return saved.mapNotNull { key -> CarProvider.entries.firstOrNull { it.key == key } }.toSet()
         }
         set(value) = prefs.edit().putStringSet(KEY_CAR_PROVIDERS, value.map { it.key }.toSet()).apply()
@@ -112,6 +120,7 @@ class BriefingPreferences(context: Context) {
         const val PREFS_NAME = "hyperbrief_preferences"
         const val KEY_ALARM_LINKAGE = "alarm_linkage_enabled"
         const val KEY_ONBOARDING_COMPLETED = "onboarding_completed"
+        const val KEY_ROOT_GRANTED = "root_granted"
         const val KEY_LOCAL_MODEL_ENABLED = "local_model_enabled"
         const val KEY_LOCAL_MODEL_BACKEND = "local_model_backend"
         const val KEY_HEALTH_PROVIDER = "health_provider"

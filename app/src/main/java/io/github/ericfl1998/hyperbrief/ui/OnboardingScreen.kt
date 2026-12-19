@@ -35,6 +35,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -51,14 +52,18 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
+import io.github.ericfl1998.hyperbrief.data.source.BriefingPreferences
 import io.github.ericfl1998.hyperbrief.data.source.HealthConnectReader
+import io.github.ericfl1998.hyperbrief.data.source.RootAccess
 import io.github.ericfl1998.hyperbrief.engine.TimeSlotManager
 import io.github.ericfl1998.hyperbrief.ui.components.BriefingBackground
 import io.github.ericfl1998.hyperbrief.ui.components.GlassPill
 import io.github.ericfl1998.hyperbrief.ui.components.HyperBriefGlassCard
 import io.github.ericfl1998.hyperbrief.ui.components.SparkleGlyph
 import io.github.ericfl1998.hyperbrief.ui.theme.HyperBriefColors
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
@@ -75,8 +80,22 @@ fun OnboardingScreen(onFinish: () -> Unit) {
     val timeSlot = remember { TimeSlotManager().getCurrentTimeSlot() }
     val pagerState = rememberPagerState(pageCount = { ONBOARDING_PAGE_COUNT })
     val scope = rememberCoroutineScope()
+    val prefs = remember { BriefingPreferences(context) }
     var revision by remember { mutableIntStateOf(0) }
     var stage by remember { mutableIntStateOf(0) }
+    var rootGranted by remember { mutableStateOf(prefs.rootGranted) }
+    var rootRequesting by remember { mutableStateOf(false) }
+    var rootRequestedOnLanding by remember { mutableStateOf(false) }
+    val requestRoot: () -> Unit = {
+        if (!rootRequesting) {
+            scope.launch {
+                rootRequesting = true
+                val granted = withContext(Dispatchers.IO) { RootAccess.request(context) }
+                rootRequesting = false
+                rootGranted = granted
+            }
+        }
+    }
 
     val owner = context as? LifecycleOwner
     DisposableEffect(owner) {
@@ -115,6 +134,13 @@ fun OnboardingScreen(onFinish: () -> Unit) {
     val healthLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         revision++
         stage = 4
+    }
+
+    LaunchedEffect(pagerState.currentPage) {
+        if (pagerState.currentPage == ONBOARDING_PAGE_COUNT - 1 && !rootRequestedOnLanding) {
+            rootRequestedOnLanding = true
+            requestRoot()
+        }
     }
 
     LaunchedEffect(stage) {
@@ -175,6 +201,9 @@ fun OnboardingScreen(onFinish: () -> Unit) {
                         healthGrantedCount = healthGrantedCount,
                         listenerGranted = listenerGranted,
                         batteryUnrestricted = batteryUnrestricted,
+                        rootGranted = rootGranted,
+                        rootRequesting = rootRequesting,
+                        onRequestRoot = requestRoot,
                         onRequestNotification = { notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) },
                         onRequestCalendar = { calendarLauncher.launch(Manifest.permission.READ_CALENDAR) },
                         onRequestHealth = { healthLauncher.launch(HealthConnectReader.permissions) },
@@ -410,6 +439,9 @@ private fun PermissionsPage(
     healthGrantedCount: Int,
     listenerGranted: Boolean,
     batteryUnrestricted: Boolean,
+    rootGranted: Boolean,
+    rootRequesting: Boolean,
+    onRequestRoot: () -> Unit,
     onRequestNotification: () -> Unit,
     onRequestCalendar: () -> Unit,
     onRequestHealth: () -> Unit,
@@ -489,6 +521,17 @@ private fun PermissionsPage(
                     onAction = onRequestHealth,
                 )
             }
+            OnboardingPermissionRow(
+                title = "Root 权限",
+                subtitle = when {
+                    rootGranted -> "已授权 · 读取小米汽车 / 比亚迪车辆数据"
+                    rootRequesting -> "等待 Root 授权…"
+                    else -> "用于读取小米汽车 / 比亚迪 App 的车辆与胎压数据"
+                },
+                granted = rootGranted,
+                backdrop = backdrop,
+                onAction = onRequestRoot,
+            )
             OnboardingPermissionRow(
                 title = "通知使用权",
                 subtitle = if (listenerGranted) "已授权 · 小爱建议、快递、音乐与米家提醒"

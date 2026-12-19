@@ -232,6 +232,10 @@ class PreRenderCache(context: Context) {
                 putNullableDouble("insideTempC", card.data.insideTempC)
                 putNullableDouble("outsideTempC", card.data.outsideTempC)
                 putNullableInt("chargeState", card.data.chargeState)
+                putNullableInt("frontLeftTireKpa", card.data.frontLeftTireKpa)
+                putNullableInt("frontRightTireKpa", card.data.frontRightTireKpa)
+                putNullableInt("rearLeftTireKpa", card.data.rearLeftTireKpa)
+                putNullableInt("rearRightTireKpa", card.data.rearRightTireKpa)
                 put("updatedAt", card.data.updatedAt)
                 putNullableInt("ambientTempC", card.ambientTempC)
                 if (card.contextHint.isNotBlank()) put("contextHint", card.contextHint)
@@ -515,6 +519,10 @@ class PreRenderCache(context: Context) {
                     insideTempC = obj.optNullableDouble("insideTempC"),
                     outsideTempC = obj.optNullableDouble("outsideTempC"),
                     chargeState = obj.optNullableInt("chargeState"),
+                    frontLeftTireKpa = obj.optNullableInt("frontLeftTireKpa"),
+                    frontRightTireKpa = obj.optNullableInt("frontRightTireKpa"),
+                    rearLeftTireKpa = obj.optNullableInt("rearLeftTireKpa"),
+                    rearRightTireKpa = obj.optNullableInt("rearRightTireKpa"),
                     updatedAt = obj.optLong("updatedAt", 0L)
                 ),
                 ambientTempC = obj.optNullableInt("ambientTempC"),

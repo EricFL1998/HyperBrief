@@ -54,7 +54,7 @@ fun HyperBriefGlassCard(
         modifier = modifier
             .fillMaxWidth()
             .glassPanel(
-                backdrop = backdrop,
+                backdrop = null,
                 shape = shape,
                 style = GlassDefaults.style(isDark),
                 material = GlassMaterials.puredThinGlass(isDark),
@@ -93,13 +93,13 @@ fun GlassPill(
 ) {
     val isDark = isSystemInDarkTheme()
     val shape = remember(cornerRadius) { GlassShape(cornerRadius) }
-    val fallbackColor = if (isDark) Color(0x33FFFFFF) else Color(0x1F000000)
+    val fallbackColor = if (isDark) Color(0x26FFFFFF) else Color(0x1FFFFFFF)
     val fallbackStroke = if (isDark) HyperBriefColors.GlassCardStrokeDark else HyperBriefColors.GlassCardStrokeLight
 
     Box(
         modifier = modifier
             .glassPanel(
-                backdrop = backdrop,
+                backdrop = null,
                 shape = shape,
                 style = GlassDefaults.style(isDark),
                 material = GlassMaterials.puredThinGlass(isDark),

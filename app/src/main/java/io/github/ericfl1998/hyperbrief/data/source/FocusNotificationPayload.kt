@@ -441,7 +441,7 @@ internal data class FocusNotificationPayload(
                 ).filter { it.isNotBlank() }.joinToString("，").take(90)
                 return Digest(title, summary)
             }
-            val assessment = SmartCarAdvisor.assess(data)
+            val assessment = SmartCarAdvisor.assess(data, card.provider)
             val title = listOfNotNull("车辆状态", model).joinToString(" · ")
             val summary = listOf(assessment.headline, card.contextHint.ifBlank { assessment.suggestion })
                 .filter { it.isNotBlank() }

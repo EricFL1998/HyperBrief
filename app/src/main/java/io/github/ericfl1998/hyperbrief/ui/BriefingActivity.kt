@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -316,6 +317,7 @@ fun BriefingScreen(
                     .fillMaxSize()
                     .padding(innerPadding)
             ) {
+                val cardRows = remember(uiState.cards) { groupCardsForLayout(uiState.cards) }
                 LazyColumn(
                     state = listState,
                     modifier = Modifier
@@ -381,9 +383,9 @@ fun BriefingScreen(
                     }
 
                     items(
-                        items = uiState.cards,
-                        key = { it.id }
-                    ) { card ->
+                        items = cardRows,
+                        key = { row -> row.joinToString("|") { it.id } }
+                    ) { row ->
                         Box(
                             modifier = Modifier.padding(
                                 start = HyperBriefDimensions.CardHorizontalMargin,
@@ -391,45 +393,63 @@ fun BriefingScreen(
                                 top = HyperBriefDimensions.CardVerticalGap,
                             )
                         ) {
-                            val click = { onCardClick(card) }
-                            when (card) {
-                                is MeetingCard -> MeetingCardWidget(card = card, backdrop = backdrop, onClick = click)
-                                is RainbowCard -> HealthActivityCard(card = card, backdrop = backdrop, onClick = click)
-                                is SleepCard -> HealthSleepCard(card = card, backdrop = backdrop, onClick = click)
-                                is WeatherCard -> Weather1x1Widget(data = card.data, backdrop = backdrop, onClick = click)
-                                is WeatherAlertCard -> WeatherAlertCardWidget(card = card, backdrop = backdrop, onClick = click)
-                                is DestinationWeatherCard -> DestinationWeatherCardWidget(card = card, backdrop = backdrop, onClick = click)
-                                is CommuteCard -> Commute1x1Widget(
-                                    data = card.data,
-                                    backdrop = backdrop,
-                                    title = card.purpose.ifBlank { "通勤路况" },
-                                    onClick = click,
-                                )
-                                is TrainCard, is FlightCard -> TravelTicketWidget(card = card, backdrop = backdrop, onClick = click)
-                                is MijiaCard -> MijiaCompactCard(
-                                    data = card.data,
-                                    backdrop = backdrop,
-                                    onClick = click,
-                                    onExecute = {
-                                        if (!card.data.isExecutable) {
-                                            false
-                                        } else {
-                                            if (!mijiaClient.isServiceConnected()) {
-                                                mijiaClient.bindService()
-                                            }
-                                            mijiaClient.setDeviceOn(card.data.deviceId, card.data.targetState)
+                            if (row.size == 2) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(HyperBriefDimensions.CardVerticalGap),
+                                ) {
+                                    row.forEach { compactCard ->
+                                        Box(modifier = Modifier.weight(1f)) {
+                                            CompactCardWidget(
+                                                card = compactCard,
+                                                backdrop = backdrop,
+                                                onClick = { onCardClick(compactCard) },
+                                            )
                                         }
                                     }
-                                )
-                                is MijiaAbnormalCard -> MijiaAbnormalCardWidget(
-                                    card = card,
-                                    backdrop = backdrop,
-                                    onClick = click,
-                                )
-                                is MusicCard -> MusicRecommendCard(data = card.data, backdrop = backdrop, recommendations = card.recommendations, onClick = click)
-                                is NewsCard -> NewsDigestCard(card = card, backdrop = backdrop, onClick = click)
-                                is ExpressCard -> ExpressCardWidget(card = card, backdrop = backdrop, onClick = click)
-                                is CarCard -> CarCardWidget(card = card, backdrop = backdrop, onClick = click)
+                                }
+                            } else {
+                                val card = row.first()
+                                val click = { onCardClick(card) }
+                                when (card) {
+                                    is MeetingCard -> MeetingCardWidget(card = card, backdrop = backdrop, onClick = click)
+                                    is RainbowCard -> HealthActivityCard(card = card, backdrop = backdrop, onClick = click)
+                                    is SleepCard -> HealthSleepCard(card = card, backdrop = backdrop, onClick = click)
+                                    is WeatherCard -> Weather1x1Widget(data = card.data, backdrop = backdrop, onClick = click)
+                                    is WeatherAlertCard -> WeatherAlertCardWidget(card = card, backdrop = backdrop, onClick = click)
+                                    is DestinationWeatherCard -> DestinationWeatherCardWidget(card = card, backdrop = backdrop, onClick = click)
+                                    is CommuteCard -> Commute1x1Widget(
+                                        data = card.data,
+                                        backdrop = backdrop,
+                                        title = card.purpose.ifBlank { "通勤路况" },
+                                        onClick = click,
+                                    )
+                                    is TrainCard, is FlightCard -> TravelTicketWidget(card = card, backdrop = backdrop, onClick = click)
+                                    is MijiaCard -> MijiaCompactCard(
+                                        data = card.data,
+                                        backdrop = backdrop,
+                                        onClick = click,
+                                        onExecute = {
+                                            if (!card.data.isExecutable) {
+                                                false
+                                            } else {
+                                                if (!mijiaClient.isServiceConnected()) {
+                                                    mijiaClient.bindService()
+                                                }
+                                                mijiaClient.setDeviceOn(card.data.deviceId, card.data.targetState)
+                                            }
+                                        }
+                                    )
+                                    is MijiaAbnormalCard -> MijiaAbnormalCardWidget(
+                                        card = card,
+                                        backdrop = backdrop,
+                                        onClick = click,
+                                    )
+                                    is MusicCard -> MusicRecommendCard(data = card.data, backdrop = backdrop, recommendations = card.recommendations, onClick = click)
+                                    is NewsCard -> NewsDigestCard(card = card, backdrop = backdrop, onClick = click)
+                                    is ExpressCard -> ExpressCardWidget(card = card, backdrop = backdrop, onClick = click)
+                                    is CarCard -> CarCardWidget(card = card, backdrop = backdrop, onClick = click)
+                                }
                             }
                         }
                     }

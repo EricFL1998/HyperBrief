@@ -146,8 +146,11 @@ class WorkoutDataTest {
         assertTrue(prompt.contains("户外跑步"))
         assertTrue(prompt.contains("60 分钟"))
         assertTrue(situation.combinationSignals.any { it.contains("刚运动完") && it.contains("不要生成运动卡片") })
-        val aiPrompt = BriefingAiPlanner.buildCardPrompt(
-            listOf(MusicCard(data = MusicRecommendData(songTitle = "歌"))), 0, io.github.ericfl1998.hyperbrief.data.model.TimeSlot.NIGHT, now, situation
+        val aiPrompt = BriefingAiPlanner.buildPrompt(
+            listOf(MusicCard(data = MusicRecommendData(songTitle = "歌"))),
+            io.github.ericfl1998.hyperbrief.data.model.TimeSlot.NIGHT,
+            now,
+            situation = situation
         )
         assertTrue(aiPrompt.contains("最近运动"))
         assertTrue(aiPrompt.contains("lastWorkout"))

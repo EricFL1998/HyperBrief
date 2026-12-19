@@ -193,7 +193,7 @@ class ProximityRankingEngine {
                 is MusicCard -> 320.0
                 is NewsCard -> 300.0
                 is ExpressCard -> 370.0
-                is CarCard -> when (SmartCarAdvisor.assess(card.data).condition) {
+                is CarCard -> when (SmartCarAdvisor.assess(card.data, card.provider).condition) {
                     CarCondition.CRITICAL -> 560.0
                     CarCondition.WARNING -> 470.0
                     else -> 360.0
@@ -210,7 +210,7 @@ class ProximityRankingEngine {
             is WeatherAlertCard -> 0.95
             is DestinationWeatherCard -> 0.84
             is ExpressCard -> 0.68
-            is CarCard -> when (SmartCarAdvisor.assess(card.data).condition) {
+            is CarCard -> when (SmartCarAdvisor.assess(card.data, card.provider).condition) {
                 CarCondition.CRITICAL -> 0.92
                 CarCondition.WARNING -> 0.78
                 CarCondition.CHARGING -> 0.62

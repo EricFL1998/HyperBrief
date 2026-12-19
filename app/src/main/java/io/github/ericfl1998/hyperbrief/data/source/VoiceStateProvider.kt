@@ -242,10 +242,11 @@ class VoiceStateProvider : ContentProvider() {
                 }
             }
             METHOD_CAR_DATA -> {
-                val carEnabled = CarProvider.XIAOMI in BriefingPreferences(context).carProviders
-                if (callingPackage != "com.mi.car.mobile" || arg.isNullOrBlank() || !carEnabled) result(false)
+                val provider = CarProvider.entries.firstOrNull { callingPackage in it.packages }
+                val carEnabled = provider != null && provider in BriefingPreferences(context).carProviders
+                if (provider == null || arg.isNullOrBlank() || !carEnabled) result(false)
                 else {
-                    val changed = runCatching { CarDataStore(context).save(arg, now) }.getOrDefault(false)
+                    val changed = runCatching { CarDataStore(context).save(arg, provider, now) }.getOrDefault(false)
                     if (changed) AlarmRefreshTrigger.request(context, notify = false)
                     result(true)
                 }

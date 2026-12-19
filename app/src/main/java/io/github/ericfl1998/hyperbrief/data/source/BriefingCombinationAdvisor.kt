@@ -29,15 +29,19 @@ internal object BriefingCombinationAdvisor {
             (weatherData?.aqi != null && weatherData.aqi >= 151)
         val windy = listOf("大风", "台风", "暴风", "狂风", "龙卷风").any { weatherText.contains(it) }
         val weatherSevere = situation.weatherBad || weatherAlerts.isNotEmpty() || rainy || snowy || hot || polluted || windy
-        val car = cards.filterIsInstance<CarCard>().firstOrNull()?.data
-        val carAssessment = car?.let(SmartCarAdvisor::assess)
+        val carCard = cards.filterIsInstance<CarCard>().firstOrNull()
+        val car = carCard?.data
+        val carAssessment = carCard?.let { SmartCarAdvisor.assess(it.data, it.provider) }
         val charging = car?.chargeState?.let { it > 0 } == true
         val carLow = carAssessment?.let { it.condition == CarCondition.CRITICAL || it.condition == CarCondition.WARNING } == true
+        val tireWarnings = car?.let { TirePressureParser.lowWarnings(it.toTirePressureReading()) }.orEmpty()
         val batteryText = car?.batteryPercent?.let { "电量 $it%" }.orEmpty()
         val rangeText = (car?.remainingRangeKm ?: car?.realRangeKm)?.let { "续航 $it 公里" }.orEmpty()
+        val tireText = tireWarnings.joinToString("，") { "${it.positionLabel} ${formatBar(it.kpa)}" }
         val carStateText = listOfNotNull(
             batteryText.takeIf { it.isNotBlank() },
             rangeText.takeIf { it.isNotBlank() },
+            tireText.takeIf { it.isNotBlank() }?.let { "胎压异常（$it）" },
             if (charging) "正在充电" else null
         ).joinToString("，")
         val homeContext = situation.atHome || situation.homeReason.isNotBlank()
@@ -51,13 +55,19 @@ internal object BriefingCombinationAdvisor {
             }
             result += "回家/居家 + 待取快递 ${situation.pendingParcels} 个（$arrived）：把快递卡提前，播报自然提醒取件；只有明确已到才能说已到可取。"
         }
-        if (homeContext && car != null && carLow && !charging) {
+        if (homeContext && car != null && tireWarnings.isNotEmpty()) {
+            result += "回家/居家 + 车辆胎压异常（$carStateText）：把车辆卡提前，提醒检查轮胎和补气，不要只按低电量话术提醒充电。"
+        }
+        if (homeContext && car != null && carLow && !charging && tireWarnings.isEmpty()) {
             result += "回家/居家 + 车辆状态偏低（$carStateText）：把车辆卡提前，提醒到家后尽快充电或补能。"
         }
         if (homeContext && car != null && charging) {
             result += "回家/居家 + 车辆正在充电（$carStateText）：车辆卡按正常充电信息展示，不必重复制造电量焦虑。"
         }
-        if (situation.leavingSoon && car != null && carLow && !charging) {
+        if (situation.leavingSoon && car != null && tireWarnings.isNotEmpty()) {
+            result += "即将出发 + 车辆胎压异常（$carStateText）：优先展示车辆卡，提醒出发前检查胎压并补气。"
+        }
+        if (situation.leavingSoon && car != null && carLow && !charging && tireWarnings.isEmpty()) {
             result += "即将出发 + 车辆状态偏低（$carStateText）：优先展示车辆卡，提醒出发前充电或确认续航。"
         }
         if (situation.leavingSoon && car != null && car.insideTempC != null && car.outsideTempC != null) {

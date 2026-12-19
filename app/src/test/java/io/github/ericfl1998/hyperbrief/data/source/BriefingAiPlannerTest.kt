@@ -50,6 +50,32 @@ class BriefingAiPlannerTest {
     }
 
     @Test
+    fun `fused response parses optional card advices and urgencies`() {
+        val response = """{"cards":["c2","c1","c0"],"music":["m1","m0"],"news":["n1","n0"],"advices":{"c2":{"advice":"先看重要新闻","urgency":"high"},"c0":"出门注意天气","c4":{"advice":"不应出现"},"c999":"忽略"},"speech":"简报"}"""
+        val plan = BriefingAiPlanner.applyResponse(cards, response)!!
+        assertEquals("先看重要新闻", plan.cardAdvices["news"]?.text)
+        assertEquals(AdviceUrgency.HIGH, plan.cardAdvices["news"]?.urgency)
+        assertEquals("出门注意天气", plan.cardAdvices["weather"]?.text)
+        assertTrue("device_b" !in plan.cardAdvices)
+    }
+
+    @Test
+    fun `fused prompt includes raw signals and combined signals`() {
+        val situation = BriefingSituation(
+            leavingSoon = true,
+            leaveBy = 1797577200000L,
+            leaveWithinMinutes = 20,
+            leaveReason = "通勤",
+            combinationSignals = listOf("设备低电量 + 即将出门：出发前更换电池")
+        )
+        val prompt = BriefingAiPlanner.buildPrompt(cards, TimeSlot.AFTERNOON, 1797576300000, situation = situation)
+        assertTrue(prompt.contains("组合信号"))
+        assertTrue(prompt.contains("设备低电量 + 即将出门"))
+        assertTrue(prompt.contains("combinationSignals"))
+        assertTrue(prompt.contains("advices"))
+    }
+
+    @Test
     fun `prompt asks the model for a natural spoken summary`() {
         val prompt = BriefingAiPlanner.buildPrompt(cards, TimeSlot.AFTERNOON, 1797576300000)
         assertTrue(prompt.contains("speech"))

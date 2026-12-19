@@ -141,76 +141,58 @@ class LocalModelEngine(
             if (lowMemory) Log.i("HyperBrief-AI", "Skipping MiMo while available memory is low: ${memory.availMem / (1024 * 1024)} MiB")
             val candidates = LocalModelBackend.candidates(now, prefs.getLong("mimo_retry_after", 0L), lowMemory, localEnabled, preferred)
                 .toMutableList()
-            val perCardTimeout = minOf(timeoutMs, 30_000L)
-            val analyses = mutableMapOf<Int, BriefingAiPlanner.CardAnalysis>()
-            for ((index, card) in cards.withIndex()) {
-                if (selectionChanged()) return@withLock null
-                if (candidates.isEmpty()) break
-                val prompt = BriefingAiPlanner.buildCardPrompt(
-                    cards, index, slot, now, situation, feedback, profile
-                )
-                val cacheKey = "card_v1_${preferred.api}_${if (localEnabled) 1 else 0}_${prompt.hashCode()}"
-                val previousTime = prefs.getLong("${cacheKey}_time", 0L)
-                if (now - previousTime in 0..15 * 60_000L) {
-                    val cached = prefs.getString("${cacheKey}_response", null)
-                        ?.let { BriefingAiPlanner.applyCardResponse(card, it) }
-                    if (cached != null) {
-                        analyses[index] = cached
-                        continue
-                    }
+            val prompt = BriefingAiPlanner.buildPrompt(cards, slot, now, feedback, profile, situation)
+            val cacheKey = "plan_v1_${preferred.api}_${if (localEnabled) 1 else 0}_${prompt.hashCode()}"
+            val previousTime = prefs.getLong("${cacheKey}_time", 0L)
+            if (now - previousTime in 0..15 * 60_000L) {
+                val cached = prefs.getString("${cacheKey}_response", null)
+                    ?.let { BriefingAiPlanner.applyResponse(cards, it) }
+                if (cached != null) {
+                    Log.i("HyperBrief-AI", "Fused plan cache hit (${cached.cards.size}/${cards.size} cards)")
+                    return@withLock cached
                 }
-                for (backend in candidates.toList()) {
-                    if (selectionChanged()) return@withLock null
-                    if (backend == LocalModelBackend.MIMO) {
-                        // Survives a process kill during the native model load.
-                        prefs.edit().putLong("mimo_retry_after", now + LocalModelBackend.MIMO_RETRY_INTERVAL_MS).commit()
-                    }
-                    var response = request(prompt, backend, perCardTimeout)
-                    if (response == null) {
-                        // Backend unavailable or timed out; avoid paying the same wait for every card.
+            }
+            for (backend in candidates.toList()) {
+                if (selectionChanged()) return@withLock null
+                if (backend == LocalModelBackend.MIMO) {
+                    prefs.edit().putLong("mimo_retry_after", now + LocalModelBackend.MIMO_RETRY_INTERVAL_MS).commit()
+                }
+                var response = request(prompt, backend, minOf(timeoutMs, 30_000L))
+                if (response == null) {
+                    candidates.remove(backend)
+                    continue
+                }
+                var plan = BriefingAiPlanner.applyResponse(cards, response)
+                if (plan == null && backend == LocalModelBackend.QWEN && !selectionChanged()) {
+                    Log.w("HyperBrief-AI", "${backend.label} returned an invalid fused plan; retrying once")
+                    val retry = request(
+                        "$prompt\n只返回合法 JSON 对象，必须包含 cards、music、news 数组，不要解释。",
+                        backend,
+                        minOf(timeoutMs, 30_000L)
+                    )
+                    if (retry == null) {
                         candidates.remove(backend)
                         continue
                     }
-                    var analysis = BriefingAiPlanner.applyCardResponse(card, response)
-                    if (analysis == null && backend == LocalModelBackend.QWEN && !selectionChanged()) {
-                        Log.w("HyperBrief-AI", "${backend.label} returned an invalid card analysis; retrying once")
-                        val retry = request(
-                            "$prompt\n${BriefingDecisionPolicy.retryInstruction(card)}",
-                            backend,
-                            perCardTimeout
-                        )
-                        if (retry == null) {
-                            candidates.remove(backend)
-                            continue
-                        }
-                        response = retry
-                        analysis = BriefingAiPlanner.applyCardResponse(card, retry)
-                    }
-                    if (selectionChanged()) return@withLock null
-                    if (analysis != null) {
-                        prefs.edit()
-                            .putString("${cacheKey}_response", response)
-                            .putLong("${cacheKey}_time", now)
-                            .apply()
-                        if (backend == LocalModelBackend.MIMO) {
-                            prefs.edit().putLong("mimo_retry_after", 0L).apply()
-                        }
-                        analyses[index] = analysis
-                        Log.i("HyperBrief-AI", "${backend.label} analyzed c$index (priority=${analysis.priority}, include=${analysis.include})")
-                        break
-                    }
-                    Log.w("HyperBrief-AI", "${backend.label} failed to analyze c$index")
+                    response = retry
+                    plan = BriefingAiPlanner.applyResponse(cards, retry)
                 }
+                if (selectionChanged()) return@withLock null
+                if (plan != null) {
+                    prefs.edit()
+                        .putString("${cacheKey}_response", response)
+                        .putLong("${cacheKey}_time", now)
+                        .apply()
+                    if (backend == LocalModelBackend.MIMO) {
+                        prefs.edit().putLong("mimo_retry_after", 0L).apply()
+                    }
+                    Log.i("HyperBrief-AI", "${backend.label} fused plan: ${plan.cards.size}/${cards.size} cards, advices=${plan.cardAdvices.size}")
+                    return@withLock plan
+                }
+                Log.w("HyperBrief-AI", "${backend.label} failed to produce fused plan")
             }
-            if (analyses.isEmpty()) {
-                Log.w("HyperBrief-AI", "No card analysis succeeded")
-                return@withLock null
-            }
-            val plan = BriefingAiPlanner.assemblePlan(cards, analyses, slot, now)
-            if (plan != null) {
-                Log.i("HyperBrief-AI", "Per-card analysis produced ${plan.cards.size} cards (${analyses.size}/${cards.size} analyzed)")
-            }
-            plan
+            Log.w("HyperBrief-AI", "Fused plan failed on all backends")
+            return@withLock null
         }
     }
 
