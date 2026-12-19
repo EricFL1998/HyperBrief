@@ -202,6 +202,21 @@ data class RainbowRingsData(
     val activeMinutesTarget: Int = 40
 )
 
+data class WorkoutRecord(
+    val sportKey: String = "",
+    val displayName: String = "",
+    val startTime: Long = 0L,
+    val endTime: Long = 0L,
+    val durationMinutes: Int = 0,
+    val calories: Int? = null,
+    val distanceMeters: Int? = null,
+    val steps: Int? = null,
+    val avgHeartRate: Int? = null,
+    val provider: HealthProvider = HealthProvider.XIAOMI
+) {
+    val hasData: Boolean get() = startTime > 0L && durationMinutes > 0
+}
+
 /**
  * 温度统一使用可空整数：null 表示数据源未提供，0 表示真实的 0℃。
  */

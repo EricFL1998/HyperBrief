@@ -125,6 +125,17 @@ class VoiceStateProvider : ContentProvider() {
                     result(accepted = true)
                 }
             }
+            METHOD_HEALTH_WORKOUT -> {
+                val raw = arg.orEmpty().trim()
+                val provider = HealthProvider.entries.firstOrNull { callingPackage in it.packages }
+                if (provider == null || raw.isEmpty()) {
+                    result(accepted = false)
+                } else {
+                    val changed = runCatching { HookDataCache(context).saveWorkout(raw, provider.key, now) }.getOrDefault(false)
+                    if (changed) AlarmRefreshTrigger.request(context, notify = false)
+                    result(accepted = true)
+                }
+            }
             METHOD_EXPRESS -> {
                 if (callingPackage != "com.miui.personalassistant" || arg.isNullOrBlank()) {
                     result(accepted = false)
@@ -329,6 +340,7 @@ class VoiceStateProvider : ContentProvider() {
         const val METHOD_MIJIA_DEVICES = "mijia_devices"
         const val METHOD_CAR_DATA = "car_data"
         const val METHOD_HEALTH_WIDGET = "health_widget"
+        const val METHOD_HEALTH_WORKOUT = "health_workout"
         const val METHOD_MUSIC_RECOMMENDATION = "music_recommendation"
         const val METHOD_LOCAL_MODEL_REQUEST = "local_model_request"
         const val METHOD_LOCAL_MODEL_RESPONSE = "local_model_response"

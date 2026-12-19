@@ -61,6 +61,26 @@ internal object BriefingCombinationAdvisor {
         if (situation.leavingSoon && situation.pendingParcels > 0 && situation.arrivedParcels > 0) {
             result += "即将出门 + 有已到驿站的快递：在出门前提醒顺路取件，快递卡适当靠前。"
         }
+        val workout = situation.latestWorkout?.takeIf { it.hasData }
+        if (workout != null) {
+            val sinceEnd = now - workout.endTime
+            val name = workout.displayName.ifBlank { "运动" }
+            val duration = workout.durationMinutes
+            if (sinceEnd in 0L..3L * 60 * 60_000L) {
+                val minutes = (sinceEnd / 60_000L).coerceAtLeast(0L)
+                result += "最近刚运动完（${minutes} 分钟前结束 $name ${duration} 分钟）：仅作为分析背景，可让音乐/新闻更偏向舒缓、降低高强度活动推荐；不要生成运动卡片，也不要在摘要或播报中直接提到这次运动。"
+            } else if (sameLocalDate(workout.endTime, now)) {
+                result += "今天已经运动过（${name} ${duration} 分钟）：仅用于调整内容取向和避免重复鼓励高强度训练，不要直接播报或展示运动数据。"
+            } else if (sinceEnd in 0L..7L * 24 * 60 * 60_000L) {
+                val days = (sinceEnd / (24L * 60 * 60_000L)).coerceAtLeast(1L)
+                result += "最近一次运动在 $days 天前（${name} ${duration} 分钟）：仅作分析背景，不要编造今天运动，也不要直接在摘要或播报中展示。"
+            }
+        }
         return result
+    }
+
+    private fun sameLocalDate(first: Long, second: Long): Boolean {
+        val zone = ZoneId.systemDefault()
+        return Instant.ofEpochMilli(first).atZone(zone).toLocalDate() == Instant.ofEpochMilli(second).atZone(zone).toLocalDate()
     }
 }

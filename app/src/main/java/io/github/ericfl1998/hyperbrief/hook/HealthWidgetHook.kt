@@ -10,8 +10,10 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.RemoteViews
 import android.widget.TextView
+import io.github.ericfl1998.hyperbrief.data.model.WorkoutRecord
 import io.github.ericfl1998.hyperbrief.data.source.HealthProvider
 import io.github.ericfl1998.hyperbrief.data.source.VoiceStateProvider
+import io.github.ericfl1998.hyperbrief.data.source.WorkoutRecordCodec
 import java.util.concurrent.Executors
 
 /**
@@ -55,6 +57,8 @@ internal object HealthWidgetBridge {
 
     @Volatile
     private var lastPayload: String? = null
+    @Volatile
+    private var lastWorkoutPayload: String? = null
 
     private val executor = Executors.newSingleThreadExecutor { runnable ->
         Thread(runnable, "HyperBrief-HealthWidgetBridge").apply { isDaemon = true }
@@ -84,6 +88,29 @@ internal object HealthWidgetBridge {
             }
         }
     }
+    fun pushWorkout(record: WorkoutRecord, providerKey: String = HealthProvider.XIAOMI.key) {
+        val payload = WorkoutRecordCodec.encode(record)
+        if (payload == lastWorkoutPayload) return
+        val context: Context = try {
+            Lx.currentApplication()
+        } catch (_: Throwable) {
+            null
+        } ?: return
+        executor.execute {
+            try {
+                if (payload == lastWorkoutPayload) return@execute
+                val result = context.contentResolver.call(
+                    VoiceStateProvider.CONTENT_URI,
+                    VoiceStateProvider.METHOD_HEALTH_WORKOUT,
+                    payload,
+                    Bundle().apply { putString(VoiceStateProvider.EXTRA_PROVIDER_KEY, providerKey) }
+                )
+                if (result?.getBoolean(VoiceStateProvider.EXTRA_ACCEPTED) == true) lastWorkoutPayload = payload
+            } catch (t: Throwable) {
+                Lx.log("[HyperBrief-Hook] Health workout push failed: ${t.message}")
+            }
+        }
+    }
 }
 
 open class HealthWidgetHook {
@@ -97,6 +124,7 @@ open class HealthWidgetHook {
         if (providerKey == HealthProvider.XIAOMI.key) {
             XiaomiSleepDataHook.hook(classLoader)
             XiaomiStressDataHook.hook(classLoader)
+            XiaomiWorkoutDataHook.hook(classLoader)
         }
         if (providerKey == HealthProvider.OPPO.key) OppoHealthDataHook.hook(classLoader)
         if (providerKey == HealthProvider.VIVO.key) VivoHealthDataHook.hook(classLoader)
@@ -113,6 +141,9 @@ open class HealthWidgetHook {
                     val texts = HealthWidgetTextExtractor.extract(context, remoteViews, providerKey)
                     if (texts.isNotEmpty()) {
                         HealthWidgetBridge.push(texts, providerKey)
+                    }
+                    if (providerKey == HealthProvider.XIAOMI.key) {
+                        XiaomiWorkoutDataHook.pushLatest()
                     }
                 }
             }

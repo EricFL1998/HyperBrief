@@ -6,7 +6,8 @@ import io.github.ericfl1998.hyperbrief.data.model.SleepRecord
 data class HealthSnapshot(
     val sleep: SleepRecord?,
     val rings: RainbowRingsData?,
-    val stress: Int? = null
+    val stress: Int? = null,
+    val workout: io.github.ericfl1998.hyperbrief.data.model.WorkoutRecord? = null
 )
 
 /**

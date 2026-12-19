@@ -4,6 +4,7 @@ import android.content.Context
 import io.github.ericfl1998.hyperbrief.data.model.CommuteData
 import io.github.ericfl1998.hyperbrief.data.model.ExpressParcel
 import io.github.ericfl1998.hyperbrief.data.model.MusicRecommendData
+import io.github.ericfl1998.hyperbrief.data.model.WorkoutRecord
 import org.json.JSONObject
 import java.time.Instant
 import java.time.ZoneId
@@ -88,6 +89,31 @@ class HookDataCache(context: Context) {
         } else latest?.stress?.takeIf { stressRaw == null }
         return if (sleep != null || rings != null || stress != null) HealthSnapshot(sleep, rings, stress) else null
     }
+
+    fun saveWorkout(raw: String?, providerKey: String = HealthProvider.XIAOMI.key, now: Long = System.currentTimeMillis()): Boolean {
+        if (raw.isNullOrBlank()) return false
+        val provider = HealthProvider.fromKey(providerKey)
+        val record = WorkoutRecordCodec.decode(raw, provider) ?: return false
+        val key = workoutKey(providerKey)
+        val encoded = WorkoutRecordCodec.encode(record)
+        if (prefs.getString(key, null) == encoded) return false
+        prefs.edit().putString(key, encoded).putLong("${key}_time", now).apply()
+        return true
+    }
+
+    fun readWorkout(
+        providerKey: String = HealthProvider.XIAOMI.key,
+        now: Long = System.currentTimeMillis(),
+        maxAgeMillis: Long = WORKOUT_MAX_AGE
+    ): WorkoutRecord? {
+        val key = workoutKey(providerKey)
+        val savedAt = prefs.getLong("${key}_time", 0L)
+        if (savedAt <= 0L || now < savedAt || now - savedAt > maxAgeMillis) return null
+        return WorkoutRecordCodec.decode(prefs.getString(key, null), HealthProvider.fromKey(providerKey))
+    }
+
+    private fun workoutKey(providerKey: String): String =
+        if (providerKey == HealthProvider.XIAOMI.key) KEY_HEALTH_WORKOUT else "${KEY_HEALTH_WORKOUT}_$providerKey"
 
     private fun sameLocalDate(first: Long, second: Long): Boolean {
         val zone = ZoneId.systemDefault()
@@ -202,6 +228,8 @@ class HookDataCache(context: Context) {
         const val PREFS_NAME = "hyperbrief_hook_cache"
         const val KEY_HEALTH_WIDGET = "health_widget"
         const val KEY_HEALTH_WIDGET_TIME = "health_widget_time"
+        const val KEY_HEALTH_WORKOUT = "health_workout"
+        const val WORKOUT_MAX_AGE = 30 * 24 * 60 * 60_000L
         const val KEY_EXPRESS = "express_snapshot"
         const val KEY_EXPRESS_TIME = "express_snapshot_time"
         const val EXPRESS_MAX_AGE = 24 * 60 * 60_000L

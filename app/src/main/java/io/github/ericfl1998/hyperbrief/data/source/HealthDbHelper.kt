@@ -5,6 +5,7 @@ import android.content.Intent
 import android.database.sqlite.SQLiteDatabase
 import io.github.ericfl1998.hyperbrief.data.model.RainbowRingsData
 import io.github.ericfl1998.hyperbrief.data.model.SleepRecord
+import io.github.ericfl1998.hyperbrief.data.model.WorkoutRecord
 import org.json.JSONObject
 import java.io.File
 
@@ -211,6 +212,79 @@ class HealthDbHelper(
         }
     }
 
+    /**
+     * 读取最近一次运动记录。
+     * 新版本小米运动健康把运动数据放在 `databases/<uid>/cn/fitness_data` 的 sport_report 表，
+     * 旧版本或其他数据源里可能在 fitness.db；这里自动探测多个候选数据库。
+     */
+    fun readLatestWorkout(now: Long = System.currentTimeMillis()): WorkoutRecord? {
+        val paths = candidateWorkoutDbPaths()
+        if (paths.isEmpty()) return null
+        for (path in paths) {
+            val file = File(path)
+            if (!file.isFile) continue
+            var db: SQLiteDatabase? = null
+            try {
+                db = SQLiteDatabase.openDatabase(path, null, SQLiteDatabase.OPEN_READONLY)
+                val queries = listOf(
+                    "SELECT key, time, value FROM sport_report WHERE isDeleted = 0 ORDER BY time DESC LIMIT 30",
+                    "SELECT key, time, value FROM sport_report ORDER BY time DESC LIMIT 30"
+                )
+                for (query in queries) {
+                    try {
+                        val best = mutableListOf<WorkoutRecord>()
+                        db.rawQuery(query, null).use { cursor ->
+                            while (cursor.moveToNext()) {
+                                val key = cursor.getString(0).orEmpty()
+                                val rowTime = cursor.longOrZero("time")
+                                val value = cursor.getString(2)
+                                parseWorkoutValue(key, value, rowTime)?.let { best += it }
+                            }
+                        }
+                        best.maxByOrNull { it.endTime }?.let { return it }
+                    } catch (_: Throwable) {
+                        // 表或列不匹配时继续尝试下一种查询/数据库
+                    }
+                }
+            } catch (_: Throwable) {
+                // 无法打开当前数据库时尝试下一个候选
+            } finally {
+                try {
+                    db?.close()
+                } catch (_: Throwable) {
+                }
+            }
+        }
+        return null
+    }
+
+    private fun candidateWorkoutDbPaths(): List<String> {
+        val result = linkedSetOf<String>()
+        val direct = File(dbPath)
+        if (direct.isFile) result += direct.absolutePath
+        val rootCandidates = listOf(
+            direct.parentFile,
+            File("/data/data/com.mi.health/databases"),
+            File("/data/user/0/com.mi.health/databases")
+        )
+        rootCandidates.filterNotNull().forEach { root ->
+            runCatching {
+                if (!root.isDirectory) return@runCatching
+                root.listFiles()?.forEach { entry ->
+                    if (entry.isFile && (entry.name == "fitness_data" || entry.name == "fitness.db")) {
+                        result += entry.absolutePath
+                    } else if (entry.isDirectory) {
+                        listOf("cn/fitness_data", "cn/fitness.db").forEach { relative ->
+                            val candidate = File(entry, relative)
+                            if (candidate.isFile) result += candidate.absolutePath
+                        }
+                    }
+                }
+            }
+        }
+        return result.filter { File(it).isFile }.toList()
+    }
+
     fun sendSyncBroadcast(context: Context) {
         try {
             val syncIntent = Intent("com.mi.health.widget.action.request.sync").apply {
@@ -237,6 +311,69 @@ internal fun android.database.Cursor.longOrZero(column: String): Long {
     }
 }
 
+
+internal fun parseWorkoutValue(key: String, valueJson: String?, rowTime: Long = 0L): WorkoutRecord? {
+    val json = runCatching { JSONObject(valueJson ?: return null) }.getOrNull() ?: return null
+    fun ts(value: Long): Long = WorkoutRecordCodec.normalizeTimestamp(value)
+    var start = ts(json.optLong("start_time", 0L)).takeIf { it > 0L }
+        ?: ts(json.optLong("time", rowTime)).takeIf { it > 0L }
+        ?: ts(rowTime)
+    var end = ts(json.optLong("end_time", 0L))
+    var durationSeconds = json.optInt("duration", 0)
+    if (durationSeconds > 100_000) durationSeconds /= 1000
+    if (start <= 0L) return null
+    if (end <= start && durationSeconds > 0) end = start + durationSeconds * 1000L
+    val durationMinutes = when {
+        durationSeconds > 0 -> maxOf(1, (durationSeconds + 30) / 60)
+        end > start -> maxOf(1, ((end - start) / 60_000L).toInt())
+        else -> 0
+    }
+    if (durationMinutes <= 0) return null
+    val sportType = json.optInt("sport_type", 0)
+    val calories = json.optInt("calories", -1).takeIf { it >= 0 }
+    val distance = json.optInt("distance", json.optInt("total_distance", -1)).takeIf { it >= 0 }
+    val steps = json.optInt("steps", -1).takeIf { it >= 0 }
+    val avgHeartRate = json.optInt("avg_hrm", json.optInt("avg_heart_rate", -1)).takeIf { it > 0 }
+    return WorkoutRecord(
+        sportKey = key,
+        displayName = workoutDisplayName(key, sportType),
+        startTime = start,
+        endTime = end,
+        durationMinutes = durationMinutes,
+        calories = calories,
+        distanceMeters = distance,
+        steps = steps,
+        avgHeartRate = avgHeartRate,
+        provider = HealthProvider.XIAOMI
+    ).takeIf { it.hasData }
+}
+
+internal fun workoutDisplayName(key: String, sportType: Int = 0): String {
+    val normalized = key.lowercase()
+    return when {
+        normalized.contains("outdoor_running") || sportType == 1 -> "户外跑步"
+        normalized.contains("indoor_running") || sportType == 3 -> "室内跑步"
+        normalized.contains("outdoor_walking") || sportType == 2 -> "户外步行"
+        normalized.contains("indoor_walking") || sportType == 4 -> "室内步行"
+        normalized.contains("riding") || normalized.contains("cycling") || sportType == 6 -> "骑行"
+        normalized.contains("swimming") || normalized.contains("swim") -> "游泳"
+        normalized.contains("free_training") || sportType == 8 -> "自由训练"
+        normalized.contains("abdwheel") -> "健腹轮训练"
+        normalized.contains("hiking") -> "徒步"
+        normalized.contains("yoga") -> "瑜伽"
+        normalized.contains("rope") -> "跳绳"
+        normalized.contains("elliptical") -> "椭圆机"
+        normalized.contains("rowing") -> "划船机"
+        normalized.contains("basketball") -> "篮球"
+        normalized.contains("football") || normalized.contains("soccer") -> "足球"
+        normalized.contains("badminton") -> "羽毛球"
+        normalized.contains("table_tennis") || normalized.contains("pingpong") -> "乒乓球"
+        normalized.contains("strength") -> "力量训练"
+        else -> key.split('_', '-').filter { it.isNotBlank() }
+            .joinToString(" ") { part -> part.replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() } }
+            .ifBlank { "运动" }
+    }
+}
 
 internal fun parseStressValue(raw: String?): Int? {
     val text = raw?.trim().orEmpty()

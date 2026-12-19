@@ -87,6 +87,9 @@ class BriefingRepository(
                 calories = record.calories.takeIf { it >= 0 } ?: vendorRings.calories
             ) ?: record
         } ?: vendorRings
+        val latestWorkout = (if (useXiaomiHealthDb) healthDbHelper.readLatestWorkout(now) else null)
+            ?: standardHealth?.workout
+            ?: hookDataCache.readWorkout(healthProvider.key, now)
 
         // 醒来时间只在后台线程读一次，结果缓存给主线程的调度器使用
         val wakeTime = if (useXiaomiHealthDb) healthDbHelper.readLatestWakeTime() else null
@@ -308,7 +311,7 @@ class BriefingRepository(
         )
         val existing = preRenderCache.getLatestBriefingData()
         if (existing.cards.isEmpty()) preRenderCache.saveBriefingData(preliminary)
-        val situation = BriefingSituation.from(rawCards, now, recentSuggestions, stressLevel)
+        val situation = BriefingSituation.from(rawCards, now, recentSuggestions, stressLevel, latestWorkout)
         val aiPlan = if (visibleCandidates.isNotEmpty()) {
             LocalModelEngine(context).planBriefing(visibleCandidates, currentSlot, now, feedback, profile, situation)
         } else null

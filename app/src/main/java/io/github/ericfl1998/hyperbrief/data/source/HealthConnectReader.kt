@@ -12,6 +12,7 @@ import android.health.connect.TimeInstantRangeFilter
 import android.health.connect.datatypes.ActiveCaloriesBurnedRecord
 import android.health.connect.datatypes.AggregationType
 import android.health.connect.datatypes.DataOrigin
+import android.health.connect.datatypes.ExerciseSessionRecord
 import android.health.connect.datatypes.SleepSessionRecord
 import android.health.connect.datatypes.SleepSessionRecord.StageType
 import android.health.connect.datatypes.StepsRecord
@@ -20,6 +21,7 @@ import android.os.OutcomeReceiver
 import androidx.annotation.RequiresApi
 import io.github.ericfl1998.hyperbrief.data.model.RainbowRingsData
 import io.github.ericfl1998.hyperbrief.data.model.SleepRecord
+import io.github.ericfl1998.hyperbrief.data.model.WorkoutRecord
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import java.time.Duration
@@ -51,7 +53,10 @@ class HealthConnectReader(private val context: Context) {
             activeMinutes = -1, activeMinutesTarget = 0, standHoursTarget = 0
         ) else null
         val sleep = if (granted(READ_SLEEP)) readSleep(manager, start, end, origins) else null
-        return if (rings != null || sleep != null) HealthSnapshot(sleep, rings) else null
+        val workout = if (granted(READ_EXERCISE)) readExercise(manager, end, origins, provider) else null
+        return if (rings != null || sleep != null || workout != null) {
+            HealthSnapshot(sleep, rings, workout = workout)
+        } else null
     }
 
     @RequiresApi(34)
@@ -81,6 +86,35 @@ class HealthConnectReader(private val context: Context) {
     }
 
     @RequiresApi(34)
+    private suspend fun readExercise(
+        manager: HealthConnectManager,
+        end: Instant,
+        origins: List<DataOrigin>,
+        provider: HealthProvider
+    ): WorkoutRecord? {
+        val start = end.minus(Duration.ofDays(30))
+        val request = ReadRecordsRequestUsingFilters.Builder(ExerciseSessionRecord::class.java)
+            .setTimeRangeFilter(TimeInstantRangeFilter.Builder().setStartTime(start).setEndTime(end).build())
+            .setAscending(false).apply { origins.forEach { addDataOrigins(it) } }.build()
+        val response = awaitResult<ReadRecordsResponse<ExerciseSessionRecord>> { callback ->
+            manager.readRecords(request, directExecutor, callback)
+        }
+        val latest = response?.records
+            ?.filter { it.endTime <= end && it.endTime > it.startTime }
+            ?.maxByOrNull { it.endTime } ?: return null
+        val duration = maxOf(1, Duration.between(latest.startTime, latest.endTime).toMinutes().toInt())
+        val title = runCatching { latest.title?.toString()?.trim() }.getOrNull().orEmpty().take(40)
+        return WorkoutRecord(
+            sportKey = "health_connect_${latest.exerciseType}",
+            displayName = title.ifBlank { "运动" },
+            startTime = latest.startTime.toEpochMilli(),
+            endTime = latest.endTime.toEpochMilli(),
+            durationMinutes = duration,
+            provider = provider
+        )
+    }
+
+    @RequiresApi(34)
     private suspend fun <T> awaitResult(start: (OutcomeReceiver<T, HealthConnectException>) -> Unit): T? = withTimeoutOrNull(2_500) {
         suspendCancellableCoroutine { continuation ->
             try {
@@ -100,7 +134,8 @@ class HealthConnectReader(private val context: Context) {
         const val READ_STEPS = "android.permission.health.READ_STEPS"
         const val READ_ACTIVE_CALORIES = "android.permission.health.READ_ACTIVE_CALORIES_BURNED"
         const val READ_SLEEP = "android.permission.health.READ_SLEEP"
-        val permissions = arrayOf(READ_STEPS, READ_ACTIVE_CALORIES, READ_SLEEP)
+        const val READ_EXERCISE = "android.permission.health.READ_EXERCISE"
+        val permissions = arrayOf(READ_STEPS, READ_ACTIVE_CALORIES, READ_SLEEP, READ_EXERCISE)
         private val directExecutor = Executor { it.run() }
     }
 }

@@ -119,10 +119,28 @@ internal object BriefingAiPlanner {
         val newsIndices: List<Int>? = null,
     )
 
-    private fun scenePrompt(cards: List<BriefingCard>, slot: TimeSlot, now: Long): JSONObject {
+    private fun scenePrompt(
+        cards: List<BriefingCard>,
+        slot: TimeSlot,
+        now: Long,
+        situation: BriefingSituation? = null
+    ): JSONObject {
         val scene = JSONObject()
             .put("slot", slot.name)
             .put("now", time(now))
+        situation?.latestWorkout?.takeIf { it.hasData }?.let { workout ->
+            scene.put("lastWorkout", JSONObject().apply {
+                put("displayName", workout.displayName.ifBlank { "运动" })
+                put("startTime", time(workout.startTime))
+                put("endTime", time(workout.endTime))
+                put("durationMinutes", workout.durationMinutes)
+                workout.calories?.let { put("calories", it) }
+                workout.distanceMeters?.let { put("distanceMeters", it) }
+                workout.steps?.let { put("steps", it) }
+                workout.avgHeartRate?.let { put("avgHeartRate", it) }
+                put("minutesSinceEnd", ((now - workout.endTime) / 60_000L).coerceAtLeast(0L))
+            })
+        }
         cards.filterIsInstance<WeatherCard>().firstOrNull()?.data?.let { weather ->
             val parts = buildList {
                 weather.condition.takeIf { it.isNotBlank() }?.let { add(it) }
@@ -233,7 +251,7 @@ internal object BriefingAiPlanner {
             $mediaBlock
             只返回一个 JSON 对象，不要数组包裹，不要解释：$schema
             $preferenceBlock
-            场景=${scenePrompt(cards, slot, now)}
+            场景=${scenePrompt(cards, slot, now, situation)}
             ${situation.promptText(now)}
             卡片=${catalog}
         """.trimIndent()

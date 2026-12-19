@@ -7,9 +7,12 @@ import io.github.ericfl1998.hyperbrief.data.model.FlightCard
 import io.github.ericfl1998.hyperbrief.data.model.MeetingCard
 import io.github.ericfl1998.hyperbrief.data.model.TrainCard
 import io.github.ericfl1998.hyperbrief.data.model.WeatherCard
+import io.github.ericfl1998.hyperbrief.data.model.WorkoutRecord
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
 
 internal fun CommuteCard.isWorkCommute(workdayMorning: Boolean = false): Boolean {
     val route = data.routeName
@@ -43,6 +46,7 @@ internal data class BriefingSituation(
     val hasWorkCommute: Boolean = false,
     val workCommuteRoute: String = "",
     val stressLevel: Int? = null,
+    val latestWorkout: WorkoutRecord? = null,
     val combinationSignals: List<String> = emptyList()
 ) {
     val stressHigh: Boolean get() = StressRecommendation.isHigh(stressLevel)
@@ -51,7 +55,9 @@ internal data class BriefingSituation(
         get() = listOf(
             leavingSoon, leaveBy / 60_000L, atHome, pendingParcels, arrivedParcels,
             parcelStatusSummary.hashCode(), weatherBad, morningWakeup, workday, hasWorkCommute,
-            stressLevel ?: -1, stressHigh, combinationSignals.hashCode()
+            stressLevel ?: -1, stressHigh,
+            latestWorkout?.endTime ?: 0L, latestWorkout?.displayName?.hashCode() ?: 0,
+            combinationSignals.hashCode()
         ).joinToString(":")
 
     fun promptText(now: Long): String = buildString {
@@ -85,6 +91,9 @@ internal data class BriefingSituation(
             appendLine("- 未取快递：无。")
         }
         appendLine("- 天气情况：${weatherSummary.ifBlank { "无天气数据" }}${if (weatherBad) "（有雨雪/降温/预警等风险）" else ""}。")
+        latestWorkout?.takeIf { it.hasData }?.let { workout ->
+            appendLine("- 最近运动（仅作分析背景：用于调整音乐/新闻取向等，不生成运动卡片，也不要在摘要或播报中直接展示运动数据）：${formatWorkoutFact(workout, now)}")
+        }
         StressRecommendation.promptLine(stressLevel)?.let { appendLine(it) }
         if (combinationSignals.isNotEmpty()) {
             appendLine("- 组合信号（请综合多件事一起判断，不要孤立看单卡）：")
@@ -100,7 +109,8 @@ internal data class BriefingSituation(
             cards: List<BriefingCard>,
             now: Long,
             suggestions: List<SuggestionEntry> = emptyList(),
-            stressLevel: Int? = null
+            stressLevel: Int? = null,
+            latestWorkout: WorkoutRecord? = null
         ): BriefingSituation {
             val departures = mutableListOf<Triple<Long, String, String>>()
             cards.filterIsInstance<CommuteCard>().forEach { card ->
@@ -204,11 +214,40 @@ internal data class BriefingSituation(
                 workday = workday,
                 hasWorkCommute = workCommuteCard != null,
                 workCommuteRoute = workCommuteCard?.let { it.purpose.ifBlank { it.data.routeName } }.orEmpty(),
-                stressLevel = stressLevel
+                stressLevel = stressLevel,
+                latestWorkout = latestWorkout
             )
             return base.copy(
                 combinationSignals = BriefingCombinationAdvisor.build(cards, base, now)
             )
+        }
+
+        private fun formatWorkoutFact(workout: WorkoutRecord, now: Long): String {
+            val zone = ZoneId.systemDefault()
+            val start = Instant.ofEpochMilli(workout.startTime).atZone(zone)
+            val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
+            val day = when (ChronoUnit.DAYS.between(start.toLocalDate(), today)) {
+                0L -> "今天"
+                1L -> "昨天"
+                else -> "${start.monthValue}月${start.dayOfMonth}日"
+            }
+            val clock = start.format(DateTimeFormatter.ofPattern("HH:mm"))
+            val details = buildList {
+                workout.calories?.takeIf { it > 0 }?.let { add("消耗 $it 千卡") }
+                workout.distanceMeters?.takeIf { it >= 0 }?.let { meters ->
+                    if (meters >= 1000) add("距离 ${"%.2f".format(meters / 1000.0)} 公里") else add("距离 $meters 米")
+                }
+                workout.steps?.takeIf { it > 0 }?.let { add("$it 步") }
+                workout.avgHeartRate?.takeIf { it > 0 }?.let { add("平均心率 $it bpm") }
+            }.joinToString("，")
+            val elapsedMinutes = ((now - workout.endTime) / 60_000L).coerceAtLeast(0L)
+            val elapsed = when {
+                elapsedMinutes < 60 -> "$elapsedMinutes 分钟前结束"
+                elapsedMinutes < 24 * 60 -> "${elapsedMinutes / 60} 小时前结束"
+                else -> "${elapsedMinutes / (24 * 60)} 天前"
+            }
+            val detailPart = if (details.isNotBlank()) "，$details" else ""
+            return "$day $clock ${workout.displayName.ifBlank { "运动" }}，${workout.durationMinutes} 分钟$detailPart（$elapsed）。"
         }
     }
 }
