@@ -179,7 +179,7 @@ internal data class BriefingSituation(
                 weather?.city?.takeIf { it.isNotBlank() },
                 weather?.condition?.takeIf { it.isNotBlank() },
                 weather?.temp?.let { "$it℃" },
-                weather?.let { if (it.tempMin != null && it.tempMax != null) "${it.tempMin}~${it.tempMax}℃" else null },
+                weather?.let { if (it.tempMin != null && it.tempMax != null) "${it.tempMin}到${it.tempMax}℃" else null },
                 weather?.alert?.takeIf { it.isNotBlank() }?.let { "预警：${it.take(40)}" }
             ).joinToString("，")
 

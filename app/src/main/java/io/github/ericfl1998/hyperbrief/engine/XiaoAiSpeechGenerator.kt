@@ -26,13 +26,15 @@ class XiaoAiSpeechGenerator {
         private const val BEDTIME_HINT = "睡前可以调暗屏幕、开启勿扰，放松一下，准备休息。"
         // 仅清理列表序号（如 “1. xxx”），且排除 2.0 这类小数
         private val LIST_NUMBERS_REGEX = Regex("(^|\\s)\\d{1,2}[.、)）](?!\\d)\\s*")
+        // 温度范围统一转成“3到8度”，避免 ~ / - 被清洗或忽略后读成 38 度
+        private val TEMPERATURE_RANGE_REGEX = Regex("(-?\\d{1,2})\\s*(?:~|～|至|到|—|–|-)\\s*(-?\\d{1,2})\\s*(?:℃|°|摄氏度|度)")
     }
 
     /**
      * 强行过滤清洗一切 Markdown 符号、控制符号与列表序号
      */
     fun sanitize(rawText: String): String {
-        var text = rawText
+        var text = normalizeTemperatureRanges(rawText)
         text = text.replace(LIST_NUMBERS_REGEX, " ")
         text = text.replace(UNWANTED_SYMBOLS_REGEX, "")
         // ℃ / ° 属于 Unicode So 类，先保护起来，避免被当表情删掉
@@ -42,6 +44,13 @@ class XiaoAiSpeechGenerator {
         text = text.replace(MULTIPLE_SPACES_REGEX, " ")
         return text.trim()
     }
+
+    internal fun normalizeTemperatureRanges(text: String): String =
+        TEMPERATURE_RANGE_REGEX.replace(text) { match ->
+            val low = match.groupValues[1]
+            val high = match.groupValues[2]
+            "${low}到${high}度"
+        }
 
     /**
      * 规范化 LLM 生成的简报口语总结，保证无标记符号、无禁词且长度可控。
@@ -313,7 +322,7 @@ class XiaoAiSpeechGenerator {
         is DestinationWeatherCard -> {
             val place = card.destination.ifBlank { card.data.city.ifBlank { "目的地" } }
             val range = if (card.data.tempMin != null && card.data.tempMax != null) {
-                " ${card.data.tempMin}~${card.data.tempMax}℃"
+                " ${card.data.tempMin}到${card.data.tempMax}度"
             } else {
                 card.data.temp?.let { " $it℃" }.orEmpty()
             }

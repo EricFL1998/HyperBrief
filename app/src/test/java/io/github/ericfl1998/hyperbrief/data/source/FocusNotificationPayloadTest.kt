@@ -154,7 +154,7 @@ class FocusNotificationPayloadTest {
 
         assertTrue(payload.title.contains("天气"))
         assertTrue(payload.summary.contains("18℃"))
-        assertTrue(payload.summary.contains("12~20℃"))
+        assertTrue(payload.summary.contains("12到20℃"))
         assertTrue(payload.summary.contains("大风蓝色预警"))
     }
 

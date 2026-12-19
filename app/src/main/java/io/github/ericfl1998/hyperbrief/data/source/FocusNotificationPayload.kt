@@ -208,7 +208,7 @@ internal data class FocusNotificationPayload(
         private fun destinationWeatherDigest(card: DestinationWeatherCard): Digest? {
             val place = card.destination.ifBlank { card.data.city.ifBlank { return null } }
             val range = if (card.data.tempMin != null && card.data.tempMax != null) {
-                "${card.data.tempMin}~${card.data.tempMax}℃"
+                "${card.data.tempMin}到${card.data.tempMax}℃"
             } else {
                 card.data.temp?.let { " ${it}℃" }.orEmpty()
             }
@@ -284,7 +284,7 @@ internal data class FocusNotificationPayload(
                 val minTemp = weather.tempMin
                 val maxTemp = weather.tempMax
                 if (minTemp != null && maxTemp != null) {
-                    add("今日 $minTemp~$maxTemp℃")
+                    add("今日 ${minTemp}到${maxTemp}℃")
                 } else if (maxTemp != null) {
                     add("今日最高 $maxTemp℃")
                 } else if (minTemp != null) {

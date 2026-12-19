@@ -213,6 +213,41 @@ class XiaoAiSpeechGeneratorTest {
     }
 
     @Test
+    fun `温度范围在简报总结里保持为到而不是被合并成38度`() {
+        val fromTilde = generator.normalizeModelSpeech("今天气温3~8℃，注意添衣。")
+        assertTrue(fromTilde.contains("3到8度"))
+        assertFalse(fromTilde.contains("38"))
+        val fromHyphen = generator.normalizeModelSpeech("今天气温3-8℃。")
+        assertTrue(fromHyphen.contains("3到8度"))
+        assertFalse(fromHyphen.contains("38"))
+        val negative = generator.normalizeModelSpeech("最低-3~8℃。")
+        assertTrue(negative.contains("-3到8度"))
+        assertFalse(negative.contains("38"))
+    }
+
+    @Test
+    fun `目的地天气卡片总结不会把温度范围合并成单温度`() {
+        val card = io.github.ericfl1998.hyperbrief.data.model.DestinationWeatherCard(
+            destination = "上海",
+            travelTime = System.currentTimeMillis(),
+            dateLabel = "明日",
+            data = io.github.ericfl1998.hyperbrief.data.model.WeatherData(
+                condition = "晴",
+                tempMin = 3,
+                tempMax = 8
+            ),
+            clothingAdvice = "注意保暖"
+        )
+        val speech = generator.generateFromCards(
+            TimeSlot.MORNING,
+            listOf(card),
+            System.currentTimeMillis()
+        )
+        assertTrue(speech.contains("3到8度"))
+        assertFalse(speech.contains("38"))
+    }
+
+    @Test
     fun `米家设备提示已含建议前缀时不应重复叠加建议二字`() {
         val speech = generator.generateMorningSpeech(
             userName = "轩晨",
