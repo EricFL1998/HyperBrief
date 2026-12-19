@@ -14,6 +14,8 @@ internal object HealthCursorFields {
         number(map, "calorietarget", "calorie_target", "targetcalorie")?.takeIf { it > 0 }?.let { fields += "da_widget_calorie_target=$it" }
         number(map, "medhigh", "active_time", "activity_time")?.takeIf { it >= 0 }?.let { fields += "da_widget_active_time=$it" }
         number(map, "medhightarget", "active_time_target")?.takeIf { it > 0 }?.let { fields += "da_widget_active_time_target=$it" }
+        number(map, "stress", "stress_value", "mental_stress", "pressure", "pressure_value")
+            ?.takeIf { it in 0..100 }?.let { fields += "stress_widget_level=$it" }
         return fields
     }
 
@@ -54,6 +56,8 @@ internal object HealthCursorFields {
             ?.let { fields += "da_widget_calorie_target=$it" }
         number(map, "active_time", "active_minutes", "total_duration")?.takeIf { it >= 0 }
             ?.let { fields += "da_widget_active_time=$it" }
+        number(map, "stress", "stress_value", "mental_stress", "pressure", "pressure_value")
+            ?.takeIf { it in 0..100 }?.let { fields += "stress_widget_level=$it" }
         return fields
     }
 

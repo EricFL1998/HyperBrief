@@ -31,7 +31,8 @@ fun Commute1x1Widget(
     data: CommuteData = CommuteData(),
     backdrop: Backdrop? = null,
     modifier: Modifier = Modifier,
-    title: String = "通勤路况"
+    title: String = "通勤路况",
+    onClick: (() -> Unit)? = null
 ) {
     val hasDuration = data.durationMinutes > 0
     val condition = data.condition
@@ -50,6 +51,7 @@ fun Commute1x1Widget(
         modifier = modifier,
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
+        onClick = onClick,
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),

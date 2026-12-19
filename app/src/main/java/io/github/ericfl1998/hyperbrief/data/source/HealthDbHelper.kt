@@ -148,6 +148,40 @@ class HealthDbHelper(
     }
 
     /**
+     * 读取最新压力值（0-100）。优先读官方日汇总，读不到再退回压力明细表。
+     */
+    fun readLatestStress(): Int? {
+        if (!File(dbPath).exists()) return null
+        var db: SQLiteDatabase? = null
+        try {
+            db = SQLiteDatabase.openDatabase(dbPath, null, SQLiteDatabase.OPEN_READONLY)
+            val queries = listOf(
+                "SELECT value FROM daily_report WHERE dataType IN ('stress','pressure','stress_report') AND isDeleted = 0 ORDER BY timeInZero DESC LIMIT 1",
+                "SELECT value FROM stress_record WHERE isDeleted = 0 ORDER BY time DESC LIMIT 1"
+            )
+            for (query in queries) {
+                try {
+                    db.rawQuery(query, null).use { cursor ->
+                        if (cursor.moveToFirst()) {
+                            parseStressValue(cursor.getString(0))?.let { return it }
+                        }
+                    }
+                } catch (_: Throwable) {
+                    // 表或列不存在时继续尝试下一种
+                }
+            }
+            return null
+        } catch (_: Throwable) {
+            return null
+        } finally {
+            try {
+                db?.close()
+            } catch (_: Throwable) {
+            }
+        }
+    }
+
+    /**
      * 读取最近一次睡眠的醒来时间，用于把晨间播报排到起床之后。
      */
     fun readLatestWakeTime(): Long? {
@@ -201,4 +235,34 @@ internal fun android.database.Cursor.longOrZero(column: String): Long {
     } catch (_: Throwable) {
         0L
     }
+}
+
+
+internal fun parseStressValue(raw: String?): Int? {
+    val text = raw?.trim().orEmpty()
+    if (text.isEmpty()) return null
+    if (text.startsWith("{")) {
+        val json = runCatching { JSONObject(text) }.getOrNull()
+        if (json != null) {
+            val keys = listOf(
+                "avgStress", "avg_stress", "avg_pressure", "stressLevel", "stress_level",
+                "latestStress", "lastStress", "currentStress", "stressValue", "stress_value",
+                "stress", "score", "value"
+            )
+            for (key in keys) {
+                if (json.has(key)) {
+                    val rawValue = json.opt(key)
+                    val value: Int? = if (rawValue is Number) {
+                        rawValue.toInt()
+                    } else if (rawValue is String) {
+                        Regex("-?\\d+(?:\\.\\d+)?").find(rawValue)?.value?.toDoubleOrNull()?.toInt()
+                    } else {
+                        null
+                    }
+                    if (value != null && value in 0..100) return value
+                }
+            }
+        }
+    }
+    return Regex("(?<![0-9.])(\\d{1,3})(?![0-9])").find(text)?.groupValues?.getOrNull(1)?.toIntOrNull()?.takeIf { it in 0..100 }
 }

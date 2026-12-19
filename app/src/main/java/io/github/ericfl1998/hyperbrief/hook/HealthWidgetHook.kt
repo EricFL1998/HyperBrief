@@ -94,7 +94,10 @@ open class HealthWidgetHook {
 
     open fun hook(classLoader: ClassLoader, providerKey: String) {
         if (providerKey == HealthProvider.SAMSUNG.key) SamsungHealthDataHook.hook(classLoader)
-        if (providerKey == HealthProvider.XIAOMI.key) XiaomiSleepDataHook.hook(classLoader)
+        if (providerKey == HealthProvider.XIAOMI.key) {
+            XiaomiSleepDataHook.hook(classLoader)
+            XiaomiStressDataHook.hook(classLoader)
+        }
         if (providerKey == HealthProvider.OPPO.key) OppoHealthDataHook.hook(classLoader)
         if (providerKey == HealthProvider.VIVO.key) VivoHealthDataHook.hook(classLoader)
         try {

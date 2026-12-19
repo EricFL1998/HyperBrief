@@ -58,7 +58,8 @@ fun MusicRecommendCard(
     data: MusicRecommendData = MusicRecommendData(),
     backdrop: Backdrop? = null,
     modifier: Modifier = Modifier,
-    recommendations: List<MusicRecommendData> = emptyList()
+    recommendations: List<MusicRecommendData> = emptyList(),
+    onClick: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val feedbackStore = remember(context) { RecommendationFeedbackStore(context) }
@@ -72,7 +73,7 @@ fun MusicRecommendCard(
     }
     val songs = listOf(data) + recommendations
     HyperBriefGlassCard(backdrop = backdrop, modifier = modifier, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        verticalArrangement = Arrangement.spacedBy(8.dp), onClick = onClick) {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically) {
             Text(data.provider.displayName, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = HyperBriefColors.TextPrimary)

@@ -38,15 +38,25 @@ class HookDataCache(context: Context) {
         if (raw.isNullOrBlank()) return false
         val snapshot = HealthWidgetParser.parse(raw, HealthProvider.fromKey(providerKey)) ?: return false
         val key = healthKey(providerKey)
+        val now = System.currentTimeMillis()
         val changed = (snapshot.sleep != null && prefs.getString("${key}_sleep", null) != raw) ||
-            (snapshot.rings != null && prefs.getString("${key}_activity", null) != raw)
+            (snapshot.rings != null && prefs.getString("${key}_activity", null) != raw) ||
+            (snapshot.stress != null && prefs.getString("${key}_stress", null) != raw)
         if (!changed) return false
-        val editor = prefs.edit().putString(key, raw).putLong(KEY_HEALTH_WIDGET_TIME, System.currentTimeMillis())
+        val editor = prefs.edit().putLong(KEY_HEALTH_WIDGET_TIME, now)
         if (snapshot.sleep != null) {
+            editor.putString(key, raw)
             editor.putString("${key}_sleep", raw)
             if (snapshot.sleep.hasStages) editor.putString("${key}_stages", raw).putString("${key}_stages_date", java.time.LocalDate.now().toString())
         }
-        if (snapshot.rings != null) editor.putString("${key}_activity", raw)
+        if (snapshot.rings != null) {
+            editor.putString(key, raw)
+            editor.putString("${key}_activity", raw)
+        }
+        if (snapshot.stress != null) {
+            editor.putString("${key}_stress", raw)
+            editor.putLong("${key}_stress_time", now)
+        }
         editor.apply()
         return true
     }
@@ -70,7 +80,18 @@ class HookDataCache(context: Context) {
                 restingHeartRate = summary?.restingHeartRate ?: stages.restingHeartRate)
         } else summary
         val rings = HealthWidgetParser.parse(prefs.getString("${key}_activity", null), provider)?.rings ?: latest?.rings
-        return if (sleep != null || rings != null) HealthSnapshot(sleep, rings) else null
+        val now = System.currentTimeMillis()
+        val stressRaw = prefs.getString("${key}_stress", null)
+        val stressTime = prefs.getLong("${key}_stress_time", 0L)
+        val stress = if (stressRaw != null && stressTime > 0L && sameLocalDate(stressTime, now)) {
+            HealthWidgetParser.parse(stressRaw, provider)?.stress ?: HealthWidgetParser.extractStress(stressRaw)
+        } else latest?.stress?.takeIf { stressRaw == null }
+        return if (sleep != null || rings != null || stress != null) HealthSnapshot(sleep, rings, stress) else null
+    }
+
+    private fun sameLocalDate(first: Long, second: Long): Boolean {
+        val zone = ZoneId.systemDefault()
+        return Instant.ofEpochMilli(first).atZone(zone).toLocalDate() == Instant.ofEpochMilli(second).atZone(zone).toLocalDate()
     }
 
     private fun healthKey(providerKey: String): String =

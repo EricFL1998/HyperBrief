@@ -1,5 +1,7 @@
 package io.github.ericfl1998.hyperbrief.ui.settings
 
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -32,6 +34,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,6 +45,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.ericfl1998.hyperbrief.BuildConfig
 import io.github.ericfl1998.hyperbrief.data.source.AlarmRefreshTrigger
 import io.github.ericfl1998.hyperbrief.data.source.BriefingPreferences
 import io.github.ericfl1998.hyperbrief.data.source.BriefingScheduler
@@ -53,10 +57,14 @@ import io.github.ericfl1998.hyperbrief.data.source.LocalModelSupportStatus
 import io.github.ericfl1998.hyperbrief.data.source.MusicProvider
 import io.github.ericfl1998.hyperbrief.data.source.NewsFeedSource
 import io.github.ericfl1998.hyperbrief.data.source.ServiceProviderDetector
+import io.github.ericfl1998.hyperbrief.data.source.UpdateChecker
+import io.github.ericfl1998.hyperbrief.data.source.UpdateInfo
+import io.github.ericfl1998.hyperbrief.data.source.UpdatePreferences
 import io.github.ericfl1998.hyperbrief.engine.TimeSlotManager
 import io.github.ericfl1998.hyperbrief.ui.components.BriefingBackground
 import io.github.ericfl1998.hyperbrief.ui.components.GlassPill
 import io.github.ericfl1998.hyperbrief.ui.components.HyperBriefGlassCard
+import io.github.ericfl1998.hyperbrief.ui.components.UpdateReminderDialog
 import io.github.ericfl1998.hyperbrief.ui.theme.HyperBriefColors
 import io.github.ericfl1998.hyperbrief.ui.theme.HyperBriefTheme
 import top.yukonga.miuix.kmp.basic.Icon
@@ -69,6 +77,7 @@ import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.ChevronBackward
 import top.yukonga.miuix.kmp.symbol.toImageVector
+import kotlinx.coroutines.launch
 
 class SettingsActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -122,6 +131,18 @@ fun SettingsScreen(onBack: () -> Unit) {
     var expandedSections by remember { mutableStateOf(setOf<String>()) }
     fun toggleSection(key: String) {
         expandedSections = if (key in expandedSections) expandedSections - key else expandedSections + key
+    }
+
+    val scope = rememberCoroutineScope()
+    val updatePreferences = remember { UpdatePreferences(context) }
+    var updateInfo by remember { mutableStateOf<UpdateInfo?>(null) }
+    var showUpdateDialog by remember { mutableStateOf(false) }
+    var checkingUpdate by remember { mutableStateOf(false) }
+    val openReleasePage: (String) -> Unit = { url ->
+        val opened = runCatching {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }.isSuccess
+        if (!opened) Toast.makeText(context, "无法打开更新页面", Toast.LENGTH_SHORT).show()
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -517,10 +538,97 @@ fun SettingsScreen(onBack: () -> Unit) {
                     }
                 }
 
+                item(key = "update") {
+                    SettingsSection(
+                        title = "检查更新",
+                        subtitle = "当前版本 ${BuildConfig.VERSION_NAME}",
+                        backdrop = backdrop,
+                        expanded = "update" in expandedSections,
+                        onToggle = { toggleSection("update") },
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Text(
+                                text = "当前版本 ${BuildConfig.VERSION_NAME}，点击检查是否有新版本。发现新版本时会弹窗提醒并打开发布页。",
+                                fontSize = 13.sp,
+                                lineHeight = 19.sp,
+                                color = HyperBriefColors.TextSecondary,
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                GlassPill(
+                                    backdrop = backdrop,
+                                    modifier = Modifier.weight(1f),
+                                    enabled = !checkingUpdate,
+                                    onClick = {
+                                        if (!checkingUpdate) {
+                                            checkingUpdate = true
+                                            scope.launch {
+                                                val result = UpdateChecker.checkLatest(BuildConfig.VERSION_NAME)
+                                                checkingUpdate = false
+                                                updatePreferences.lastCheckedAt = System.currentTimeMillis()
+                                                result.onSuccess { info ->
+                                                    if (info != null) {
+                                                        updateInfo = info
+                                                        showUpdateDialog = true
+                                                        updatePreferences.markPrompted(info.versionName)
+                                                    } else {
+                                                        Toast.makeText(context, "已是最新版本", Toast.LENGTH_SHORT).show()
+                                                    }
+                                                }.onFailure {
+                                                    Toast.makeText(context, "检查更新失败，请检查网络连接", Toast.LENGTH_SHORT).show()
+                                                }
+                                            }
+                                        }
+                                    },
+                                ) {
+                                    Box(
+                                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            text = if (checkingUpdate) "检查中…" else "检查更新",
+                                            fontSize = 14.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = HyperBriefColors.TextPrimary,
+                                        )
+                                    }
+                                }
+                                GlassPill(
+                                    backdrop = backdrop,
+                                    modifier = Modifier.weight(1f),
+                                    onClick = { openReleasePage(UpdateChecker.RELEASES_PAGE) },
+                                ) {
+                                    Box(
+                                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            text = "打开发布页",
+                                            fontSize = 14.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = HyperBriefColors.TextPrimary,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
                 item { Spacer(modifier = Modifier.height(24.dp)) }
             }
         }
     }
+
+    UpdateReminderDialog(
+        info = updateInfo,
+        currentVersion = BuildConfig.VERSION_NAME,
+        show = showUpdateDialog,
+        onDismiss = { showUpdateDialog = false },
+        onOpenUpdate = { openReleasePage(updateInfo?.releaseUrl ?: UpdateChecker.RELEASES_PAGE) },
+    )
 }
 
 @Composable

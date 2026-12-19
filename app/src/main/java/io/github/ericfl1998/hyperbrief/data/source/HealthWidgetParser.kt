@@ -5,7 +5,8 @@ import io.github.ericfl1998.hyperbrief.data.model.SleepRecord
 
 data class HealthSnapshot(
     val sleep: SleepRecord?,
-    val rings: RainbowRingsData?
+    val rings: RainbowRingsData?,
+    val stress: Int? = null
 )
 
 /**
@@ -63,6 +64,7 @@ object HealthWidgetParser {
         val heartRate = tokens.firstNotNullOfOrNull { token ->
             HEART_RATE_REGEX.find(token)?.groupValues?.getOrNull(1)?.toIntOrNull()
         }
+        val stress = extractStress(joined)
 
         val sleep = if (durationMinutes != null || score != null || heartRate != null) {
             SleepRecord(
@@ -72,8 +74,8 @@ object HealthWidgetParser {
             )
         } else null
 
-        if (rings == null && sleep == null) return null
-        return HealthSnapshot(sleep = sleep, rings = rings)
+        if (rings == null && sleep == null && stress == null) return null
+        return HealthSnapshot(sleep = sleep, rings = rings, stress = stress)
     }
 
     private fun parseSamsungFields(tokens: List<String>): HealthSnapshot? {
@@ -113,7 +115,9 @@ object HealthWidgetParser {
             score = score ?: 0, durationMinutes = duration ?: 0, deepSleepMinutes = deep,
             lightSleepMinutes = light, remSleepMinutes = rem, awakeMinutes = awake
         ) else null
-        return if (rings != null || sleep != null) HealthSnapshot(sleep, rings) else null
+        val stress = number("stress", "stress_level", "stressLevel", "stress_widget_level", "da_widget_stress", "mental_stress", "mentalStress")
+            ?.takeIf { it in 0..100 } ?: extractStress(tokens.joinToString(" "))
+        return if (rings != null || sleep != null || stress != null) HealthSnapshot(sleep, rings, stress) else null
     }
 
     private val NUMBER = "(\\d[\\d,，]*)"
@@ -168,7 +172,18 @@ object HealthWidgetParser {
                 restingHeartRate = heartRate ?: 0
             )
         } else null
-        return if (rings != null || sleep != null) HealthSnapshot(sleep, rings) else null
+        val stress = extractStress(text)
+        return if (rings != null || sleep != null || stress != null) HealthSnapshot(sleep, rings, stress) else null
+    }
+
+    private val STRESS_REGEX = Regex(
+        "(?:压力(?:指数|值|等级|分数)?|stress_widget_level|stress_level|stress_score|stress_index|stressLevel|stress)\\s*[:：=]?\\s*(\\d{1,3})",
+        RegexOption.IGNORE_CASE
+    )
+
+    internal fun extractStress(text: String?): Int? {
+        if (text.isNullOrBlank()) return null
+        return STRESS_REGEX.find(text)?.groupValues?.getOrNull(1)?.toIntOrNull()?.takeIf { it in 0..100 }
     }
 
     private fun metric(text: String, label: String, unit: String?): Pair<Int, Int>? {

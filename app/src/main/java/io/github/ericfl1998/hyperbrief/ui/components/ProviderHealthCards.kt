@@ -34,16 +34,16 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.Backdrop
 
 @Composable
-fun HealthActivityCard(card: RainbowCard, backdrop: Backdrop?) {
+fun HealthActivityCard(card: RainbowCard, backdrop: Backdrop?, onClick: (() -> Unit)? = null) {
     if (card.provider == HealthProvider.XIAOMI && card.data.steps >= 0 && card.data.calories >= 0 &&
         card.data.stepsTarget > 0 && card.data.caloriesTarget > 0 && (card.data.activeMinutesTarget > 0 || card.data.standHoursTarget > 0)) {
-        RainbowRingsWidget(data = card.data, backdrop = backdrop)
+        RainbowRingsWidget(data = card.data, backdrop = backdrop, onClick = onClick)
         return
     }
 
     val metrics = activityMetrics(card.data, card.provider)
     if (metrics.isEmpty()) return
-    HyperBriefGlassCard(backdrop = backdrop, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    HyperBriefGlassCard(backdrop = backdrop, verticalArrangement = Arrangement.spacedBy(14.dp), onClick = onClick) {
         HealthCardHeading(if (card.provider == HealthProvider.XIAOMI) "活力概览" else "每日活动", card.provider)
         when (card.provider) {
             HealthProvider.SAMSUNG -> Row(
@@ -82,9 +82,9 @@ fun HealthActivityCard(card: RainbowCard, backdrop: Backdrop?) {
 }
 
 @Composable
-fun HealthSleepCard(card: SleepCard, backdrop: Backdrop?) {
+fun HealthSleepCard(card: SleepCard, backdrop: Backdrop?, onClick: (() -> Unit)? = null) {
     if (card.provider == HealthProvider.SAMSUNG) {
-        Sleep1x2Widget(data = card.data, backdrop = backdrop)
+        Sleep1x2Widget(data = card.data, backdrop = backdrop, onClick = onClick)
         return
     }
 
@@ -102,7 +102,7 @@ fun HealthSleepCard(card: SleepCard, backdrop: Backdrop?) {
         HealthProvider.VIVO -> Color(0xFF4479E5)
         HealthProvider.SAMSUNG -> HyperBriefColors.SleepLightBlue
     }
-    HyperBriefGlassCard(backdrop = backdrop, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    HyperBriefGlassCard(backdrop = backdrop, verticalArrangement = Arrangement.spacedBy(12.dp), onClick = onClick) {
         HealthCardHeading("睡眠概览", card.provider)
         Row(
             Modifier.fillMaxWidth(),

@@ -39,7 +39,8 @@ import top.yukonga.miuix.kmp.blur.Backdrop
 fun Weather1x1Widget(
     data: WeatherData = WeatherData(),
     backdrop: Backdrop? = null,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null
 ) {
     val tempText = data.temp?.let { "$it°" } ?: "--°"
     val cityText = data.city.ifBlank { "当前位置" }
@@ -75,6 +76,7 @@ fun Weather1x1Widget(
         backdrop = backdrop,
         modifier = modifier.height(HyperBriefDimensions.WeatherCardHeight),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp),
+        onClick = onClick,
     ) {
         Row(
             modifier = Modifier

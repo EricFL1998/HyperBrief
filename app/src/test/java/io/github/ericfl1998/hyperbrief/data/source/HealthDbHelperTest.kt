@@ -18,6 +18,7 @@ class HealthDbHelperTest {
         assertNull("读不到健康数据时必须返回 null，而不是虚构数字", helper.readLatestSleep())
         assertNull("读不到运动数据时必须返回 null", helper.readTodayActivityRings())
         assertNull("读不到醒来时间时必须返回 null", helper.readLatestWakeTime())
+        assertNull("读不到压力数据时必须返回 null", helper.readLatestStress())
     }
 
     @Test

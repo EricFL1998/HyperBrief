@@ -43,7 +43,8 @@ fun MeetingCardWidget(
     card: MeetingCard,
     backdrop: Backdrop? = null,
     nowMillis: Long = System.currentTimeMillis(),
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null
 ) {
     val ongoing = nowMillis in card.startTime until card.endTime
     val dateFormatter = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
@@ -65,6 +66,7 @@ fun MeetingCardWidget(
         backdrop = backdrop,
         modifier = modifier,
         contentPadding = PaddingValues(start = 16.dp, top = 14.dp, end = 16.dp, bottom = 16.dp),
+        onClick = onClick,
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(

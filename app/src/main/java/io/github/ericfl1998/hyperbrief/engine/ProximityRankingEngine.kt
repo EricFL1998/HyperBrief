@@ -14,6 +14,7 @@ import io.github.ericfl1998.hyperbrief.data.model.SleepCard
 import io.github.ericfl1998.hyperbrief.data.model.TimeSlot
 import io.github.ericfl1998.hyperbrief.data.model.TrainCard
 import io.github.ericfl1998.hyperbrief.data.model.WeatherCard
+import io.github.ericfl1998.hyperbrief.data.source.StressRecommendation
 import kotlin.math.abs
 import kotlin.math.min
 
@@ -35,8 +36,9 @@ class ProximityRankingEngine {
         nowMillis: Long,
         timeSlot: TimeSlot?,
         interestRates: Map<String, Double> = emptyMap(),
+        stressLevel: Int? = null,
     ): List<BriefingCard> {
-        return Companion.rankCards(cards, nowMillis, timeSlot, interestRates)
+        return Companion.rankCards(cards, nowMillis, timeSlot, interestRates, stressLevel)
     }
 
     fun calculateScore(card: BriefingCard, nowMillis: Long): Double {
@@ -48,8 +50,9 @@ class ProximityRankingEngine {
         nowMillis: Long,
         timeSlot: TimeSlot?,
         interestRates: Map<String, Double> = emptyMap(),
+        stressLevel: Int? = null,
     ): Double {
-        return Companion.calculateScore(card, nowMillis, timeSlot, interestRates)
+        return Companion.calculateScore(card, nowMillis, timeSlot, interestRates, stressLevel)
     }
 
     companion object {
@@ -67,12 +70,13 @@ class ProximityRankingEngine {
             nowMillis: Long,
             timeSlot: TimeSlot? = null,
             interestRates: Map<String, Double> = emptyMap(),
+            stressLevel: Int? = null,
         ): List<BriefingCard> {
             val slot = timeSlot ?: TimeSlotManager().getTimeSlot(nowMillis)
             val scored = cards.mapIndexed { index, card ->
                 ScoredCard(
                     card = card,
-                    score = calculateScore(card, nowMillis, slot, interestRates),
+                    score = calculateScore(card, nowMillis, slot, interestRates, stressLevel),
                     index = index,
                     group = categoryGroup(card),
                 )
@@ -92,10 +96,11 @@ class ProximityRankingEngine {
             nowMillis: Long,
             timeSlot: TimeSlot?,
             interestRates: Map<String, Double> = emptyMap(),
+            stressLevel: Int? = null,
         ): Double {
             val slot = timeSlot ?: TimeSlotManager().getTimeSlot(nowMillis)
             val base = baseProximityScore(card, nowMillis)
-            val samsung = samsungInspiredScore(card, nowMillis, slot, interestRates)
+            val samsung = samsungInspiredScore(card, nowMillis, slot, interestRates, stressLevel)
             return base + samsung * SAMUSNG_SCORE_BLEND
         }
 
@@ -104,8 +109,9 @@ class ProximityRankingEngine {
             nowMillis: Long,
             slot: TimeSlot,
             interestRates: Map<String, Double>,
+            stressLevel: Int? = null,
         ): Double {
-            val priority = priorityOf(card)
+            val priority = priorityOf(card) + stressBoost(card, stressLevel)
             val timeWindow = timeWindowRelevance(card, nowMillis, slot)
             val context = contextRelevance(card, slot)
             val interest = interestRates[interestKey(card)]?.coerceIn(0.0, 1.0) ?: 0.0
@@ -116,6 +122,14 @@ class ProximityRankingEngine {
                     WEIGHT_CONTEXT * context +
                     WEIGHT_INTEREST * interest
                 ) * eventMultiplier
+        }
+
+        private fun stressBoost(card: BriefingCard, stressLevel: Int?): Double {
+            if (!StressRecommendation.isHigh(stressLevel)) return 0.0
+            return when (card) {
+                is MusicCard, is NewsCard -> 0.12
+                else -> 0.0
+            }
         }
 
         private fun baseProximityScore(card: BriefingCard, nowMillis: Long): Double {

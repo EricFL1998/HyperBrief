@@ -38,7 +38,8 @@ import kotlin.math.roundToInt
 fun Sleep1x2Widget(
     data: SleepRecord = SleepRecord(),
     backdrop: Backdrop? = null,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null
 ) {
     val totalMinutes = data.durationMinutes.coerceAtLeast(0)
     val hours = totalMinutes / 60
@@ -55,6 +56,7 @@ fun Sleep1x2Widget(
         modifier = modifier,
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
+        onClick = onClick,
     ) {
         HealthCardHeading("睡眠评分", HealthProvider.SAMSUNG)
         if (data.restingHeartRate > 0) {

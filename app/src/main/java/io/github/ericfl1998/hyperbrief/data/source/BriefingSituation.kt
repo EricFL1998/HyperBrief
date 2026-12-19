@@ -41,12 +41,16 @@ internal data class BriefingSituation(
     val morningWakeup: Boolean = false,
     val workday: Boolean = false,
     val hasWorkCommute: Boolean = false,
-    val workCommuteRoute: String = ""
+    val workCommuteRoute: String = "",
+    val stressLevel: Int? = null
 ) {
+    val stressHigh: Boolean get() = StressRecommendation.isHigh(stressLevel)
+
     val cacheKey: String
         get() = listOf(
             leavingSoon, leaveBy / 60_000L, atHome, pendingParcels, arrivedParcels,
-            parcelStatusSummary.hashCode(), weatherBad, morningWakeup, workday, hasWorkCommute
+            parcelStatusSummary.hashCode(), weatherBad, morningWakeup, workday, hasWorkCommute,
+            stressLevel ?: -1, stressHigh
         ).joinToString(":")
 
     fun promptText(now: Long): String = buildString {
@@ -81,6 +85,7 @@ internal data class BriefingSituation(
             appendLine("- 未取快递：无。")
         }
         appendLine("- 天气情况：${weatherSummary.ifBlank { "无天气数据" }}${if (weatherBad) "（有雨雪/降温/预警等风险）" else ""}。")
+        StressRecommendation.promptLine(stressLevel)?.let { appendLine(it) }
     }.trim()
 
     companion object {
@@ -90,7 +95,8 @@ internal data class BriefingSituation(
         fun from(
             cards: List<BriefingCard>,
             now: Long,
-            suggestions: List<SuggestionEntry> = emptyList()
+            suggestions: List<SuggestionEntry> = emptyList(),
+            stressLevel: Int? = null
         ): BriefingSituation {
             val departures = mutableListOf<Triple<Long, String, String>>()
             cards.filterIsInstance<CommuteCard>().forEach { card ->
@@ -193,7 +199,8 @@ internal data class BriefingSituation(
                 morningWakeup = morningWakeup,
                 workday = workday,
                 hasWorkCommute = workCommuteCard != null,
-                workCommuteRoute = workCommuteCard?.let { it.purpose.ifBlank { it.data.routeName } }.orEmpty()
+                workCommuteRoute = workCommuteCard?.let { it.purpose.ifBlank { it.data.routeName } }.orEmpty(),
+                stressLevel = stressLevel
             )
         }
     }

@@ -135,6 +135,16 @@ class HealthWidgetParserTest {
     }
 
     @Test
+    fun `压力文本与组件字段可解析为压力值`() {
+        assertEquals(68, HealthWidgetParser.parse("压力 68 分")?.stress)
+        assertEquals(52, HealthWidgetParser.parse("压力指数: 52")?.stress)
+        assertEquals(74, HealthWidgetParser.parse("stress_widget_level=74")?.stress)
+        assertEquals(41, HealthWidgetParser.parse("da_widget_stress=41", HealthProvider.SAMSUNG)?.stress)
+        assertEquals(55, HealthWidgetParser.parse("今天压力 55", HealthProvider.OPPO)?.stress)
+        assertNull(HealthWidgetParser.parse("压力 999")?.stress)
+    }
+
+    @Test
     fun `无关文本不生成数据`() {
         assertNull(HealthWidgetParser.parse("小米运动健康|查看详情|去运动"))
         assertNull(HealthWidgetParser.parse(null))

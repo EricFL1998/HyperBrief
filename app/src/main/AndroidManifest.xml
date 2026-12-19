@@ -31,6 +31,11 @@
         <package android:name="com.xiaomi.smarthome" />
         <package android:name="com.miui.personalassistant" />
         <package android:name="com.autonavi.minimap" />
+        <package android:name="com.miui.weather2" />
+        <package android:name="com.miui.weather" />
+        <package android:name="com.android.calendar" />
+        <package android:name="com.miui.calendar" />
+        <package android:name="com.xiaomi.calendar" />
         <intent>
             <action android:name="android.intent.action.TTS_SERVICE" />
         </intent>

@@ -37,7 +37,8 @@ fun TravelTicketWidget(
     ticket: TravelTicketData = TravelTicketData(),
     card: BriefingCard? = null,
     backdrop: Backdrop? = null,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null
 ) {
     val isFlight = when {
         ticket.ticketType.equals("FLIGHT", ignoreCase = true) -> true
@@ -147,6 +148,7 @@ fun TravelTicketWidget(
         modifier = modifier,
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
+        onClick = onClick,
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),

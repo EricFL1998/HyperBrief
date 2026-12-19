@@ -43,7 +43,8 @@ fun MijiaCompactCard(
     backdrop: Backdrop? = null,
     onExecute: (suspend () -> Boolean)? = null,
     onDismiss: (() -> Unit)? = null,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null
 ) {
     val scope = rememberCoroutineScope()
     var state by remember(data) { mutableStateOf(ExecuteState.IDLE) }
@@ -76,6 +77,7 @@ fun MijiaCompactCard(
             backdrop = backdrop,
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
+            onClick = onClick,
         ) {
             Text(
                 text = actionText,

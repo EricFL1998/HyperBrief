@@ -1,6 +1,8 @@
 package io.github.ericfl1998.hyperbrief.ui
 
 import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
 import kotlinx.coroutines.launch
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -54,11 +56,15 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import androidx.navigationevent.compose.rememberNavigationEventDispatcherOwner
 import io.github.ericfl1998.hyperbrief.data.model.*
+import io.github.ericfl1998.hyperbrief.BuildConfig
 import io.github.ericfl1998.hyperbrief.data.source.BriefingScheduler
 import io.github.ericfl1998.hyperbrief.data.source.FocusNotificationPublisher
 import io.github.ericfl1998.hyperbrief.data.source.LocalTtsBridge
 import io.github.ericfl1998.hyperbrief.data.source.MijiaDeviceCache
 import io.github.ericfl1998.hyperbrief.data.source.MijiaServiceClient
+import io.github.ericfl1998.hyperbrief.data.source.UpdateChecker
+import io.github.ericfl1998.hyperbrief.data.source.UpdateInfo
+import io.github.ericfl1998.hyperbrief.data.source.UpdatePreferences
 import io.github.ericfl1998.hyperbrief.data.source.XiaoAiTtsBridge
 import io.github.ericfl1998.hyperbrief.ui.components.*
 import io.github.ericfl1998.hyperbrief.ui.settings.SettingsActivity
@@ -151,6 +157,23 @@ fun BriefingScreen(
     val refreshThreshold = with(density) { 64.dp.toPx() }
     val maxPull = with(density) { 112.dp.toPx() }
 
+    val updatePreferences = remember { UpdatePreferences(context) }
+    var updateInfo by remember { mutableStateOf<UpdateInfo?>(null) }
+    var showUpdateDialog by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        val now = System.currentTimeMillis()
+        if (!updatePreferences.shouldAutoCheck(now)) return@LaunchedEffect
+        updatePreferences.lastCheckedAt = now
+        UpdateChecker.checkLatest().onSuccess { info ->
+            if (info != null && updatePreferences.shouldShowReminder(info, now)) {
+                updateInfo = info
+                showUpdateDialog = true
+                updatePreferences.markPrompted(info.versionName, now)
+            }
+        }
+    }
+
     LaunchedEffect(uiState.isLoading) {
         if (!uiState.isLoading) {
             pullRefreshing = false
@@ -225,6 +248,29 @@ fun BriefingScreen(
             kotlinx.coroutines.delay(20_000)
             isSpeaking = false
         }
+    }
+
+    val onCardClick: (BriefingCard) -> Unit = { card ->
+        val opened = when (card) {
+            is MeetingCard -> AppNavigator.openCalendar(context, card.startTime)
+            is RainbowCard -> AppNavigator.openHealth(context, card.provider)
+            is SleepCard -> AppNavigator.openHealth(context, card.provider)
+            is WeatherCard -> AppNavigator.openWeather(context, card.data.city)
+            is DestinationWeatherCard -> AppNavigator.openWeather(context, card.destination)
+            is CommuteCard -> {
+                val destination = card.data.routeName.substringAfter("→", "").trim()
+                    .ifBlank { card.purpose.removePrefix("前往") }
+                AppNavigator.openAmap(context, destination)
+            }
+            is TrainCard, is FlightCard -> AppNavigator.openPersonalAssistant(context)
+            is MijiaCard -> AppNavigator.openMijia(context)
+            is MusicCard -> AppNavigator.openMusic(context, card.data.provider)
+            is NewsCard -> card.data.items.firstOrNull()?.url
+                ?.takeIf { it.startsWith("https://") }
+                ?.let { AppNavigator.openWeb(context, it) } == true
+            is ExpressCard -> AppNavigator.openPersonalAssistant(context)
+        }
+        if (!opened) Toast.makeText(context, "未安装对应的应用", Toast.LENGTH_SHORT).show()
     }
 
     val mijiaScope = androidx.compose.runtime.rememberCoroutineScope()
@@ -335,21 +381,24 @@ fun BriefingScreen(
                                 top = HyperBriefDimensions.CardVerticalGap,
                             )
                         ) {
+                            val click = { onCardClick(card) }
                             when (card) {
-                                is MeetingCard -> MeetingCardWidget(card = card, backdrop = backdrop)
-                                is RainbowCard -> HealthActivityCard(card = card, backdrop = backdrop)
-                                is SleepCard -> HealthSleepCard(card = card, backdrop = backdrop)
-                                is WeatherCard -> Weather1x1Widget(data = card.data, backdrop = backdrop)
-                                is DestinationWeatherCard -> DestinationWeatherCardWidget(card = card, backdrop = backdrop)
+                                is MeetingCard -> MeetingCardWidget(card = card, backdrop = backdrop, onClick = click)
+                                is RainbowCard -> HealthActivityCard(card = card, backdrop = backdrop, onClick = click)
+                                is SleepCard -> HealthSleepCard(card = card, backdrop = backdrop, onClick = click)
+                                is WeatherCard -> Weather1x1Widget(data = card.data, backdrop = backdrop, onClick = click)
+                                is DestinationWeatherCard -> DestinationWeatherCardWidget(card = card, backdrop = backdrop, onClick = click)
                                 is CommuteCard -> Commute1x1Widget(
                                     data = card.data,
                                     backdrop = backdrop,
-                                    title = card.purpose.ifBlank { "通勤路况" }
+                                    title = card.purpose.ifBlank { "通勤路况" },
+                                    onClick = click,
                                 )
-                                is TrainCard, is FlightCard -> TravelTicketWidget(card = card, backdrop = backdrop)
+                                is TrainCard, is FlightCard -> TravelTicketWidget(card = card, backdrop = backdrop, onClick = click)
                                 is MijiaCard -> MijiaCompactCard(
                                     data = card.data,
                                     backdrop = backdrop,
+                                    onClick = click,
                                     onExecute = {
                                         if (!card.data.isExecutable) {
                                             false
@@ -361,9 +410,9 @@ fun BriefingScreen(
                                         }
                                     }
                                 )
-                                is MusicCard -> MusicRecommendCard(data = card.data, backdrop = backdrop, recommendations = card.recommendations)
-                                is NewsCard -> NewsDigestCard(card = card, backdrop = backdrop)
-                                is ExpressCard -> ExpressCardWidget(card = card, backdrop = backdrop)
+                                is MusicCard -> MusicRecommendCard(data = card.data, backdrop = backdrop, recommendations = card.recommendations, onClick = click)
+                                is NewsCard -> NewsDigestCard(card = card, backdrop = backdrop, onClick = click)
+                                is ExpressCard -> ExpressCardWidget(card = card, backdrop = backdrop, onClick = click)
                             }
                         }
                     }
@@ -421,6 +470,19 @@ fun BriefingScreen(
             }
         }
     }
+
+    UpdateReminderDialog(
+        info = updateInfo,
+        currentVersion = BuildConfig.VERSION_NAME,
+        show = showUpdateDialog,
+        onDismiss = { showUpdateDialog = false },
+        onOpenUpdate = {
+            val url = updateInfo?.releaseUrl ?: UpdateChecker.RELEASES_PAGE
+            runCatching {
+                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
+        },
+    )
 }
 
 @Composable

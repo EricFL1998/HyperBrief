@@ -38,7 +38,8 @@ import top.yukonga.miuix.kmp.blur.Backdrop
 fun RainbowRingsWidget(
     data: RainbowRingsData = RainbowRingsData(),
     backdrop: Backdrop? = null,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null
 ) {
     val useStandHours = data.activeMinutes < 0
     val activityValue = if (useStandHours) data.standHours else data.activeMinutes
@@ -49,6 +50,7 @@ fun RainbowRingsWidget(
         modifier = modifier,
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
+        onClick = onClick,
     ) {
         HealthCardHeading("活力三环", HealthProvider.XIAOMI)
         Row(

@@ -44,7 +44,8 @@ fun NewsDigestCard(
     data: NewsDigestData = NewsDigestData(),
     card: NewsCard? = null,
     backdrop: Backdrop? = null,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val feedbackStore = remember(context) { RecommendationFeedbackStore(context) }
@@ -58,6 +59,7 @@ fun NewsDigestCard(
         modifier = modifier,
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(0.dp),
+        onClick = onClick,
     ) {
         Row(
             modifier = Modifier

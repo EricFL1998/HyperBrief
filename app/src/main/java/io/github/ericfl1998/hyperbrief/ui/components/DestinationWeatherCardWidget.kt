@@ -29,6 +29,7 @@ fun DestinationWeatherCardWidget(
     card: DestinationWeatherCard,
     backdrop: Backdrop? = null,
     modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
 ) {
     val data = card.data
     val place = card.destination.ifBlank { data.city.ifBlank { "目的地" } }
@@ -43,6 +44,7 @@ fun DestinationWeatherCardWidget(
         modifier = modifier,
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 13.dp),
         verticalArrangement = Arrangement.spacedBy(9.dp),
+        onClick = onClick,
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),

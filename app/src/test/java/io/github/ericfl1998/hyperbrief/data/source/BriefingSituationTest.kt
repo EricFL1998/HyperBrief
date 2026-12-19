@@ -40,6 +40,21 @@ class BriefingSituationTest {
     }
 
     @Test
+    fun `健康压力偏高时提示 LLM 调整音乐和新闻推荐取向`() {
+        val now = time(10)
+        val cards = listOf<BriefingCard>(
+            MusicCard(data = MusicRecommendData(songTitle = "歌")),
+            NewsCard(data = NewsItemData(title = "要闻", source = "IT之家"))
+        )
+        val situation = BriefingSituation.from(cards, now, stressLevel = 88)
+        assertTrue(situation.stressHigh)
+        val prompt = BriefingAiPlanner.buildPrompt(cards, TimeSlot.MORNING, now, situation = situation)
+        assertTrue(prompt.contains("健康压力：88"))
+        assertTrue(prompt.contains("舒缓"))
+        assertTrue(prompt.contains("新闻候选"))
+    }
+
+    @Test
     fun `晚间居家且有待取快递时应提示 LLM 提前快递卡`() {
         val now = time(20)
         val cards = listOf<BriefingCard>(

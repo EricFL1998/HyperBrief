@@ -35,7 +35,8 @@ import java.util.Locale
 fun ExpressCardWidget(
     card: ExpressCard,
     backdrop: Backdrop? = null,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null
 ) {
     val parcels = remember(card.parcels) {
         card.parcels.filter { it.isPendingPickup }
@@ -49,6 +50,7 @@ fun ExpressCardWidget(
         modifier = modifier,
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
+        onClick = onClick,
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),

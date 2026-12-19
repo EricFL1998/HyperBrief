@@ -68,6 +68,9 @@ class BriefingRepository(
         }
         val healthSnapshot = hookDataCache.readHealthSnapshot(healthProvider)
         val standardHealth = HealthConnectReader(context).read(healthProvider, now)
+        val stressLevel = (if (useXiaomiHealthDb) healthDbHelper.readLatestStress() else null)
+            ?: healthSnapshot?.stress
+            ?: standardHealth?.stress
         val vendorSleep = (if (useXiaomiHealthDb) healthDbHelper.readLatestSleep() else null) ?: healthSnapshot?.sleep
         val vendorRings = (if (useXiaomiHealthDb) healthDbHelper.readTodayActivityRings() else null) ?: healthSnapshot?.rings
         val sleepRecord = standardHealth?.sleep?.let { record ->
@@ -205,10 +208,17 @@ class BriefingRepository(
         val musicPackage = ServiceProviderDetector.installedPackage(context, musicProvider.packages)
         val musicCard = if (musicPackage != null) {
             runCatching { context.grantUriPermission(musicPackage, VoiceStateProvider.MUSIC_URI, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
-            val songs = hookDataCache.readMusicRecommendations(musicProvider, now).filterNot {
+            val cachedSongs = hookDataCache.readMusicRecommendations(musicProvider, now)
+            val sessionMusic = if (cachedSongs.isEmpty()) MusicSessionSource(context).read(musicProvider) else null
+            if (cachedSongs.isEmpty() && sessionMusic == null) {
+                runCatching { MusicAutoLauncher(context).launchIfNeeded(musicProvider, now) }
+            }
+            val songs = cachedSongs.filterNot {
                 RecommendationFeedback.isDisliked(RecommendationSubject.music(it), feedback)
-            }.sortedByDescending { profile.affinity(RecommendationSubject.music(it)) }
-            val music = songs.firstOrNull() ?: MusicSessionSource(context).read(musicProvider)?.takeUnless {
+            }.sortedByDescending {
+                profile.affinity(RecommendationSubject.music(it)) + StressRecommendation.musicBonus(it, stressLevel)
+            }
+            val music = songs.firstOrNull() ?: sessionMusic?.takeUnless {
                 RecommendationFeedback.isDisliked(RecommendationSubject.music(it), feedback)
             }
                 ?: MusicRecommendData(provider = musicProvider)
@@ -219,7 +229,9 @@ class BriefingRepository(
         val newsCard = if (preferences.isCardVisible(BriefingPreferences.CARD_NEWS)) {
             val news = NewsFeedSource(context).read(now, recentSuggestions)?.items.orEmpty().filterNot {
                 RecommendationFeedback.isDisliked(RecommendationSubject.news(it), feedback)
-            }.sortedByDescending { profile.affinity(RecommendationSubject.news(it)) }
+            }.sortedByDescending {
+                profile.affinity(RecommendationSubject.news(it)) + StressRecommendation.newsBonus(it, stressLevel)
+            }
             news.takeIf { it.isNotEmpty() }?.let { NewsCard(data = NewsItemData.fromArticles(it)) }
         } else null
 
@@ -257,7 +269,7 @@ class BriefingRepository(
             return@withContext BriefingData(timeSlot = currentSlot, generatedTimestamp = now)
         }
 
-        val fallbackCards = rankingEngine.rankCards(rawCards, now, currentSlot, profile.interestRates).map { card ->
+        val fallbackCards = rankingEngine.rankCards(rawCards, now, currentSlot, profile.interestRates, stressLevel).map { card ->
             if (card is NewsCard) card.copy(data = NewsItemData.fromArticles(card.data.items.take(6))) else card
         }
         val targetedCommuteCandidates = rawCards.filterIsInstance<CommuteCard>().filter { it.targetId.isNotBlank() }
@@ -275,7 +287,7 @@ class BriefingRepository(
         )
         val existing = preRenderCache.getLatestBriefingData()
         if (existing.cards.isEmpty()) preRenderCache.saveBriefingData(preliminary)
-        val situation = BriefingSituation.from(rawCards, now, recentSuggestions)
+        val situation = BriefingSituation.from(rawCards, now, recentSuggestions, stressLevel)
         val aiPlan = if (visibleCandidates.isNotEmpty()) {
             LocalModelEngine(context).planBriefing(visibleCandidates, currentSlot, now, feedback, profile, situation)
         } else null
