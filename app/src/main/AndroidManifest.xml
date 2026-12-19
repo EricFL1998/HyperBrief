@@ -38,6 +38,8 @@
         <package android:name="com.byd.aeri.caranywhere" />
         <package android:name="de.bmw.connected.mobile20.cn" />
         <package android:name="de.bmw.connected.mobile20.row" />
+        <package android:name="com.chehejia.oc.m01" />
+        <package android:name="com.xiaopeng.mycarinfo" />
         <package android:name="com.autonavi.minimap" />
         <package android:name="com.miui.weather2" />
         <package android:name="com.miui.weather" />

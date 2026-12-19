@@ -282,6 +282,24 @@ class BriefingRepository(
                         carStore.read(CarProvider.BMW, now)
                     }
                 }
+                CarProvider.LI_AUTO -> {
+                    val fresh = LiAutoCarDataReader.read(context, now)
+                    if (fresh != null) {
+                        carStore.save(CarDataCodec.encode(fresh), CarProvider.LI_AUTO, now)
+                        fresh
+                    } else {
+                        carStore.read(CarProvider.LI_AUTO, now)
+                    }
+                }
+                CarProvider.XPENG -> {
+                    val fresh = XpengCarDataReader.read(context, now)
+                    if (fresh != null) {
+                        carStore.save(CarDataCodec.encode(fresh), CarProvider.XPENG, now)
+                        fresh
+                    } else {
+                        carStore.read(CarProvider.XPENG, now)
+                    }
+                }
             }
             carData?.takeIf { it.hasData }?.let { data ->
                 CarCard(
