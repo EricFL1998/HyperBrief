@@ -252,9 +252,13 @@ fun BriefingScreen(
 
     val onCardClick: (BriefingCard) -> Unit = { card ->
         val opened = when (card) {
-            is MeetingCard -> AppNavigator.openCalendar(context, card.startTime)
-            is RainbowCard -> AppNavigator.openHealth(context, card.provider)
-            is SleepCard -> AppNavigator.openHealth(context, card.provider)
+            is MeetingCard -> AppNavigator.openCalendar(
+                context,
+                card.startTime,
+                AppNavigator.parseMeetingEventId(card.id)
+            )
+            is RainbowCard -> AppNavigator.openHealth(context, card.provider, HealthPage.ACTIVITY)
+            is SleepCard -> AppNavigator.openHealth(context, card.provider, HealthPage.SLEEP)
             is WeatherCard -> AppNavigator.openWeather(context, card.data.city)
             is DestinationWeatherCard -> AppNavigator.openWeather(context, card.destination)
             is CommuteCard -> {
@@ -262,13 +266,13 @@ fun BriefingScreen(
                     .ifBlank { card.purpose.removePrefix("前往") }
                 AppNavigator.openAmap(context, destination)
             }
-            is TrainCard, is FlightCard -> AppNavigator.openPersonalAssistant(context)
+            is TrainCard, is FlightCard -> AppNavigator.openTravel(context)
             is MijiaCard -> AppNavigator.openMijia(context)
             is MusicCard -> AppNavigator.openMusic(context, card.data.provider)
             is NewsCard -> card.data.items.firstOrNull()?.url
                 ?.takeIf { it.startsWith("https://") }
                 ?.let { AppNavigator.openWeb(context, it) } == true
-            is ExpressCard -> AppNavigator.openPersonalAssistant(context)
+            is ExpressCard -> AppNavigator.openExpress(context)
         }
         if (!opened) Toast.makeText(context, "未安装对应的应用", Toast.LENGTH_SHORT).show()
     }
