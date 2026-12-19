@@ -110,6 +110,7 @@ class FocusNotificationPublisher(private val context: Context) {
                 .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
                 .setCategory(NotificationCompat.CATEGORY_RECOMMENDATION)
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .addAction(R.drawable.ic_stat_hyperbrief, "打开简报", contentIntent)
                 .addAction(actionIcon, actionTitle, speakIntentPending)
             val pictures = Bundle().apply {
                 putParcelable(FocusNotificationPayload.PICTURE_KEY, Icon.createWithResource(context, R.drawable.ic_stat_hyperbrief))
@@ -120,7 +121,13 @@ class FocusNotificationPublisher(private val context: Context) {
                 actionTitle,
                 speakIntentPending
             ).build()
+            val openAction = android.app.Notification.Action.Builder(
+                Icon.createWithResource(context, R.drawable.ic_stat_hyperbrief),
+                "打开简报",
+                contentIntent
+            ).build()
             val focusActions = Bundle().apply {
+                putParcelable(FocusNotificationPayload.ACTION_OPEN, openAction)
                 putParcelable(FocusNotificationPayload.ACTION_SPEAK, speakAction)
             }
             builder.addExtras(Bundle().apply {

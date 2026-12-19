@@ -180,6 +180,17 @@ internal object BriefingAiPlanner {
                     .put("status", parcel.status.take(100))
                     .put("displayOnCard", parcel.displayOnCard)
             }))
+            is CarCard -> obj.put("type", "小米汽车").apply {
+                if (card.data.model.isNotBlank()) put("model", card.data.model.take(30))
+                card.data.batteryPercent?.let { put("batteryPercent", it) }
+                card.data.remainingRangeKm?.let { put("remainingRangeKm", it) }
+                card.data.cltcRangeKm?.let { put("cltcRangeKm", it) }
+                card.data.realRangeKm?.let { put("realRangeKm", it) }
+                card.data.totalMileageKm?.let { put("totalMileageKm", it) }
+                card.data.insideTempC?.let { put("insideTempC", it) }
+                card.data.outsideTempC?.let { put("outsideTempC", it) }
+                card.data.chargeState?.let { put("chargeState", it) }
+            }
         }
     }
 

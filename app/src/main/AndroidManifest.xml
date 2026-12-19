@@ -30,6 +30,7 @@
         <package android:name="com.xiaomi.mibrain.speech" />
         <package android:name="com.xiaomi.smarthome" />
         <package android:name="com.miui.personalassistant" />
+        <package android:name="com.mi.car.mobile" />
         <package android:name="com.autonavi.minimap" />
         <package android:name="com.miui.weather2" />
         <package android:name="com.miui.weather" />
@@ -64,6 +65,9 @@
                 <action android:name="io.github.ericfl1998.hyperbrief.action.OPEN_BRIEFING" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
         </activity>
 
         <activity
@@ -182,6 +186,18 @@
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
             <intent-filter>
                 <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
+        <!-- 快捷设置磁贴：锁屏下拉快捷面板一键进入简报主页 -->
+        <service
+            android:name=".ui.HyperBriefTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_stat_hyperbrief"
+            android:label="@string/tile_open_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
             </intent-filter>
         </service>
 

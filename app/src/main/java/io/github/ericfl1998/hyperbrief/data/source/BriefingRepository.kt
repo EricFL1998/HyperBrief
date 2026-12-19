@@ -247,10 +247,15 @@ class BriefingRepository(
         // 6. 汇总真实数据候选，交给简报决策引擎
         val expressCard = hookDataCache.readExpress().filter { it.isPendingPickup }
             .takeIf { it.isNotEmpty() }?.let { ExpressCard(parcels = it) }
+        val carStore = CarDataStore(context)
+        val carData = carStore.read(now) ?: CarProviderClient.read(context)?.also { data ->
+            carStore.save(CarDataCodec.encode(data), now)
+        }
         val rawCards = buildList {
             mijiaAbnormalCard?.let { add(it) }
             weatherAlertCard?.let { add(it) }
             expressCard?.let { add(it) }
+            carData?.takeIf { it.hasData }?.let { add(CarCard(data = it)) }
             ringsData?.let { add(RainbowCard(data = it, provider = healthProvider)) }
             sleepRecord?.let { add(SleepCard(data = it, provider = healthProvider)) }
             weatherData?.let { add(WeatherCard(data = it)) }
@@ -383,6 +388,7 @@ class BriefingRepository(
         is MusicCard -> preferences.isCardVisible(BriefingPreferences.CARD_MUSIC)
         is NewsCard -> preferences.isCardVisible(BriefingPreferences.CARD_NEWS)
         is ExpressCard -> preferences.isCardVisible(BriefingPreferences.CARD_EXPRESS)
+        is CarCard -> card.data.hasData
     }
 
     private companion object {

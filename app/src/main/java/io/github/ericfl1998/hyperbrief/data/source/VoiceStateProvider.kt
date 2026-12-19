@@ -230,6 +230,14 @@ class VoiceStateProvider : ContentProvider() {
                     result(true)
                 }
             }
+            METHOD_CAR_DATA -> {
+                if (callingPackage != "com.mi.car.mobile" || arg.isNullOrBlank()) result(false)
+                else {
+                    val changed = runCatching { CarDataStore(context).save(arg, now) }.getOrDefault(false)
+                    if (changed) AlarmRefreshTrigger.request(context, notify = false)
+                    result(true)
+                }
+            }
             METHOD_COMMUTE -> {
                 val text = arg.orEmpty().trim()
                 if (text.isEmpty() || callingPackage != SOURCE_AMAP) {
@@ -318,6 +326,7 @@ class VoiceStateProvider : ContentProvider() {
         const val METHOD_EXPRESS = "express_snapshot"
         const val METHOD_TRAVEL = "travel_snapshot"
         const val METHOD_MIJIA_DEVICES = "mijia_devices"
+        const val METHOD_CAR_DATA = "car_data"
         const val METHOD_HEALTH_WIDGET = "health_widget"
         const val METHOD_MUSIC_RECOMMENDATION = "music_recommendation"
         const val METHOD_LOCAL_MODEL_REQUEST = "local_model_request"

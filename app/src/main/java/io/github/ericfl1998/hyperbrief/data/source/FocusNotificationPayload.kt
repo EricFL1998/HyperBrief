@@ -56,6 +56,7 @@ internal data class FocusNotificationPayload(
 
     companion object {
         const val PICTURE_KEY = "miui.focus.pic_hyperbrief"
+        const val ACTION_OPEN = "miui.focus.action_open"
         const val ACTION_SPEAK = "miui.focus.action_speak"
         private const val COMPACT_MAX_UNITS = 30
         private val GREETING_PREFIX = Regex("^(早上好|上午好|中午好|下午好|傍晚好|晚上好|夜深了|晚安)[，,。.!！\\s]+")
@@ -183,6 +184,7 @@ internal data class FocusNotificationPayload(
             is MusicCard -> musicDigest(card)
             is NewsCard -> newsDigest(card)
             is ExpressCard -> expressDigest(card)
+            is CarCard -> carDigest(card)
         }
 
         private fun meetingDigest(card: MeetingCard, now: Long): Digest? {
@@ -421,6 +423,20 @@ internal data class FocusNotificationPayload(
             return Digest("今日要闻 · $source", item.title.trim().take(90))
         }
 
+        private fun carDigest(card: CarCard): Digest? {
+            val data = card.data
+            val parts = buildList {
+                data.batteryPercent?.let { add("电量 $it%") }
+                data.remainingRangeKm?.let { add("续航 $it km") }
+                data.totalMileageKm?.let { add("累计 ${it.toInt()} km") }
+                data.insideTempC?.let { add("车内 ${it.toInt()}℃") }
+            }
+            if (parts.isEmpty()) return null
+            val model = data.model.trim().takeIf { it.isNotBlank() }?.take(12)
+            val title = listOfNotNull("车辆状态", model).joinToString(" · ")
+            return Digest(title, parts.joinToString("，"))
+        }
+
         private fun fallbackDigest(data: BriefingData): Digest {
             val slotTitle = when (data.timeSlot) {
                 TimeSlot.MORNING -> "晨间简报"
@@ -452,6 +468,7 @@ internal data class FocusNotificationPayload(
             is MusicCard -> "音乐"
             is NewsCard -> "要闻"
             is ExpressCard -> "快递"
+            is CarCard -> "车辆"
         }
 
         private fun greeting(slot: TimeSlot): String = when (slot) {

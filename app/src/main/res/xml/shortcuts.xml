@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_stat_hyperbrief"
+        android:shortcutId="open_briefing"
+        android:shortcutLongLabel="@string/shortcut_open_long"
+        android:shortcutShortLabel="@string/shortcut_open_short">
+        <intent
+            android:action="io.github.ericfl1998.hyperbrief.action.OPEN_BRIEFING"
+            android:targetClass="io.github.ericfl1998.hyperbrief.ui.BriefingActivity"
+            android:targetPackage="io.github.ericfl1998.hyperbrief" />
+    </shortcut>
+</shortcuts>

@@ -114,6 +114,7 @@ class BriefingViewModel @JvmOverloads constructor(
                 is MusicCard -> card.data.provider == preferences.musicProvider && visibility[BriefingPreferences.CARD_MUSIC] != false
                 is NewsCard -> visibility[BriefingPreferences.CARD_NEWS] != false
                 is ExpressCard -> visibility[BriefingPreferences.CARD_EXPRESS] != false
+                is CarCard -> card.data.hasData
                 is MeetingCard -> true
             }
         }

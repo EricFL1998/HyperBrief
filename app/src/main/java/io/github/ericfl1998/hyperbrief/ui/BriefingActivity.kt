@@ -274,6 +274,7 @@ fun BriefingScreen(
                 ?.takeIf { it.startsWith("https://") }
                 ?.let { AppNavigator.openWeb(context, it) } == true
             is ExpressCard -> AppNavigator.openExpress(context)
+            is CarCard -> AppNavigator.openCar(context)
         }
         if (!opened) Toast.makeText(context, "未安装对应的应用", Toast.LENGTH_SHORT).show()
     }
@@ -424,6 +425,7 @@ fun BriefingScreen(
                                 is MusicCard -> MusicRecommendCard(data = card.data, backdrop = backdrop, recommendations = card.recommendations, onClick = click)
                                 is NewsCard -> NewsDigestCard(card = card, backdrop = backdrop, onClick = click)
                                 is ExpressCard -> ExpressCardWidget(card = card, backdrop = backdrop, onClick = click)
+                                is CarCard -> CarCardWidget(card = card, backdrop = backdrop, onClick = click)
                             }
                         }
                     }

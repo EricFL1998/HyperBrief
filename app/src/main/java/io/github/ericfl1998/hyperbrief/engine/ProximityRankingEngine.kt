@@ -1,6 +1,7 @@
 package io.github.ericfl1998.hyperbrief.engine
 
 import io.github.ericfl1998.hyperbrief.data.model.BriefingCard
+import io.github.ericfl1998.hyperbrief.data.model.CarCard
 import io.github.ericfl1998.hyperbrief.data.model.CommuteCard
 import io.github.ericfl1998.hyperbrief.data.model.DestinationWeatherCard
 import io.github.ericfl1998.hyperbrief.data.model.ExpressCard
@@ -190,6 +191,7 @@ class ProximityRankingEngine {
                 is MusicCard -> 320.0
                 is NewsCard -> 300.0
                 is ExpressCard -> 370.0
+                is CarCard -> 360.0
                 else -> 350.0
             }
         }
@@ -202,6 +204,7 @@ class ProximityRankingEngine {
             is WeatherAlertCard -> 0.95
             is DestinationWeatherCard -> 0.84
             is ExpressCard -> 0.68
+            is CarCard -> 0.60
             is MijiaCard -> 0.66
             is MijiaAbnormalCard -> 0.88
             is SleepCard -> 0.62
@@ -271,6 +274,11 @@ class ProximityRankingEngine {
                     TimeSlot.AFTERNOON -> 0.75
                     TimeSlot.NIGHT -> 0.5
                 }
+                is CarCard -> when (slot) {
+                    TimeSlot.MORNING -> 0.65
+                    TimeSlot.AFTERNOON -> 0.6
+                    TimeSlot.NIGHT -> 0.55
+                }
                 else -> 0.5
             }
         }
@@ -285,6 +293,7 @@ class ProximityRankingEngine {
                     is MijiaCard -> 0.7
                     is MijiaAbnormalCard -> 0.95
                     is ExpressCard -> 0.65
+                    is CarCard -> 0.6
                     is RainbowCard -> 0.55
                 }
                 TimeSlot.AFTERNOON -> when (card) {
@@ -295,6 +304,7 @@ class ProximityRankingEngine {
                     is MijiaCard -> 0.75
                     is MijiaAbnormalCard -> 0.95
                     is ExpressCard -> 0.75
+                    is CarCard -> 0.6
                     is MusicCard -> 0.7
                     is SleepCard -> 0.35
                 }
@@ -309,6 +319,7 @@ class ProximityRankingEngine {
                     is RainbowCard -> 0.7
                     is WeatherCard -> 0.6
                     is WeatherAlertCard -> 1.0
+                    is CarCard -> 0.55
                     is CommuteCard -> 0.35
                 }
             }
@@ -330,6 +341,7 @@ class ProximityRankingEngine {
             is MusicCard -> "music"
             is NewsCard -> "news"
             is ExpressCard -> "express"
+            is CarCard -> "car"
             is RainbowCard -> "activity"
         }
 
@@ -343,6 +355,7 @@ class ProximityRankingEngine {
             is MijiaCard -> "home"
             is MijiaAbnormalCard -> "home"
             is ExpressCard -> "home"
+            is CarCard -> "car"
             is MusicCard, is NewsCard -> "media"
         }
 

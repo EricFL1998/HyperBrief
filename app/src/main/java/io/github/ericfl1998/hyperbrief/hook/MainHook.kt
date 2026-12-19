@@ -52,6 +52,7 @@ class MainHook(
                 ExpressDataHook.hook(lpparam.classLoader)
             }
             "com.xiaomi.smarthome" -> runGuarded("MijiaDeviceHook") { MijiaDeviceHook.hook(lpparam.classLoader) }
+            "com.mi.car.mobile" -> runGuarded("XiaomiCarDataHook") { XiaomiCarDataHook.hook(lpparam.classLoader) }
             PACKAGE_AMAP -> runGuarded("AmapCommuteHook") {
                 Lx.log("[HyperBrief-Hook] Loading hook for Amap commute: ${lpparam.processName}")
                 amapHook.hook(lpparam.classLoader)

@@ -217,6 +217,20 @@ class PreRenderCache(context: Context) {
                         .put("displayOnCard", parcel.displayOnCard)
                 }))
             }
+            is CarCard -> obj.apply {
+                put("type", "car")
+                put("id", card.id)
+                put("model", card.data.model)
+                putNullableInt("batteryPercent", card.data.batteryPercent)
+                putNullableInt("remainingRangeKm", card.data.remainingRangeKm)
+                putNullableInt("cltcRangeKm", card.data.cltcRangeKm)
+                putNullableInt("realRangeKm", card.data.realRangeKm)
+                putNullableDouble("totalMileageKm", card.data.totalMileageKm)
+                putNullableDouble("insideTempC", card.data.insideTempC)
+                putNullableDouble("outsideTempC", card.data.outsideTempC)
+                putNullableInt("chargeState", card.data.chargeState)
+                put("updatedAt", card.data.updatedAt)
+            }
         }
         return obj
     }
@@ -472,6 +486,21 @@ class PreRenderCache(context: Context) {
                     }
                 }.orEmpty()
             )
+            "car" -> CarCard(
+                id = id,
+                data = CarData(
+                    model = obj.optString("model"),
+                    batteryPercent = obj.optNullableInt("batteryPercent"),
+                    remainingRangeKm = obj.optNullableInt("remainingRangeKm"),
+                    cltcRangeKm = obj.optNullableInt("cltcRangeKm"),
+                    realRangeKm = obj.optNullableInt("realRangeKm"),
+                    totalMileageKm = obj.optNullableDouble("totalMileageKm"),
+                    insideTempC = obj.optNullableDouble("insideTempC"),
+                    outsideTempC = obj.optNullableDouble("outsideTempC"),
+                    chargeState = obj.optNullableInt("chargeState"),
+                    updatedAt = obj.optLong("updatedAt", 0L)
+                )
+            )
             else -> null
         }
     }
@@ -493,4 +522,13 @@ internal fun JSONObject.putNullableInt(key: String, value: Int?) {
 internal fun JSONObject.optNullableInt(key: String): Int? {
     if (!has(key) || isNull(key)) return null
     return optInt(key)
+}
+
+internal fun JSONObject.putNullableDouble(key: String, value: Double?) {
+    if (value == null) put(key, JSONObject.NULL) else put(key, value)
+}
+
+internal fun JSONObject.optNullableDouble(key: String): Double? {
+    if (!has(key) || isNull(key)) return null
+    return optDouble(key).takeUnless { it.isNaN() }
 }

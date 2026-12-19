@@ -59,6 +59,28 @@ data class WeatherAlertCard(
     val alerts: List<String> = emptyList()
 ) : BriefingCard
 
+data class CarData(
+    val model: String = "",
+    val batteryPercent: Int? = null,
+    val remainingRangeKm: Int? = null,
+    val cltcRangeKm: Int? = null,
+    val realRangeKm: Int? = null,
+    val totalMileageKm: Double? = null,
+    val insideTempC: Double? = null,
+    val outsideTempC: Double? = null,
+    val chargeState: Int? = null,
+    val updatedAt: Long = 0L
+) {
+    val hasData: Boolean
+        get() = batteryPercent != null || remainingRangeKm != null || cltcRangeKm != null ||
+            realRangeKm != null || totalMileageKm != null || insideTempC != null || outsideTempC != null
+}
+
+data class CarCard(
+    override val id: String = "car",
+    val data: CarData = CarData()
+) : BriefingCard
+
 data class DestinationWeatherCard(
     override val id: String = "destination_weather",
     val destination: String,
