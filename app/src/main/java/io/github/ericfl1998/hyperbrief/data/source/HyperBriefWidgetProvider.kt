@@ -35,11 +35,12 @@ import java.util.Locale
  * 三星 Now Brief 风格桌面小组件：
  * 顶部问候语与实时时钟，中部突出重点卡片，底部展示两个次级提醒，点击进入全屏简报。
  */
-class HyperBriefWidgetProvider : AppWidgetProvider() {
+enum class HyperBriefWidgetSize { SMALL, MEDIUM, LARGE }
 
+abstract class BaseHyperBriefWidgetProvider(private val widgetSize: HyperBriefWidgetSize) : AppWidgetProvider() {
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
         appWidgetIds.forEach { widgetId ->
-            appWidgetManager.updateAppWidget(widgetId, buildRemoteViews(context))
+            appWidgetManager.updateAppWidget(widgetId, HyperBriefWidgetProvider.buildRemoteViews(context, widgetSize))
         }
     }
 
@@ -51,10 +52,12 @@ class HyperBriefWidgetProvider : AppWidgetProvider() {
                 Intent.ACTION_LOCALE_CHANGED
             )
         ) {
-            updateAll(context)
+            HyperBriefWidgetProvider.updateAll(context)
         }
     }
+}
 
+class HyperBriefWidgetProvider : BaseHyperBriefWidgetProvider(HyperBriefWidgetSize.MEDIUM) {
     companion object {
         internal data class WidgetHighlight(
             val kicker: String,
@@ -65,15 +68,102 @@ class HyperBriefWidgetProvider : AppWidgetProvider() {
         fun updateAll(context: Context) {
             try {
                 val manager = AppWidgetManager.getInstance(context) ?: return
-                val ids = manager.getAppWidgetIds(ComponentName(context, HyperBriefWidgetProvider::class.java))
-                if (ids.isEmpty()) return
-                val views = buildRemoteViews(context)
-                ids.forEach { manager.updateAppWidget(it, views) }
+                val providers = listOf(
+                    HyperBriefSmallWidgetProvider::class.java to HyperBriefWidgetSize.SMALL,
+                    HyperBriefWidgetProvider::class.java to HyperBriefWidgetSize.MEDIUM,
+                    HyperBriefLargeWidgetProvider::class.java to HyperBriefWidgetSize.LARGE
+                )
+                providers.forEach { (providerClass, size) ->
+                    val ids = manager.getAppWidgetIds(ComponentName(context, providerClass))
+                    if (ids.isEmpty()) return@forEach
+                    val views = buildRemoteViews(context, size)
+                    ids.forEach { manager.updateAppWidget(it, views) }
+                }
             } catch (_: Throwable) {
             }
         }
 
-        internal fun buildRemoteViews(context: Context): RemoteViews {
+        internal fun buildRemoteViews(context: Context): RemoteViews = buildMediumRemoteViews(context)
+
+        internal fun buildRemoteViews(context: Context, size: HyperBriefWidgetSize): RemoteViews =
+            when (size) {
+                HyperBriefWidgetSize.SMALL -> buildSmallRemoteViews(context)
+                HyperBriefWidgetSize.MEDIUM -> buildMediumRemoteViews(context)
+                HyperBriefWidgetSize.LARGE -> buildLargeRemoteViews(context)
+            }
+
+        private fun buildSmallRemoteViews(context: Context): RemoteViews {
+            val data = PreRenderCache(context).getLatestBriefingData()
+            val now = System.currentTimeMillis()
+            val hour = Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault()).hour
+            val views = RemoteViews(context.packageName, R.layout.widget_hyperbrief_small)
+            views.setTextViewText(R.id.widget_small_greeting, GreetingClock.greeting(hour))
+            val highlight = data.cards.firstOrNull()?.let(::highlightOf)
+                ?: WidgetHighlight("今日简报", "暂无简报数据", "点击打开 HyperBrief 生成今日简报")
+            views.setTextViewText(R.id.widget_small_kicker, highlight.kicker)
+            views.setTextViewText(R.id.widget_small_headline, highlight.headline)
+            views.setTextViewText(R.id.widget_small_detail, highlight.detail)
+            val pending = clickPendingIntent(context)
+            listOf(R.id.widget_small_root, R.id.widget_small_highlight)
+                .forEach { views.setOnClickPendingIntent(it, pending) }
+            return views
+        }
+
+        private fun buildLargeRemoteViews(context: Context): RemoteViews {
+            val data = PreRenderCache(context).getLatestBriefingData()
+            val now = System.currentTimeMillis()
+            val hour = Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault()).hour
+            val views = RemoteViews(context.packageName, R.layout.widget_hyperbrief_large)
+            views.setTextViewText(R.id.widget_large_greeting, GreetingClock.greeting(hour))
+            views.setTextViewText(R.id.widget_large_date, formatDate(now))
+
+            val primary = data.cards.firstOrNull()?.let(::highlightOf)
+                ?: WidgetHighlight("今日简报", "暂无简报数据", "点击打开 HyperBrief 生成今日简报")
+            views.setTextViewText(R.id.widget_large_primary_kicker, primary.kicker)
+            views.setTextViewText(R.id.widget_large_primary_headline, primary.headline)
+            views.setTextViewText(R.id.widget_large_primary_detail, primary.detail)
+
+            val pending = clickPendingIntent(context)
+            listOf(R.id.widget_large_root, R.id.widget_large_primary)
+                .forEach { views.setOnClickPendingIntent(it, pending) }
+
+            val secondary = data.cards.drop(1).mapNotNull { card ->
+                highlightOf(card)?.let { card to it }
+            }.take(3)
+            val itemRows = listOf(
+                listOf(R.id.widget_large_item_1, R.id.widget_large_item_1_kicker, R.id.widget_large_item_1_headline, R.id.widget_large_item_1_detail),
+                listOf(R.id.widget_large_item_2, R.id.widget_large_item_2_kicker, R.id.widget_large_item_2_headline, R.id.widget_large_item_2_detail),
+                listOf(R.id.widget_large_item_3, R.id.widget_large_item_3_kicker, R.id.widget_large_item_3_headline, R.id.widget_large_item_3_detail)
+            )
+            itemRows.forEachIndexed { index, ids ->
+                val item = secondary.getOrNull(index)
+                if (item == null) {
+                    views.setViewVisibility(ids[0], View.GONE)
+                } else {
+                    views.setViewVisibility(ids[0], View.VISIBLE)
+                    views.setTextViewText(ids[1], item.second.kicker)
+                    views.setTextViewText(ids[2], item.second.headline)
+                    views.setTextViewText(ids[3], item.second.detail)
+                    views.setOnClickPendingIntent(ids[0], pending)
+                }
+            }
+            return views
+        }
+
+        private fun clickPendingIntent(context: Context): PendingIntent {
+            val intent = Intent(context, BriefingActivity::class.java).apply {
+                action = "io.github.ericfl1998.hyperbrief.action.OPEN_BRIEFING"
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            }
+            return PendingIntent.getActivity(
+                context,
+                3001,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+        }
+
+        private fun buildMediumRemoteViews(context: Context): RemoteViews {
             val data = PreRenderCache(context).getLatestBriefingData()
             val views = RemoteViews(context.packageName, R.layout.widget_hyperbrief)
             val now = System.currentTimeMillis()
@@ -104,16 +194,7 @@ class HyperBriefWidgetProvider : AppWidgetProvider() {
                 }
             }
 
-            val intent = Intent(context, BriefingActivity::class.java).apply {
-                action = "io.github.ericfl1998.hyperbrief.action.OPEN_BRIEFING"
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
-            }
-            val pending = PendingIntent.getActivity(
-                context,
-                3001,
-                intent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
+            val pending = clickPendingIntent(context)
             listOf(R.id.widget_root, R.id.widget_highlight, R.id.widget_chip_1, R.id.widget_chip_2)
                 .forEach { views.setOnClickPendingIntent(it, pending) }
             return views
@@ -318,3 +399,8 @@ class HyperBriefWidgetProvider : AppWidgetProvider() {
         }
     }
 }
+
+
+class HyperBriefSmallWidgetProvider : BaseHyperBriefWidgetProvider(HyperBriefWidgetSize.SMALL)
+
+class HyperBriefLargeWidgetProvider : BaseHyperBriefWidgetProvider(HyperBriefWidgetSize.LARGE)

@@ -4,4 +4,9 @@
     <string name="widget_title">今日简报</string>
     <string name="widget_summary">点击生成今日简报</string>
     <string name="widget_description">Now Brief 风格玻璃小组件：显示当前最重要的事项与快捷提醒</string>
+    <string name="widget_description_small">2×2 紧凑版：显示今日首要提醒</string>
+    <string name="widget_description_large">4×4 详细版：显示首要提醒与更多今日卡片</string>
+    <string name="widget_label_medium">HyperBrief 简报 · 4×2</string>
+    <string name="widget_label_small">HyperBrief 简报 · 2×2</string>
+    <string name="widget_label_large">HyperBrief 简报 · 4×4</string>
 </resources>

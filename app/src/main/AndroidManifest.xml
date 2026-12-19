@@ -112,10 +112,11 @@
             </intent-filter>
         </receiver>
 
-        <!-- 桌面 / 负一屏小组件 -->
+        <!-- 桌面 / 负一屏小组件：4×2 标准版 -->
         <receiver
             android:name=".data.source.HyperBriefWidgetProvider"
-            android:exported="true">
+            android:exported="true"
+            android:label="@string/widget_label_medium">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
                 <action android:name="android.intent.action.TIME_SET" />
@@ -125,6 +126,38 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/hyperbrief_widget_info" />
+        </receiver>
+
+        <!-- 2×2 紧凑版 -->
+        <receiver
+            android:name=".data.source.HyperBriefSmallWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_label_small">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.LOCALE_CHANGED" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/hyperbrief_widget_small_info" />
+        </receiver>
+
+        <!-- 4×4 详细版 -->
+        <receiver
+            android:name=".data.source.HyperBriefLargeWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_label_large">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.LOCALE_CHANGED" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/hyperbrief_widget_large_info" />
         </receiver>
 
         <!-- 跨进程状态：把静音/插播文本提供给 voiceassist 进程的 hook（只读） -->
