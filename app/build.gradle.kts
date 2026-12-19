@@ -25,8 +25,8 @@ android {
         applicationId = "io.github.ericfl1998.hyperbrief"
         minSdk = 31
         targetSdk = 34
-        versionCode = 19
-        versionName = "1.0.17"
+        versionCode = 20
+        versionName = "1.0.18"
         buildConfigField("boolean", "QWEN_ONLY", providers.gradleProperty("hyperbriefQwenOnly").map { it.toBoolean() }.orElse(false).get().toString())
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

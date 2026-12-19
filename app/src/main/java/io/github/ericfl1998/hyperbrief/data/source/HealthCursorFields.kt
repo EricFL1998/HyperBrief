@@ -1,5 +1,7 @@
 package io.github.ericfl1998.hyperbrief.data.source
 
+import io.github.ericfl1998.hyperbrief.data.model.WorkoutRecord
+
 /**
  * 把 OPPO / vivo 健康进程内查询到的 Cursor 行转换为统一的健康字段。
  * 统一字段由 HealthWidgetParser 解析并写入 HookDataCache。
@@ -93,6 +95,84 @@ internal object HealthCursorFields {
 
     private fun number(map: Map<String, String>, vararg keys: String): Int? = keys.firstNotNullOfOrNull { key ->
         map[key]?.replace(",", "")?.let { raw -> Regex("-?\\d+(?:\\.\\d+)?").find(raw)?.value?.toDoubleOrNull()?.toInt() }
+    }
+
+    fun workoutFromValues(
+        values: Map<String, String>,
+        provider: HealthProvider,
+        fallbackDate: Long = 0L
+    ): WorkoutRecord? {
+        val map = normalizeKeys(values)
+        fun firstString(vararg keys: String): String? = keys.firstNotNullOfOrNull { key ->
+            map[key]?.trim()?.takeIf { it.isNotBlank() }
+        }
+        fun firstNumber(vararg keys: String): Long? = keys.firstNotNullOfOrNull { key ->
+            map[key]?.replace(",", "")?.replace("，", "")?.let { raw ->
+                Regex("-?\\d+(?:\\.\\d+)?").find(raw)?.value?.toDoubleOrNull()?.toLong()
+            }
+        }
+        val startRaw = firstNumber(
+            "start_time", "starttime", "start", "begin_time", "begintime",
+            "sport_start_time", "sportstarttime", "exercise_start_time", "exercisestarttime",
+            "start_date", "startdate"
+        ) ?: 0L
+        var start = normalizeTimestamp(startRaw).takeIf { it > 0L }
+            ?: normalizeTimestamp(fallbackDate).takeIf { it > 0L }
+            ?: return null
+        val end = normalizeTimestamp(firstNumber("end_time", "endtime", "end", "stop_time", "stoptime", "finish_time") ?: 0L)
+        val durationRaw = firstNumber(
+            "duration", "total_duration", "totalduration", "sport_duration", "sportduration",
+            "exercise_duration", "exerciseduration", "duration_time", "durationtime"
+        ) ?: 0L
+        val durationMinutes = normalizeMinutesLong(durationRaw).takeIf { it > 0 }
+            ?: if (end > start) maxOf(1, ((end - start) / 60_000L).toInt()) else 0
+        if (durationMinutes <= 0) return null
+        val nameRaw = firstString("sport_name", "sportname", "exercise_name", "exercisename", "name", "title")
+        val typeRaw = firstNumber("sport_type", "sporttype", "exercise_type", "exercisetype", "type", "sport_type_id")
+        val typeId = typeRaw?.toInt() ?: nameRaw?.toIntOrNull()
+        val displayName = when {
+            nameRaw != null && nameRaw.toIntOrNull() == null -> nameRaw
+            typeId != null -> workoutDisplayName("", typeId)
+            else -> "运动"
+        }
+        val calories = firstNumber("calorie", "calories", "total_calorie", "totalcalorie", "total_calories", "totalcalories", "cal")
+            ?.toInt()?.takeIf { it >= 0 }
+        val distance = firstNumber("distance", "total_distance", "totaldistance", "distance_value", "distancevalue")
+            ?.toInt()?.takeIf { it >= 0 }
+        val steps = firstNumber("step", "steps", "total_steps", "totalsteps", "step_count", "stepcount")
+            ?.toInt()?.takeIf { it >= 0 }
+        val avgHeartRate = firstNumber(
+            "avg_heart_rate", "avgheartrate", "average_heart_rate", "averageheartrate",
+            "mean_heart_rate", "meanheartrate", "avg_hrm", "avghrm", "heart_rate", "heartrate"
+        )?.toInt()?.takeIf { it > 0 }
+        return WorkoutRecord(
+            sportKey = displayName,
+            displayName = displayName,
+            startTime = start,
+            endTime = if (end > start) end else start + durationMinutes * 60_000L,
+            durationMinutes = durationMinutes,
+            calories = calories,
+            distanceMeters = distance,
+            steps = steps,
+            avgHeartRate = avgHeartRate,
+            provider = provider
+        ).takeIf { it.hasData }
+    }
+
+    private fun normalizeTimestamp(value: Long): Long = when {
+        value <= 0L -> 0L
+        value < 100_000_000_000L -> value * 1000L
+        else -> value
+    }
+
+    private fun normalizeMinutesLong(value: Long): Int {
+        if (value <= 0L) return 0
+        return when {
+            value >= 3_600_000L -> (value / 60_000L).toInt()
+            value >= 3_600L -> (value / 60L).toInt()
+            value <= 1_440L -> value.toInt()
+            else -> (value / 60L).toInt()
+        }
     }
 
     private fun normalizeMinutes(value: Int): Int {

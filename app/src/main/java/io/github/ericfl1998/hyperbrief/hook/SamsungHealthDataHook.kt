@@ -8,6 +8,7 @@ import kotlin.math.roundToInt
 
 internal object SamsungHealthDataHook {
     fun hook(classLoader: ClassLoader) {
+        SamsungWorkoutDataHook.hook(classLoader)
         hookModel(classLoader, "com.samsung.android.app.shealth.tracker.dailyactivity.widget.DaWidgetData", ::activityFields)
         hookModel(classLoader, "com.samsung.android.app.shealth.tracker.sleepWidget.SleepHomeWidgetData", ::sleepFields)
         hookModel(classLoader, "com.samsung.android.app.shealth.sleep.data.DailySleepItem", ::dailySleepFields)

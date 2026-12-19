@@ -95,6 +95,8 @@ class HookDataCache(context: Context) {
         val provider = HealthProvider.fromKey(providerKey)
         val record = WorkoutRecordCodec.decode(raw, provider) ?: return false
         val key = workoutKey(providerKey)
+        val existing = WorkoutRecordCodec.decode(prefs.getString(key, null), provider)
+        if (existing != null && record.startTime < existing.startTime) return false
         val encoded = WorkoutRecordCodec.encode(record)
         if (prefs.getString(key, null) == encoded) return false
         prefs.edit().putString(key, encoded).putLong("${key}_time", now).apply()

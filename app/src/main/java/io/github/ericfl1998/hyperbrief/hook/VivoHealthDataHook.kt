@@ -17,6 +17,7 @@ internal object VivoHealthDataHook {
     fun hook(classLoader: ClassLoader) {
         hookOverview(classLoader)
         hookSleepDaily(classLoader)
+        hookWorkoutModels(classLoader)
         hookActivityCursor(
             classLoader,
             "com.vivo.health.widget.dailyActivity.logic.fetcher.DailyActDataMMKVProvider",
@@ -33,6 +34,23 @@ internal object VivoHealthDataHook {
             listOf("e", "f", "h")
         ) { cursor -> HealthCursorFields.fromVivoSleep(cursorRow(cursor)) }
         Lx.log("[HyperBrief-Hook] vivo Health data models hooked")
+    }
+
+    private fun hookWorkoutModels(classLoader: ClassLoader) {
+        WorkoutHookSupport.hookModelCandidates(
+            classLoader,
+            HealthProvider.VIVO,
+            listOf(
+                "com.vivo.health.physical.business.sport.model.SportRecordData",
+                "com.vivo.health.physical.business.sport.model.SportData",
+                "com.vivo.health.physical.business.sport.model.SportDetailData",
+                "com.vivo.health.physical.business.sport.model.SportRecordBean",
+                "com.vivo.health.physical.business.exercise.model.ExerciseData",
+                "com.vivo.health.physical.business.exercise.model.ExerciseRecordData",
+                "com.vivo.health.physical.business.sport.data.SportRecordData",
+                "com.vivo.health.main.api.model.SportDTO"
+            )
+        )
     }
 
     private fun hookActivityCursor(

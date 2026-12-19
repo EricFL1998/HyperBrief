@@ -60,6 +60,68 @@ class WorkoutDataTest {
     }
 
     @Test
+    fun `parses generic cursor workout fields for oppo and vivo`() {
+        val values = mapOf(
+            "start_time" to "1796296402",
+            "end_time" to "1796301029",
+            "duration" to "4589",
+            "sport_type" to "1",
+            "calories" to "437",
+            "distance" to "7721",
+            "avg_heart_rate" to "145"
+        )
+        val record = HealthCursorFields.workoutFromValues(values, HealthProvider.OPPO)
+        assertNotNull(record)
+        requireNotNull(record)
+        assertEquals(HealthProvider.OPPO, record.provider)
+        assertEquals(1796296402000L, record.startTime)
+        assertEquals(76, record.durationMinutes)
+        assertEquals(437, record.calories)
+        assertEquals(7721, record.distanceMeters)
+        assertEquals(145, record.avgHeartRate)
+
+        val vivo = HealthCursorFields.workoutFromValues(
+            mapOf(
+                "sportName" to "户外骑行",
+                "startTime" to "1796210341000",
+                "totalDuration" to "2520",
+                "totalCalories" to "310",
+                "totalDistance" to "12000"
+            ),
+            HealthProvider.VIVO
+        )
+        assertEquals("户外骑行", vivo?.displayName)
+        assertEquals(42, vivo?.durationMinutes)
+        assertEquals(HealthProvider.VIVO, vivo?.provider)
+    }
+
+    @Test
+    fun `generic workout model reader extracts reflection fields`() {
+        val model = object {
+            @Suppress("unused")
+            fun getStartTime(): Long = 1796210341000L
+            @Suppress("unused")
+            fun getEndTime(): Long = 1796212870000L
+            @Suppress("unused")
+            fun getSportName(): String = "户外跑步"
+            @Suppress("unused")
+            fun getCalories(): Int = 260
+            @Suppress("unused")
+            fun getDistance(): Int = 5200
+            @Suppress("unused")
+            fun getAvgHeartRate(): Int = 150
+        }
+        val record = io.github.ericfl1998.hyperbrief.hook.WorkoutHookSupport.readModel(
+            model, HealthProvider.SAMSUNG
+        )
+        assertNotNull(record)
+        assertEquals("户外跑步", record?.displayName)
+        assertEquals(42, record?.durationMinutes)
+        assertEquals(260, record?.calories)
+        assertEquals(HealthProvider.SAMSUNG, record?.provider)
+    }
+
+    @Test
     fun `workout fact and recent workout combination appear in situation prompt`() {
         val zone = ZoneId.systemDefault()
         val now = LocalDateTime.of(2026, 12, 19, 20, 0).atZone(zone).toInstant().toEpochMilli()

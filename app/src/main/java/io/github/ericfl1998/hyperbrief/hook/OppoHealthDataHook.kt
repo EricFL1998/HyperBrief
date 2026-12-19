@@ -19,7 +19,24 @@ internal object OppoHealthDataHook {
         hookStepStats(classLoader)
         hookSleep(classLoader)
         hookSportProvider(classLoader)
+        hookWorkoutModels(classLoader)
         Lx.log("[HyperBrief-Hook] OPPO Health data models hooked")
+    }
+
+    private fun hookWorkoutModels(classLoader: ClassLoader) {
+        WorkoutHookSupport.hookModelCandidates(
+            classLoader,
+            HealthProvider.OPPO,
+            listOf(
+                "com.heytap.databaseengine.model.SportData",
+                "com.heytap.databaseengine.model.SportDataStat",
+                "com.heytap.databaseengine.model.SportRecord",
+                "com.heytap.databaseengine.model.ExerciseData",
+                "com.heytap.health.sport.model.SportData",
+                "com.heytap.health.sport.model.SportRecordData",
+                "com.heytap.health.sport.model.ExerciseData"
+            )
+        )
     }
 
     private fun hookSportProvider(classLoader: ClassLoader) {
@@ -31,7 +48,15 @@ internal object OppoHealthDataHook {
                 runCatching {
                     val values = cursorRow(cursor)
                     if (values.isEmpty()) return@runCatching
-                    val fields = if (uri.contains("sleep", ignoreCase = true) || uri.contains("sleepGrad", ignoreCase = true)) {
+                    val lowered = uri.lowercase()
+                    val workout = if (!lowered.contains("sleep") && (isWorkoutUri(lowered) || looksLikeWorkout(values))) {
+                        HealthCursorFields.workoutFromValues(values, HealthProvider.OPPO)
+                    } else null
+                    if (workout != null) {
+                        HealthWidgetBridge.pushWorkout(workout, HealthProvider.OPPO.key)
+                        return@runCatching
+                    }
+                    val fields = if (lowered.contains("sleep") || lowered.contains("sleepgrad")) {
                         HealthCursorFields.fromOppoSleep(values)
                     } else {
                         HealthCursorFields.fromOppoActivity(values)
@@ -43,6 +68,31 @@ internal object OppoHealthDataHook {
         } catch (t: Throwable) {
             Lx.log("[HyperBrief-Hook] OPPO SportHealthProvider query unavailable: ${t.message}")
         }
+    }
+
+    private fun isWorkoutUri(uri: String): Boolean {
+        if (uri.contains("step") || uri.contains("sleep")) return false
+        return listOf(
+            "exercise", "workout", "sport_record", "sportrecord", "sport_history",
+            "sporthistory", "running", "walking", "riding", "cycling", "swimming", "training"
+        ).any { uri.contains(it) }
+    }
+
+    private fun looksLikeWorkout(values: Map<String, String>): Boolean {
+        val keys = values.keys.map { it.lowercase() }.toSet()
+        val hasStart = keys.any {
+            it in setOf(
+                "start_time", "starttime", "start_timestamp", "starttimestamp",
+                "begin_time", "begintime", "sport_start_time", "exercise_start_time"
+            )
+        }
+        val hasDuration = keys.any {
+            it in setOf(
+                "duration", "end_time", "endtime", "sport_duration", "exercise_duration",
+                "total_duration", "totalduration"
+            )
+        }
+        return hasStart && hasDuration
     }
 
     private fun cursorRow(cursor: Cursor): Map<String, String> {
