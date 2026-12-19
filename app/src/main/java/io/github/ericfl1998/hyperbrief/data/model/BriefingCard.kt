@@ -77,10 +77,22 @@ data class CarData(
             realRangeKm != null || totalMileageKm != null || insideTempC != null || outsideTempC != null
 }
 
+enum class CarClimateMode { HEAT, COOL }
+
+data class CarClimateRequest(
+    val mode: CarClimateMode,
+    val targetTempC: Int,
+    val reason: String = "",
+    val outsideTempC: Int? = null,
+    val insideTempC: Int? = null,
+)
+
 data class CarCard(
     override val id: String = "car",
     val data: CarData = CarData(),
-    val provider: CarProvider = CarProvider.XIAOMI
+    val provider: CarProvider = CarProvider.XIAOMI,
+    val ambientTempC: Int? = null,
+    val climate: CarClimateRequest? = null
 ) : BriefingCard
 
 data class DestinationWeatherCard(

@@ -121,6 +121,7 @@ class LocalModelEngine(
         profile: PreferenceProfile = PreferenceProfile.EMPTY,
         situation: BriefingSituation = BriefingSituation.from(cards, now)
     ): AiBriefingPlan? {
+        if (cards.isEmpty()) return null
         val settings = BriefingPreferences(context)
         val localEnabled = settings.localModelEnabled
         val preferred = settings.localModelBackend
@@ -128,14 +129,9 @@ class LocalModelEngine(
             localEnabled && settings.localModelBackend != preferred
         if (localEnabled && !LocalModelSupport.detect(context).supported) return null
         if (!localEnabled && runCatching { context.packageManager.getPackageInfo(LocalModelBackend.XIAOAI.packageName, 0) }.getOrNull() == null) return null
-        val prompt = BriefingAiPlanner.buildPrompt(cards, slot, now, feedback, profile, situation)
         return requestLock.withLock {
             if (selectionChanged()) return@withLock null
             val prefs = context.getSharedPreferences(if (localEnabled) "hyperbrief_ai_plan_${preferred.api}" else "hyperbrief_ai_plan_cloud", Context.MODE_PRIVATE)
-            val candidateKey = prompt.substringAfter("卡片候选=").replace(Regex(""""minutesAgo":-?\d+"""), "")
-            val preferenceKey = "${feedback.hashCode()}:${profile.promptSummary.hashCode()}"
-            val key = "v11:$slot:$preferenceKey:${situation.cacheKey}:$candidateKey"
-            val previousTime = prefs.getLong("time", 0)
             val memory = android.app.ActivityManager.MemoryInfo()
             val lowMemory = localEnabled && preferred == LocalModelBackend.MIMO && !io.github.ericfl1998.hyperbrief.BuildConfig.QWEN_ONLY &&
                 (context.getSystemService(android.app.ActivityManager::class.java)?.let { manager ->
@@ -144,40 +140,85 @@ class LocalModelEngine(
                 } ?: false)
             if (lowMemory) Log.i("HyperBrief-AI", "Skipping MiMo while available memory is low: ${memory.availMem / (1024 * 1024)} MiB")
             val candidates = LocalModelBackend.candidates(now, prefs.getLong("mimo_retry_after", 0L), lowMemory, localEnabled, preferred)
-            if (prefs.getString("key", null) == key && now - previousTime in 0..15 * 60_000L &&
-                prefs.getString("backend", null) == candidates.first().api) {
-                val cached = prefs.getString("response", null)?.let { BriefingAiPlanner.applyResponse(cards, it) }
-                if (cached != null) return@withLock cached
-            }
-            for (backend in candidates) {
+                .toMutableList()
+            val perCardTimeout = minOf(timeoutMs, 15_000L)
+            val analyses = mutableMapOf<Int, BriefingAiPlanner.CardAnalysis>()
+            for ((index, card) in cards.withIndex()) {
                 if (selectionChanged()) return@withLock null
-                if (backend == LocalModelBackend.MIMO) {
-                    // Survives a process kill during the native model load.
-                    prefs.edit().putLong("mimo_retry_after", now + LocalModelBackend.MIMO_RETRY_INTERVAL_MS).commit()
+                if (candidates.isEmpty()) break
+                val prompt = BriefingAiPlanner.buildCardPrompt(
+                    cards, index, slot, now, situation, feedback, profile
+                )
+                val cacheKey = "card_v1_${preferred.api}_${if (localEnabled) 1 else 0}_${prompt.hashCode()}"
+                val previousTime = prefs.getLong("${cacheKey}_time", 0L)
+                if (now - previousTime in 0..15 * 60_000L) {
+                    val cached = prefs.getString("${cacheKey}_response", null)
+                        ?.let { BriefingAiPlanner.applyCardResponse(card, it) }
+                    if (cached != null) {
+                        analyses[index] = cached
+                        continue
+                    }
                 }
-                var response = request(prompt, backend) ?: continue
-                var plan = BriefingAiPlanner.applyResponse(cards, response)
-                if (plan == null && backend == LocalModelBackend.VLM && !selectionChanged()) {
-                    Log.w("HyperBrief-AI", "${backend.label} returned an invalid briefing plan; retrying once")
-                    response = request("$prompt\n${BriefingAiPlanner.requiredCardInstruction(cards)} 严格只输出一个完整 JSON，数组使用上面已有的 ID。", backend) ?: continue
-                    plan = BriefingAiPlanner.applyResponse(cards, response)
+                for (backend in candidates.toList()) {
+                    if (selectionChanged()) return@withLock null
+                    if (backend == LocalModelBackend.MIMO) {
+                        // Survives a process kill during the native model load.
+                        prefs.edit().putLong("mimo_retry_after", now + LocalModelBackend.MIMO_RETRY_INTERVAL_MS).commit()
+                    }
+                    var response = request(prompt, backend, perCardTimeout)
+                    if (response == null) {
+                        // Backend unavailable or timed out; avoid paying the same wait for every card.
+                        candidates.remove(backend)
+                        continue
+                    }
+                    var analysis = BriefingAiPlanner.applyCardResponse(card, response)
+                    if (analysis == null && backend == LocalModelBackend.VLM && !selectionChanged()) {
+                        Log.w("HyperBrief-AI", "${backend.label} returned an invalid card analysis; retrying once")
+                        val retry = request(
+                            "$prompt\n严格只输出一个完整 JSON 对象，不要解释，字段只包含 cardId、include、priority、summary。",
+                            backend,
+                            perCardTimeout
+                        )
+                        if (retry == null) {
+                            candidates.remove(backend)
+                            continue
+                        }
+                        response = retry
+                        analysis = BriefingAiPlanner.applyCardResponse(card, retry)
+                    }
+                    if (selectionChanged()) return@withLock null
+                    if (analysis != null) {
+                        prefs.edit()
+                            .putString("${cacheKey}_response", response)
+                            .putLong("${cacheKey}_time", now)
+                            .apply()
+                        if (backend == LocalModelBackend.MIMO) {
+                            prefs.edit().putLong("mimo_retry_after", 0L).apply()
+                        }
+                        analyses[index] = analysis
+                        Log.i("HyperBrief-AI", "${backend.label} analyzed c$index (priority=${analysis.priority}, include=${analysis.include})")
+                        break
+                    }
+                    Log.w("HyperBrief-AI", "${backend.label} failed to analyze c$index")
                 }
-                if (selectionChanged()) return@withLock null
-                if (plan != null) {
-                    prefs.edit().putString("key", key).putString("response", response)
-                        .putString("backend", backend.api).putLong("time", now).apply {
-                            if (backend == LocalModelBackend.MIMO) putLong("mimo_retry_after", 0L)
-                        }.apply()
-                    Log.i("HyperBrief-AI", "${backend.label} selected ${plan.cards.size} cards")
-                    return@withLock plan
-                }
-                Log.w("HyperBrief-AI", "${backend.label} returned an invalid briefing plan")
             }
-            null
+            if (analyses.isEmpty()) {
+                Log.w("HyperBrief-AI", "No card analysis succeeded")
+                return@withLock null
+            }
+            val plan = BriefingAiPlanner.assemblePlan(cards, analyses, slot, now)
+            if (plan != null) {
+                Log.i("HyperBrief-AI", "Per-card analysis produced ${plan.cards.size} cards (${analyses.size}/${cards.size} analyzed)")
+            }
+            plan
         }
     }
 
-    private suspend fun request(prompt: String, backend: LocalModelBackend): String? = withContext(Dispatchers.IO) {
+    private suspend fun request(
+        prompt: String,
+        backend: LocalModelBackend,
+        timeoutMs: Long = this.timeoutMs
+    ): String? = withContext(Dispatchers.IO) {
         try {
             context.grantUriPermission(backend.packageName, VoiceStateProvider.LOCAL_MODEL_URI, Intent.FLAG_GRANT_READ_URI_PERMISSION)
         } catch (failure: Exception) {
@@ -196,13 +237,13 @@ class LocalModelEngine(
         val bound = runCatching { context.bindService(intent, connection, Context.BIND_AUTO_CREATE) }
             .onFailure { Log.w("HyperBrief-AI", "Unable to bind ${backend.label}", it) }.getOrDefault(false)
         try {
-            awaitResponse(prompt, backend)
+            awaitResponse(prompt, backend, timeoutMs)
         } finally {
             if (bound) runCatching { context.unbindService(connection) }
         }
     }
 
-    private suspend fun awaitResponse(prompt: String, backend: LocalModelBackend): String? {
+    private suspend fun awaitResponse(prompt: String, backend: LocalModelBackend, timeoutMs: Long): String? {
         val resolver = context.contentResolver ?: return null
         val requestId = "hyperbrief-local-${System.nanoTime()}"
         val waitMs = if (backend == LocalModelBackend.MIMO) maxOf(timeoutMs, backend.timeoutMs) else timeoutMs

@@ -129,6 +129,17 @@ object AppNavigator {
     fun openCar(context: Context, provider: CarProvider = CarProvider.XIAOMI): Boolean =
         launchPackages(context, provider.packages)
 
+    fun openCarClimate(context: Context, provider: CarProvider = CarProvider.XIAOMI): Boolean {
+        if (provider == CarProvider.XIAOMI) {
+            val deepLink = Intent(
+                Intent.ACTION_VIEW,
+                Uri.parse("micar://mi.car.deepLink/car/control/hvac")
+            ).setPackage(CarProvider.XIAOMI.packages.first())
+            if (launch(context, deepLink)) return true
+        }
+        return openCar(context, provider)
+    }
+
     fun openMusic(context: Context, provider: MusicProvider): Boolean =
         launchPackages(context, provider.packages)
 

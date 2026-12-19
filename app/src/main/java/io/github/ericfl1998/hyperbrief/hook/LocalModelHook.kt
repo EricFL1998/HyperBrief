@@ -226,6 +226,7 @@ internal object LocalModelRuntime {
             if (status == 4 && ans != null) tokens.append(ans)
             val text = if (status == 7) ans.orEmpty() else tokens.toString()
             val plan = BriefingAiPlanner.extractPlanJson(text)
+                ?: BriefingAiPlanner.extractCardJson(text)
             if (plan != null && finished.compareAndSet(false, true)) {
                 sendResult(context, requestId, backend, plan)
                 if (!complete) cancelTask()

@@ -258,7 +258,9 @@ class BriefingRepository(
             mijiaAbnormalCard?.let { add(it) }
             weatherAlertCard?.let { add(it) }
             expressCard?.let { add(it) }
-            carData?.takeIf { it.hasData }?.let { add(CarCard(data = it, provider = carProvider)) }
+            carData?.takeIf { it.hasData }?.let {
+                add(CarCard(data = it, provider = carProvider, ambientTempC = weatherData?.temp))
+            }
             ringsData?.let { add(RainbowCard(data = it, provider = healthProvider)) }
             sleepRecord?.let { add(SleepCard(data = it, provider = healthProvider)) }
             weatherData?.let { add(WeatherCard(data = it)) }
@@ -311,12 +313,17 @@ class BriefingRepository(
             LocalModelEngine(context).planBriefing(visibleCandidates, currentSlot, now, feedback, profile, situation)
         } else null
         val finalCards = BriefingPriority.finalize(aiPlan?.cards, sortedCards, now).filter(::isVisible)
+        val finalCardsWithClimate = if (aiPlan?.carClimateDecided == true) {
+            finalCards
+        } else {
+            CarClimateAdvisor.applyFallback(finalCards, now)
+        }
         val modelSpeech = aiPlan?.speech?.takeIf { it.isNotBlank() }
             ?.let { speechGenerator.normalizeModelSpeech(it) }
             ?.takeIf { it.isNotBlank() }
         val newBriefingData = preliminary.copy(
-            cards = finalCards,
-            speechText = modelSpeech ?: speechGenerator.generateFromCards(currentSlot, finalCards, now)
+            cards = finalCardsWithClimate,
+            speechText = modelSpeech ?: speechGenerator.generateFromCards(currentSlot, finalCardsWithClimate, now)
         )
         val latest = preRenderCache.getLatestBriefingData()
         if (latest.cards.isNotEmpty() && latest.generatedTimestamp > now) {

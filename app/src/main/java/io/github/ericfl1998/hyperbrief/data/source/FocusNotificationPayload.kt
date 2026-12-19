@@ -425,9 +425,18 @@ internal data class FocusNotificationPayload(
 
         private fun carDigest(card: CarCard): Digest? {
             val data = card.data
-            val assessment = SmartCarAdvisor.assess(data)
             if (!data.hasData) return null
             val model = data.model.trim().takeIf { it.isNotBlank() }?.take(12)
+            card.climate?.let { climate ->
+                val mode = if (climate.mode == CarClimateMode.HEAT) "空调制热" else "空调制冷"
+                val title = listOfNotNull("空调控制", model).joinToString(" · ")
+                val summary = listOf(
+                    "建议提前开启$mode 至 ${climate.targetTempC}℃",
+                    climate.reason
+                ).filter { it.isNotBlank() }.joinToString("，").take(90)
+                return Digest(title, summary)
+            }
+            val assessment = SmartCarAdvisor.assess(data)
             val title = listOfNotNull("车辆状态", model).joinToString(" · ")
             val summary = listOf(assessment.headline, assessment.suggestion)
                 .filter { it.isNotBlank() }

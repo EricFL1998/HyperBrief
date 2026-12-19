@@ -231,6 +231,16 @@ class PreRenderCache(context: Context) {
                 putNullableDouble("outsideTempC", card.data.outsideTempC)
                 putNullableInt("chargeState", card.data.chargeState)
                 put("updatedAt", card.data.updatedAt)
+                putNullableInt("ambientTempC", card.ambientTempC)
+                card.climate?.let { climate ->
+                    put("climate", JSONObject().apply {
+                        put("mode", climate.mode.name)
+                        put("targetTempC", climate.targetTempC)
+                        put("reason", climate.reason)
+                        putNullableInt("outsideTempC", climate.outsideTempC)
+                        putNullableInt("insideTempC", climate.insideTempC)
+                    })
+                }
             }
         }
         return obj
@@ -501,7 +511,19 @@ class PreRenderCache(context: Context) {
                     outsideTempC = obj.optNullableDouble("outsideTempC"),
                     chargeState = obj.optNullableInt("chargeState"),
                     updatedAt = obj.optLong("updatedAt", 0L)
-                )
+                ),
+                ambientTempC = obj.optNullableInt("ambientTempC"),
+                climate = obj.optJSONObject("climate")?.let { climate ->
+                    val mode = CarClimateMode.entries.firstOrNull { it.name == climate.optString("mode") }
+                        ?: return@let null
+                    CarClimateRequest(
+                        mode = mode,
+                        targetTempC = climate.optInt("targetTempC", if (mode == CarClimateMode.HEAT) 22 else 24),
+                        reason = climate.optString("reason"),
+                        outsideTempC = climate.optNullableInt("outsideTempC"),
+                        insideTempC = climate.optNullableInt("insideTempC"),
+                    )
+                }
             )
             else -> null
         }

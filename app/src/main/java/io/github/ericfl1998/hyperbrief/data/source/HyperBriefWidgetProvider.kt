@@ -12,6 +12,7 @@ import io.github.ericfl1998.hyperbrief.R
 import io.github.ericfl1998.hyperbrief.data.model.BriefingCard
 import io.github.ericfl1998.hyperbrief.data.model.BriefingData
 import io.github.ericfl1998.hyperbrief.data.model.CarCard
+import io.github.ericfl1998.hyperbrief.data.model.CarClimateMode
 import io.github.ericfl1998.hyperbrief.data.model.CommuteCard
 import io.github.ericfl1998.hyperbrief.data.model.DestinationWeatherCard
 import io.github.ericfl1998.hyperbrief.data.model.ExpressCard
@@ -324,7 +325,18 @@ class HyperBriefWidgetProvider : BaseHyperBriefWidgetProvider(HyperBriefWidgetSi
                     ).joinToString(" · ")
                 )
             }
-            is CarCard -> {
+            is CarCard -> card.climate?.let { climate ->
+                val modeLabel = if (climate.mode == CarClimateMode.HEAT) "提前制热" else "提前制冷"
+                WidgetHighlight(
+                    "空调控制 · $modeLabel",
+                    "建议 ${climate.targetTempC}℃".take(36),
+                    listOfNotNull(
+                        climate.outsideTempC?.let { "车外 ${it}°" },
+                        climate.insideTempC?.let { "车内 ${it}°" },
+                        "点击打开空调控制"
+                    ).joinToString(" · ").take(48)
+                )
+            } ?: run {
                 val assessment = SmartCarAdvisor.assess(card.data)
                 WidgetHighlight(
                     "我的座驾 · ${assessment.badge}",
@@ -388,7 +400,9 @@ class HyperBriefWidgetProvider : BaseHyperBriefWidgetProvider(HyperBriefWidgetSi
             is NewsCard -> card.data.source.takeIf { it.isNotBlank() }?.let { "${it.take(8)} 要闻" } ?: "要闻"
             is MijiaCard -> "米家 ${card.data.deviceName.take(8)}"
             is MijiaAbnormalCard -> "异常 ${card.alerts.size} 台"
-            is CarCard -> SmartCarAdvisor.assess(card.data).let { assessment ->
+            is CarCard -> card.climate?.let { climate ->
+                "空调 ${if (climate.mode == CarClimateMode.HEAT) "制热" else "制冷"} ${climate.targetTempC}℃"
+            } ?: SmartCarAdvisor.assess(card.data).let { assessment ->
                 card.data.batteryPercent?.let { "车辆 $it% · ${assessment.badge}" }
                     ?: card.data.model.takeIf { it.isNotBlank() }?.let { "车辆 ${it.take(8)}" }
                     ?: "车辆 ${assessment.badge}"
@@ -415,7 +429,9 @@ class HyperBriefWidgetProvider : BaseHyperBriefWidgetProvider(HyperBriefWidgetSi
             is CommuteCard -> card.data.routeName.ifBlank { null }
             is RainbowCard -> "步数 ${card.data.steps}"
             is ExpressCard -> "快递 ${card.parcels.size} 个"
-            is CarCard -> SmartCarAdvisor.assess(card.data).let { assessment ->
+            is CarCard -> card.climate?.let { climate ->
+                "${card.data.model.ifBlank { "车辆" }} 空调${if (climate.mode == CarClimateMode.HEAT) "制热" else "制冷"}".trim()
+            } ?: SmartCarAdvisor.assess(card.data).let { assessment ->
                 "${card.data.model.ifBlank { "车辆" }} ${assessment.badge}".trim()
             }
         }

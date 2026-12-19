@@ -23,6 +23,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.ericfl1998.hyperbrief.data.model.CarCard
+import io.github.ericfl1998.hyperbrief.data.model.CarClimateMode
+import io.github.ericfl1998.hyperbrief.data.model.CarClimateRequest
 import io.github.ericfl1998.hyperbrief.data.model.CarData
 import io.github.ericfl1998.hyperbrief.data.source.CarAssessment
 import io.github.ericfl1998.hyperbrief.data.source.CarCondition
@@ -50,6 +52,10 @@ fun CarCardWidget(
 ) {
     val data = card.data
     if (!data.hasData) return
+    if (card.climate != null) {
+        CarClimateControlCard(card = card, backdrop = backdrop, onClick = onClick, modifier = modifier)
+        return
+    }
     val assessment = SmartCarAdvisor.assess(data)
     val accent: Color = when (assessment.condition) {
         CarCondition.CRITICAL, CarCondition.WARNING -> HyperBriefColors.RingOrange
@@ -121,6 +127,178 @@ fun CarCardWidget(
             fontSize = 11.sp,
             color = HyperBriefColors.EmeraldGreen,
             modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+@Composable
+private fun CarClimateControlCard(
+    card: CarCard,
+    backdrop: Backdrop?,
+    onClick: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
+    val data = card.data
+    val climate = card.climate ?: return
+    val isHeat = climate.mode == CarClimateMode.HEAT
+    val accent = if (isHeat) HyperBriefColors.RingOrange else HyperBriefColors.RingSky
+    val assessment = SmartCarAdvisor.assess(data)
+    val modeLabel = if (isHeat) "提前制热" else "提前制冷"
+    val targetLabel = if (isHeat) "建议预热温度" else "建议预冷温度"
+
+    HyperBriefGlassCard(
+        backdrop = backdrop,
+        modifier = modifier,
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        onClick = onClick,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = "空调控制",
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = HyperBriefColors.TextPrimary,
+                )
+                Text(
+                    text = listOfNotNull(
+                        data.model.takeIf { it.isNotBlank() }?.take(20),
+                        "即将用车",
+                    ).joinToString(" · "),
+                    fontSize = 11.sp,
+                    color = HyperBriefColors.TextTertiary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            GlassPill(
+                backdrop = backdrop,
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                tint = accent.copy(alpha = 0.14f),
+            ) {
+                Text(
+                    text = modeLabel,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = accent,
+                    maxLines = 1,
+                )
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.Bottom,
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Text(
+                    text = targetLabel,
+                    fontSize = 11.sp,
+                    color = HyperBriefColors.TextTertiary,
+                )
+                Text(
+                    text = "${climate.targetTempC}℃",
+                    fontSize = 40.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = accent,
+                    lineHeight = 42.sp,
+                )
+            }
+            Column(
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                climate.outsideTempC?.let { outside ->
+                    TempCompareRow(
+                        label = "车外",
+                        value = "${outside}℃",
+                        color = if (isHeat) HyperBriefColors.RingSky else HyperBriefColors.RingOrange,
+                    )
+                }
+                climate.insideTempC?.let { inside ->
+                    TempCompareRow(
+                        label = "车内",
+                        value = "${inside}℃",
+                        color = accent,
+                    )
+                }
+            }
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .background(accent.copy(alpha = 0.10f))
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = if (isHeat) "建议提前开启制热预热" else "建议提前开启空调制冷",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = accent,
+                    maxLines = 1,
+                )
+                Text(
+                    text = climate.reason.ifBlank {
+                        if (isHeat) "车内外温度偏低，提前暖车更舒适。" else "车内外温度偏高，提前降温更舒适。"
+                    },
+                    fontSize = 12.sp,
+                    lineHeight = 17.sp,
+                    color = HyperBriefColors.TextSecondary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+
+        if (assessment.isAlert) {
+            Text(
+                text = assessment.headline,
+                fontSize = 12.sp,
+                lineHeight = 17.sp,
+                color = HyperBriefColors.RingOrange,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+
+        Text(
+            text = "点击打开小米汽车空调控制",
+            fontSize = 11.sp,
+            color = HyperBriefColors.EmeraldGreen,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+@Composable
+private fun TempCompareRow(
+    label: String,
+    value: String,
+    color: Color,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text(
+            text = label,
+            fontSize = 11.sp,
+            color = HyperBriefColors.TextTertiary,
+        )
+        Text(
+            text = value,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = color,
         )
     }
 }

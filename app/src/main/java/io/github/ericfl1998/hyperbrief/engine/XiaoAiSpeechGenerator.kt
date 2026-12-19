@@ -371,7 +371,15 @@ class XiaoAiSpeechGenerator {
             if (arrived) "你有 $count 个${courier}快递已经到了，记得去取。"
             else "你有 $count 个${courier}快递在路上，记得留意取件。"
         }
-        is CarCard -> SmartCarAdvisor.spoken(card.data)
+        is CarCard -> card.climate?.let { climate ->
+            val modeText = if (climate.mode == CarClimateMode.HEAT) "制热预热" else "空调制冷"
+            val temps = listOfNotNull(
+                climate.insideTempC?.let { "车内 $it 度" },
+                climate.outsideTempC?.let { "车外 $it 度" }
+            ).joinToString("，")
+            val prefix = card.data.model.trim().takeIf { it.isNotBlank() }?.let { "$it " }.orEmpty()
+            "${prefix}即将用车${if (temps.isNotBlank()) "，$temps" else ""}，建议提前开启${modeText}。"
+        } ?: SmartCarAdvisor.spoken(card.data)
     }
 
     private fun relativeDay(time: Long, now: Long = System.currentTimeMillis()): String {

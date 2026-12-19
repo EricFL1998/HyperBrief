@@ -274,7 +274,11 @@ fun BriefingScreen(
                 ?.takeIf { it.startsWith("https://") }
                 ?.let { AppNavigator.openWeb(context, it) } == true
             is ExpressCard -> AppNavigator.openExpress(context)
-            is CarCard -> AppNavigator.openCar(context, card.provider)
+            is CarCard -> if (card.climate != null) {
+                AppNavigator.openCarClimate(context, card.provider)
+            } else {
+                AppNavigator.openCar(context, card.provider)
+            }
         }
         if (!opened) Toast.makeText(context, "未安装对应的应用", Toast.LENGTH_SHORT).show()
     }
