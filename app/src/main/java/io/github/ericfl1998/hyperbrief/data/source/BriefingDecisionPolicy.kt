@@ -3,6 +3,7 @@ package io.github.ericfl1998.hyperbrief.data.source
 import io.github.ericfl1998.hyperbrief.data.model.BriefingCard
 import io.github.ericfl1998.hyperbrief.data.model.CarCard
 import io.github.ericfl1998.hyperbrief.data.model.CommuteCard
+import io.github.ericfl1998.hyperbrief.data.model.ExpressCard
 import io.github.ericfl1998.hyperbrief.data.model.FlightCard
 import io.github.ericfl1998.hyperbrief.data.model.MeetingCard
 import io.github.ericfl1998.hyperbrief.data.model.MijiaAbnormalCard
@@ -40,6 +41,12 @@ internal object BriefingDecisionPolicy {
         else -> true
     }
 
+    fun needsAdvice(card: BriefingCard): Boolean = when (card) {
+        is MijiaAbnormalCard, is WeatherAlertCard, is CarCard, is ExpressCard,
+        is CommuteCard, is MeetingCard, is TrainCard, is FlightCard, is MijiaCard -> true
+        else -> false
+    }
+
     fun timeFocus(slot: TimeSlot, now: Long): String {
         val hour = Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault()).hour
         return when (slot) {
@@ -68,15 +75,7 @@ internal object BriefingDecisionPolicy {
         6. 远途出行：有远途火车或航班时保留“目的地天气”卡，并紧邻对应的行程卡；播报自然带出目的地天气和穿衣建议。
         7. 内容选择：音乐至少两首（有两首以上时）最多 ${MAX_MUSIC_SELECTION} 首，新闻最多 ${MAX_NEWS_SELECTION} 条并尽量覆盖至少 ${MIN_NEWS_SOURCES} 家媒体；结合健康压力信号与长期偏好，避免重复新闻和编造候选外内容。
         8. 小米汽车：结合天气、车外温度（outsideTempC/ambientTempC）、车内温度（insideTempC）和 upcoming 行程判断是否即将用车；只有需要驾车时才判断是否适合提前开空调：冬天很冷且车内偏冷 -> carClimate="heat"，夏天很热且车内偏热 -> carClimate="cool"，否则 carClimate="none"；选择 heat/cool 时该卡会变成空调控制并在播报中提醒提前开启空调。
-        9. 组合场景智能推理（必须参考“组合信号”）：
-           - 回家/居家 + 待取快递：快递卡前移，播报自然提醒到家顺路取件；明确区分已到可取与在路上。
-           - 回家/居家 + 车辆低电量/低续航且未充电：车辆卡前移，提醒到家后尽快充电；正在充电时按正常信息展示，不重复制造电量焦虑。
-           - 即将出发 + 车辆低电量/低续航：车辆卡优先，提醒出发前充电或确认续航；即将驾车出发 + 车内外温差大时再结合空调规则。
-           - 即将出门 + 天气风险：天气卡与对应出行卡一起靠前，播报同时带出天气和出发时间。
-           - 压力偏高 + 居家/晚间：音乐和新闻偏向舒缓、积极内容。
-           - 运动与恢复：最近运动数据只作为分析背景，用于调整音乐/新闻的舒缓程度、活动推荐权重等；不要生成运动卡片，也不要在卡片摘要或播报中直接展示/朗读运动数据；有紧急出行或车辆低电量时仍以安全和出行为先。
-           - 异常天气与米家设备异常必须和用户行程组合分析：例如门锁或设备低电量 + 即将出门 -> 出发前更换电池并可顺路买电池；滤芯耗材将尽 + 出门 -> 顺路购买或尽快下单；风雨/寒潮 + 门窗未关 -> 出门前关窗收衣；雾霾 + 净化器异常 -> 优先处理净化器和关窗；漏水/漏气/烟雾/门未关等安全异常任何时段都最高优先级立即处理。
-           - 多条同时存在时按紧急度和时间顺序综合排序，并在播报里简洁串联，不要机械地逐张卡片罗列。
+        9. 组合推理：必须依据场景中的 signals 独立信号自行组合判断，不要孤立看单卡。可以跨天气、行程/出行方式、快递、车辆、米家设备、健康压力和最近运动等信号推断用户真正需要什么，并给出对应的优先级和 advice。例如设备低电量/耗材不足 + 即将出门时应提示出发前处理并顺路购买；异常天气应结合行程和米家异常给出雨具、提前出发、保暖、关窗等建议。安全类异常（漏水/漏气、烟雾/报警、门窗未关/未锁）任何时段都最高优先级。禁止编造 signals 中不存在的信息，禁止输出设备控制指令。
     """.trimIndent()
 
     fun priorityRubric(): String = """
@@ -101,8 +100,10 @@ internal object BriefingDecisionPolicy {
             else "- 该卡片为可选卡，根据当前场景判断 include 为 true 或 false。"
         )
         appendLine("- summary 为不超过 30 字的自然口语摘要，只依据卡片和场景数据，不出现“卡片”等标签词，不编造。")
-        appendLine("- 必须结合场景信号和组合信号综合判断，不要孤立评价单卡：例如回家+待取快递应前移快递，回家+车辆低电量应前移车辆并提醒充电，即将出门+天气风险应同时前移天气和出行卡。")
-        appendLine("- 若场景包含最近运动，仅把它作为分析背景调整音乐/新闻取向或推荐权重，不要生成运动卡片，也不要在摘要中直接展示或朗读运动数据。")
+        appendLine("- 必须结合 signals 中的原始独立信号自行组合判断，不要孤立评价单卡；如果 signals 中有多条相关信息，请优先给出对用户最有帮助的组合结论。")
+        if (needsAdvice(card)) {
+            appendLine("- advice：给出不超过 40 字、可直接执行的一句话建议，可结合行驶、天气、快递、车辆、米家设备、压力、运动等任意相关信号；urgency 取 low/normal/high/critical。安全类异常用 critical。禁止编造 signals 中不存在的信息，禁止输出设备控制指令。")
+        }
         when (card) {
             is CarCard -> appendLine(
                 "- 小米汽车：结合天气、车外温度（outsideTempC/ambientTempC）、车内温度（insideTempC）和场景中的 upcoming 行程，判断用户是否即将用车和是否适合提前开空调。只有 upcoming 中存在驾车路段（驾车通勤、驾车前往日程、驾车前往车站/机场）时才考虑开空调；如果只是乘火车/航班且没有驾车路段，返回 carClimate=\"none\"。需要驾车且冬天很冷、车内偏冷 -> carClimate=\"heat\"；夏天很热、车内偏热 -> carClimate=\"cool\"；否则 carClimate=\"none\"。"
@@ -120,10 +121,10 @@ internal object BriefingDecisionPolicy {
                 "- 飞机出行：${JourneyClassifier.prepLabel(JourneyMode.FLIGHT)}，通常比火车更早进入优先队列；重点保留航班号、起飞时间、机场、值机柜台、登机口、座位和建议出发时间，结合目的地天气；这不是驾车出行。"
             )
             is MijiaAbnormalCard -> appendLine(
-                "- 米家设备异常：结合场景信号给出可执行建议，尤其设备低电量/耗材将尽 + 即将出门时提示出发前处理并可顺路购买对应电池或耗材；安全类异常（漏水/漏气/烟雾/门窗未关）始终最高优先级。如果已有 contextHint，请在摘要里体现其核心建议。"
+                "- 米家设备异常：根据 signals 自行组合用户是否即将出门、居家、天气、快递等信号生成 advice；低电量/耗材不足可提示购买更换，安全类异常（漏水/漏气/烟雾/门窗未关）必须最高优先级立即处理。"
             )
             is WeatherAlertCard -> appendLine(
-                "- 异常天气：结合是否即将出门、出行方式和米家设备异常给出应对建议（雨具/提前出发/保暖/防晒/口罩/航班延误等），并优先于普通天气卡。"
+                "- 异常天气：根据 signals 自行组合是否即将出门、出行方式和米家设备异常生成 advice，给出雨具/提前出发/保暖/防晒/口罩/延误等具体建议。"
             )
             is MusicCard -> appendLine(
                 "- 音乐：若 include=true，用 music 返回按推荐顺序排列的歌曲 ID，最多 ${MAX_MUSIC_SELECTION} 首；有两首以上时至少 ${MIN_MUSIC_SELECTION} 首，结合健康压力和长期偏好。"
@@ -141,6 +142,10 @@ internal object BriefingDecisionPolicy {
             add("\"include\":true")
             add("\"priority\":70")
             add("\"summary\":\"不超过30字的口语摘要\"")
+            if (needsAdvice(card)) {
+                add("\"advice\":\"不超过40字的可执行建议\"")
+                add("\"urgency\":\"normal\"")
+            }
             when (card) {
                 is CarCard -> add("\"carClimate\":\"none\"")
                 is MusicCard -> add("\"music\":[\"m0\",\"m1\"]")
@@ -152,12 +157,18 @@ internal object BriefingDecisionPolicy {
     }
 
     fun retryInstruction(card: BriefingCard): String {
-        val extra = when (card) {
-            is CarCard -> "、carClimate"
-            is MusicCard -> "、music"
-            is NewsCard -> "、news"
-            else -> ""
-        }
+        val extra = buildList {
+            if (needsAdvice(card)) {
+                add("advice")
+                add("urgency")
+            }
+            when (card) {
+                is CarCard -> add("carClimate")
+                is MusicCard -> add("music")
+                is NewsCard -> add("news")
+                else -> Unit
+            }
+        }.joinToString("、").let { if (it.isBlank()) "" else "、$it" }
         return "严格只输出一个完整 JSON 对象，不要解释，字段只包含 cardId、include、priority、summary$extra。"
     }
 }

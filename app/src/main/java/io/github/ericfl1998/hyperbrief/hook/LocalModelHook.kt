@@ -180,7 +180,7 @@ internal object LocalModelRuntime {
             val settings = buildLocalSettings(classLoader, backend) ?: error("Local model settings unavailable")
             val postMethod = kitClass.getMethod("postLLM", String::class.java, callbackClass, settings.javaClass)
             handler.postDelayed(timeout, (deadline - System.currentTimeMillis()).coerceAtLeast(0L))
-            val input = if (backend == LocalModelBackend.VLM) "$prompt\n/no_think" else prompt
+            val input = prompt
             postMethod.invoke(kit, input, callback, settings)
         } catch (t: Throwable) {
             if (finished.compareAndSet(false, true)) {

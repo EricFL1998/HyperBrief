@@ -22,7 +22,10 @@ class BriefingCombinationAdvisorTest {
         val signals = situation.combinationSignals
         assertTrue(signals.any { it.contains("回家/居家 + 待取快递") })
         assertTrue(signals.any { it.contains("回家/居家 + 车辆状态偏低") && it.contains("到家后尽快充电") })
-        assertTrue(situation.promptText(now).contains("组合信号"))
+        val prompt = BriefingAiPlanner.buildCardPrompt(cards, 0, TimeSlot.MORNING, now, situation)
+        assertTrue(prompt.contains("\"signals\""))
+        assertTrue(prompt.contains("pendingParcels"))
+        assertTrue(prompt.contains("batteryPercent"))
     }
 
     @Test

@@ -9,6 +9,8 @@
     <uses-permission android:name="com.xiaomi.aiservice.permission.AI_ABILITY" />
     <uses-permission android:name="android.permission.READ_CALENDAR" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.health.READ_STEPS" />
     <uses-permission android:name="android.permission.health.READ_ACTIVE_CALORIES_BURNED" />
@@ -173,6 +175,11 @@
             <grant-uri-permission android:path="/local_model" />
             <grant-uri-permission android:path="/music" />
         </provider>
+
+        <service
+            android:name=".data.source.LocalModelDownloadService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
 
         <service
             android:name=".data.source.PassiveBriefingRefreshService"

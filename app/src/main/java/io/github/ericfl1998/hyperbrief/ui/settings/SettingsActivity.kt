@@ -31,6 +31,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -54,7 +56,10 @@ import io.github.ericfl1998.hyperbrief.data.source.FocusNotificationPublisher
 import io.github.ericfl1998.hyperbrief.data.source.HealthProvider
 import io.github.ericfl1998.hyperbrief.data.source.LocalModelSupport
 import io.github.ericfl1998.hyperbrief.data.source.LocalModelBackend
+import io.github.ericfl1998.hyperbrief.data.source.LocalModelCatalog
+import io.github.ericfl1998.hyperbrief.data.source.LocalModelDownloader
 import io.github.ericfl1998.hyperbrief.data.source.LocalModelSupportStatus
+import io.github.ericfl1998.hyperbrief.data.source.MnnLocalModel
 import io.github.ericfl1998.hyperbrief.data.source.MusicProvider
 import io.github.ericfl1998.hyperbrief.data.source.NewsFeedSource
 import io.github.ericfl1998.hyperbrief.data.source.ServiceProviderDetector
@@ -778,6 +783,12 @@ private fun LocalModelSection(
     onEnabledChange: (Boolean) -> Unit,
 ) {
     val context = LocalContext.current
+    val downloadState by LocalModelDownloader.state.collectAsState()
+    val runtimeStatus by MnnLocalModel.status.collectAsState()
+    val modelInstalled = remember(downloadState.updatedAt) { LocalModelCatalog.isInstalled(context) }
+    LaunchedEffect(Unit) {
+        MnnLocalModel.bind(context)
+    }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -823,22 +834,105 @@ private fun LocalModelSection(
         )
 
         if (enabled && status.supported) {
+            val modelSize = LocalModelCatalog.formatBytes(LocalModelCatalog.primary.estimatedSizeBytes)
+            val qwenSubtitle = when {
+                downloadState.isActive -> "MNN 本地模型 · 下载中 ${downloadState.progressPercent}%"
+                modelInstalled -> "MNN 本地模型 · 已下载 · ${LocalModelCatalog.primary.displayName}"
+                else -> "MNN 本地模型 · 未下载（约 $modelSize）"
+            }
             ProviderRow(
-                title = LocalModelBackend.VLM.label,
-                subtitle = "轻量端侧推理",
-                selected = selectedModel == LocalModelBackend.VLM,
-                onClick = { onModelChange(LocalModelBackend.VLM) },
+                title = LocalModelBackend.QWEN.label,
+                subtitle = qwenSubtitle,
+                selected = selectedModel == LocalModelBackend.QWEN,
+                onClick = { onModelChange(LocalModelBackend.QWEN) },
             )
+            if (selectedModel == LocalModelBackend.QWEN) {
+                if (modelInstalled) {
+                    val backendText = when {
+                        runtimeStatus.loading -> "正在加载模型…"
+                        runtimeStatus.loaded -> runtimeStatus.activeBackendLabel.ifBlank { "已加载" }
+                        runtimeStatus.activeBackendLabel.isNotBlank() -> "${runtimeStatus.activeBackendLabel}（上次使用）"
+                        else -> "首次分析时自动选择 Hexagon NPU → Vulkan GPU → CPU"
+                    }
+                    Text(
+                        text = "运行位置：$backendText",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = if (runtimeStatus.loaded) HyperBriefColors.EmeraldGreen else HyperBriefColors.TextSecondary,
+                    )
+                    runtimeStatus.error?.takeIf { it.isNotBlank() }?.let { error ->
+                        Text(
+                            text = "模型状态：$error",
+                            fontSize = 12.sp,
+                            color = HyperBriefColors.RingOrange,
+                        )
+                    }
+                } else if (downloadState.isActive) {
+                    Text(
+                        text = "正在下载 ${LocalModelCatalog.primary.displayName} · ${downloadState.progressPercent}% · " +
+                            "${LocalModelCatalog.formatBytes(downloadState.downloadedBytes)} / " +
+                            LocalModelCatalog.formatBytes(downloadState.totalBytes),
+                        fontSize = 12.sp,
+                        color = HyperBriefColors.TextSecondary,
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(6.dp)
+                            .clip(RoundedCornerShape(3.dp))
+                            .background(HyperBriefColors.TextTertiary.copy(alpha = 0.15f)),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth((downloadState.progressPercent / 100f).coerceIn(0f, 1f))
+                                .height(6.dp)
+                                .clip(RoundedCornerShape(3.dp))
+                                .background(HyperBriefColors.EmeraldGreen),
+                        )
+                    }
+                } else {
+                    downloadState.errorMessage?.takeIf { it.isNotBlank() }?.let { error ->
+                        Text(
+                            text = "下载失败：$error",
+                            fontSize = 12.sp,
+                            color = HyperBriefColors.RingOrange,
+                        )
+                    }
+                    GlassPill(
+                        backdrop = null,
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = { LocalModelDownloader.start(context) },
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 5.dp),
+                        cornerRadius = 14.dp,
+                    ) {
+                        Box(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = if (downloadState.state == io.github.ericfl1998.hyperbrief.data.source.LocalModelDownloadSnapshot.State.FAILED) {
+                                    "重新下载模型"
+                                } else {
+                                    "下载模型（约 $modelSize）"
+                                },
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = HyperBriefColors.TextPrimary,
+                            )
+                        }
+                    }
+                }
+            }
             if (!io.github.ericfl1998.hyperbrief.BuildConfig.QWEN_ONLY) {
                 ProviderRow(
                     title = LocalModelBackend.MIMO.label,
-                    subtitle = "性能优先，加载异常时使用 Qwen",
+                    subtitle = "小米系统模型，单独使用，不影响本地 Qwen 下载",
                     selected = selectedModel == LocalModelBackend.MIMO,
                     onClick = { onModelChange(LocalModelBackend.MIMO) },
                 )
             }
         }
-        if (status.supported) {
+        if (status.managerAction != null) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,

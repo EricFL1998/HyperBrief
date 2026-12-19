@@ -95,10 +95,6 @@ internal data class BriefingSituation(
             appendLine("- 最近运动（仅作分析背景：用于调整音乐/新闻取向等，不生成运动卡片，也不要在摘要或播报中直接展示运动数据）：${formatWorkoutFact(workout, now)}")
         }
         StressRecommendation.promptLine(stressLevel)?.let { appendLine(it) }
-        if (combinationSignals.isNotEmpty()) {
-            appendLine("- 组合信号（请综合多件事一起判断，不要孤立看单卡）：")
-            combinationSignals.forEach { appendLine("  · $it") }
-        }
     }.trim()
 
     companion object {

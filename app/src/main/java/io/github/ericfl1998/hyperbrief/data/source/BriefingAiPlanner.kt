@@ -6,10 +6,20 @@ import org.json.JSONObject
 import java.time.Instant
 import java.time.ZoneId
 
+internal enum class AdviceUrgency(val weight: Int) {
+    LOW(0), NORMAL(1), HIGH(2), CRITICAL(3)
+}
+
+internal data class CardAdvice(
+    val text: String,
+    val urgency: AdviceUrgency = AdviceUrgency.NORMAL
+)
+
 internal data class AiBriefingPlan(
     val cards: List<BriefingCard>,
     val speech: String = "",
-    val carClimateDecided: Boolean = false
+    val carClimateDecided: Boolean = false,
+    val cardAdvices: Map<String, CardAdvice> = emptyMap()
 )
 
 internal object BriefingAiPlanner {
@@ -113,6 +123,8 @@ internal object BriefingAiPlanner {
         val include: Boolean,
         val priority: Int,
         val summary: String = "",
+        val advice: String = "",
+        val urgency: AdviceUrgency = AdviceUrgency.NORMAL,
         val carClimate: CarClimateMode? = null,
         val carClimateDecided: Boolean = false,
         val musicIndices: List<Int>? = null,
@@ -151,6 +163,7 @@ internal object BriefingAiPlanner {
             if (parts.isNotEmpty()) scene.put("weather", parts.joinToString(" "))
         }
         val upcoming = cards.mapNotNull { card ->
+            // keep existing upcoming summary building
             when (card) {
                 is CommuteCard -> {
                     val mode = JourneyClassifier.of(card) ?: JourneyMode.DRIVE_COMMUTE
@@ -197,8 +210,92 @@ internal object BriefingAiPlanner {
                 else -> null
             }
         }.take(6)
-        if (upcoming.isNotEmpty()) scene.put("upcoming", JSONArray(upcoming))
+        val upcomingArray = JSONArray(upcoming)
+        if (upcoming.isNotEmpty()) scene.put("upcoming", upcomingArray)
+        if (situation != null) {
+            scene.put("signals", buildSignals(cards, situation, now, upcomingArray))
+        }
         return scene
+    }
+
+    private fun buildSignals(
+        cards: List<BriefingCard>,
+        situation: BriefingSituation,
+        now: Long,
+        upcoming: JSONArray
+    ): JSONObject = JSONObject().apply {
+        put("leavingSoon", situation.leavingSoon)
+        if (situation.leaveBy > 0L) {
+            put("leaveBy", time(situation.leaveBy))
+            put("leaveWithinMinutes", situation.leaveWithinMinutes ?: 0)
+            put("leaveReason", situation.leaveReason)
+        }
+        put("atHome", situation.atHome)
+        if (situation.homeReason.isNotBlank()) put("homeReason", situation.homeReason)
+        put("pendingParcels", situation.pendingParcels)
+        put("arrivedParcels", situation.arrivedParcels)
+        if (situation.parcelStatusSummary.isNotBlank()) put("parcelStatusSummary", situation.parcelStatusSummary)
+        put("weatherBad", situation.weatherBad)
+        if (situation.weatherSummary.isNotBlank()) put("weatherSummary", situation.weatherSummary)
+        situation.stressLevel?.let { put("stressLevel", it) }
+        if (situation.morningWakeup) put("morningWakeup", true)
+        put("workday", situation.workday)
+        put("hasWorkCommute", situation.hasWorkCommute)
+        if (upcoming.length() > 0) put("upcoming", upcoming)
+
+        val weatherAlertCard = cards.filterIsInstance<WeatherAlertCard>().firstOrNull()
+        val weatherData = weatherAlertCard?.data ?: cards.filterIsInstance<WeatherCard>().firstOrNull()?.data
+        weatherData?.let { weather ->
+            put("weather", JSONObject().apply {
+                weather.condition.takeIf { it.isNotBlank() }?.let { put("condition", it) }
+                weather.temp?.let { put("tempC", it) }
+                weather.feelTemp?.let { put("feelTempC", it) }
+                weather.tempMin?.let { put("tempMinC", it) }
+                weather.tempMax?.let { put("tempMaxC", it) }
+                weather.wind.takeIf { it.isNotBlank() }?.let { put("wind", it) }
+                weather.city.takeIf { it.isNotBlank() }?.let { put("city", it) }
+                weather.aqi?.takeIf { it >= 0 }?.let { put("aqi", it) }
+                weather.alert.takeIf { it.isNotBlank() }?.let { put("alert", it) }
+            })
+        }
+        weatherAlertCard?.alerts?.takeIf { it.isNotEmpty() }?.let { put("weatherAlerts", JSONArray(it)) }
+        cards.filterIsInstance<CarCard>().firstOrNull()?.let { car ->
+            put("car", JSONObject().apply {
+                put("provider", car.provider.displayName)
+                car.data.model.takeIf { it.isNotBlank() }?.let { put("model", it) }
+                car.data.batteryPercent?.let { put("batteryPercent", it) }
+                car.data.remainingRangeKm?.let { put("remainingRangeKm", it) }
+                car.data.cltcRangeKm?.let { put("cltcRangeKm", it) }
+                car.data.realRangeKm?.let { put("realRangeKm", it) }
+                car.data.totalMileageKm?.let { put("totalMileageKm", it) }
+                car.data.insideTempC?.let { put("insideTempC", it) }
+                car.data.outsideTempC?.let { put("outsideTempC", it) }
+                car.ambientTempC?.let { put("ambientTempC", it) }
+                car.data.chargeState?.let { put("chargeState", it); put("charging", it > 0) }
+            })
+        }
+        val mijiaAlerts = cards.filterIsInstance<MijiaAbnormalCard>().flatMap { it.alerts }
+        if (mijiaAlerts.isNotEmpty()) {
+            put("mijiaAlerts", JSONArray(mijiaAlerts.map { alert ->
+                JSONObject().apply {
+                    put("device", alert.deviceName.take(40))
+                    put("issue", alert.issue.take(120))
+                    if (alert.detail.isNotBlank()) put("detail", alert.detail.take(100))
+                }
+            }))
+        }
+        situation.latestWorkout?.takeIf { it.hasData }?.let { workout ->
+            put("lastWorkout", JSONObject().apply {
+                put("displayName", workout.displayName.ifBlank { "运动" })
+                put("startTime", time(workout.startTime))
+                put("endTime", time(workout.endTime))
+                put("durationMinutes", workout.durationMinutes)
+                workout.calories?.let { put("calories", it) }
+                workout.distanceMeters?.let { put("distanceMeters", it) }
+                put("minutesSinceEnd", ((now - workout.endTime) / 60_000L).coerceAtLeast(0L))
+                put("analysisOnly", true)
+            })
+        }
     }
 
     fun buildCardPrompt(
@@ -281,6 +378,14 @@ internal object BriefingAiPlanner {
             .trim()
             .trim('"', '“', '”')
             .take(80)
+        val advice = if (BriefingDecisionPolicy.needsAdvice(card)) {
+            json.optString("advice")
+                .replace(Regex("\\s+"), " ")
+                .trim()
+                .trim('"', '“', '”')
+                .take(80)
+        } else ""
+        val urgency = parseUrgency(json.optString("urgency"))
         val rawClimate = json.optString("carClimate").trim()
         val carClimate = if (card is CarCard) CarClimateAdvisor.parseMode(rawClimate) else null
         val carClimateExplicitNone = if (card is CarCard) {
@@ -297,12 +402,21 @@ internal object BriefingAiPlanner {
             include = include,
             priority = priority,
             summary = summary,
+            advice = advice,
+            urgency = urgency,
             carClimate = carClimate,
             carClimateDecided = carClimate != null || carClimateExplicitNone,
             musicIndices = musicIndices,
             newsIndices = newsIndices,
         )
     }.getOrNull()
+
+    private fun parseUrgency(raw: String?): AdviceUrgency = when (raw?.trim()?.lowercase()) {
+        "critical", "紧急", "严重", "最高" -> AdviceUrgency.CRITICAL
+        "high", "高", "重要" -> AdviceUrgency.HIGH
+        "low", "低" -> AdviceUrgency.LOW
+        else -> AdviceUrgency.NORMAL
+    }
 
     fun assemblePlan(
         candidates: List<BriefingCard>,
@@ -361,18 +475,38 @@ internal object BriefingAiPlanner {
                 else -> card
             }
         }
+        val cardAdvices = orderedEntries.mapNotNull { entry ->
+            val analysis = entry.analysis
+            if (analysis != null && analysis.advice.isNotBlank()) {
+                entry.card.id to CardAdvice(analysis.advice, analysis.urgency)
+            } else null
+        }.toMap()
         val summaries = orderedEntries.mapNotNull { entry ->
             entry.analysis?.summary?.takeIf { it.isNotBlank() }
         }.take(3)
+        val topAdvice = orderedEntries.firstOrNull { entry ->
+            entry.analysis?.advice?.isNotBlank() == true
+        }?.analysis?.advice
+        val parts = buildList {
+            addAll(summaries)
+            if (topAdvice != null && summaries.none { it.contains(topAdvice) || topAdvice.contains(it) }) {
+                add(topAdvice)
+            }
+        }
         val hour = Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault()).hour
-        val speech = if (summaries.isEmpty()) "" else buildString {
+        val speech = if (parts.isEmpty()) "" else buildString {
             append(io.github.ericfl1998.hyperbrief.engine.GreetingClock.greeting(hour)).append("。")
-            summaries.forEach { summary ->
-                append(summary)
-                if (summary.lastOrNull() !in listOf('。', '！', '？', '…')) append('。')
+            parts.forEach { part ->
+                append(part)
+                if (part.lastOrNull() !in listOf('。', '！', '？', '…')) append('。')
             }
         }.take(160)
-        return AiBriefingPlan(ordered, speech, carClimateDecided = carClimateDecided)
+        return AiBriefingPlan(
+            cards = ordered,
+            speech = speech,
+            carClimateDecided = carClimateDecided,
+            cardAdvices = cardAdvices,
+        )
     }
 
     private fun indices(array: JSONArray, prefix: Char, size: Int): List<Int>? {

@@ -322,7 +322,8 @@ class XiaoAiSpeechGenerator {
         is WeatherCard -> buildWeatherText(card.data.condition, card.data.temp).takeIf { it.isNotBlank() }
         is WeatherAlertCard -> card.alerts.firstOrNull()?.takeIf { it.isNotBlank() }?.let { alert ->
             val city = card.data.city.takeIf { it.isNotBlank() }?.let { "，$it" }.orEmpty()
-            "异常天气提醒${city}：${alert.take(48)}。"
+            val hint = card.contextHint.trim().takeIf { it.isNotBlank() }?.let { " $it" }.orEmpty()
+            "异常天气提醒${city}：${alert.take(48)}。$hint"
         }
         is DestinationWeatherCard -> {
             val place = card.destination.ifBlank { card.data.city.ifBlank { "目的地" } }

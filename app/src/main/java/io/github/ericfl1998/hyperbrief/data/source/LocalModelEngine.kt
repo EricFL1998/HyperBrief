@@ -38,14 +38,14 @@ object LocalModelSupport {
         val hasAiService = isPackageInstalled(packageManager, AI_SERVICE_PACKAGE) &&
             canResolveActivity(packageManager, MODEL_LOCAL_ACTION, AI_SERVICE_PACKAGE)
         val hasLocalTts = isPackageInstalled(packageManager, LOCAL_TTS_PACKAGE) || hasAiService
-
+        val arm64 = runCatching { android.os.Build.SUPPORTED_ABIS.any { it == "arm64-v8a" } }.getOrDefault(false)
         return when {
-            hasAiService -> LocalModelSupportStatus(
+            arm64 -> LocalModelSupportStatus(
                 supported = true,
-                providerLabel = "小米 AIService 端侧推理",
-                packageName = AI_SERVICE_PACKAGE,
+                providerLabel = if (hasAiService) "本地 MNN / 小米系统模型" else "本地 MNN 引擎",
+                packageName = if (hasAiService) AI_SERVICE_PACKAGE else null,
                 hasLocalTts = hasLocalTts,
-                managerAction = MODEL_LOCAL_ACTION,
+                managerAction = if (hasAiService) MODEL_LOCAL_ACTION else null,
             )
             else -> LocalModelSupportStatus(
                 supported = false,
@@ -141,7 +141,7 @@ class LocalModelEngine(
             if (lowMemory) Log.i("HyperBrief-AI", "Skipping MiMo while available memory is low: ${memory.availMem / (1024 * 1024)} MiB")
             val candidates = LocalModelBackend.candidates(now, prefs.getLong("mimo_retry_after", 0L), lowMemory, localEnabled, preferred)
                 .toMutableList()
-            val perCardTimeout = minOf(timeoutMs, 15_000L)
+            val perCardTimeout = minOf(timeoutMs, 30_000L)
             val analyses = mutableMapOf<Int, BriefingAiPlanner.CardAnalysis>()
             for ((index, card) in cards.withIndex()) {
                 if (selectionChanged()) return@withLock null
@@ -172,7 +172,7 @@ class LocalModelEngine(
                         continue
                     }
                     var analysis = BriefingAiPlanner.applyCardResponse(card, response)
-                    if (analysis == null && backend == LocalModelBackend.VLM && !selectionChanged()) {
+                    if (analysis == null && backend == LocalModelBackend.QWEN && !selectionChanged()) {
                         Log.w("HyperBrief-AI", "${backend.label} returned an invalid card analysis; retrying once")
                         val retry = request(
                             "$prompt\n${BriefingDecisionPolicy.retryInstruction(card)}",
@@ -219,6 +219,14 @@ class LocalModelEngine(
         backend: LocalModelBackend,
         timeoutMs: Long = this.timeoutMs
     ): String? = withContext(Dispatchers.IO) {
+        if (backend.isMnnLocal) {
+            val system = "你是个人简报决策助手，只返回用户消息要求的 JSON，不输出解释。"
+            val result = MnnLocalModel.generate(context, system, prompt, maxNewTokens = 512)
+            if (result == null) {
+                Log.w("HyperBrief-AI", "MNN local model unavailable: ${MnnLocalModel.status.value.error.orEmpty()}")
+            }
+            return@withContext result
+        }
         try {
             context.grantUriPermission(backend.packageName, VoiceStateProvider.LOCAL_MODEL_URI, Intent.FLAG_GRANT_READ_URI_PERMISSION)
         } catch (failure: Exception) {
@@ -289,7 +297,7 @@ class LocalModelEngine(
             if (state != null && state.requestId == requestId) {
                 when (state.status) {
                     VoiceStateProvider.STATUS_MODEL_DONE -> {
-                        if (state.backend == backend.api || state.backend.isBlank() && backend == LocalModelBackend.VLM) {
+                        if (state.backend == backend.api || state.backend.isBlank()) {
                             return state.result.takeIf { it.isNotBlank() }
                         }
                         Log.w("HyperBrief-AI", "Model bridge returned an unexpected backend: ${state.backend}")

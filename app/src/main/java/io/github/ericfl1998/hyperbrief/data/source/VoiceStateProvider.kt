@@ -80,7 +80,7 @@ class VoiceStateProvider : ContentProvider() {
                 prefs.getString(KEY_MODEL_RESULT, "").orEmpty(),
                 prefs.getString(KEY_MODEL_ERROR, "").orEmpty(),
                 prefs.getString(KEY_MODEL_STATUS, STATUS_MODEL_IDLE).orEmpty(),
-                prefs.getString(COLUMN_MODEL_BACKEND, LocalModelBackend.VLM.api).orEmpty(),
+                prefs.getString(COLUMN_MODEL_BACKEND, LocalModelBackend.QWEN.api).orEmpty(),
                 prefs.getLong(COLUMN_MODEL_DEADLINE, 0L).toString(),
                 prefs.getString(COLUMN_MODEL_RESULT_BACKEND, "").orEmpty(),
             )

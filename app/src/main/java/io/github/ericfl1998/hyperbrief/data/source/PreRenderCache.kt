@@ -88,6 +88,7 @@ class PreRenderCache(context: Context) {
             is WeatherAlertCard -> obj.apply {
                 put("type", "weather_alert")
                 put("id", card.id)
+                if (card.contextHint.isNotBlank()) put("contextHint", card.contextHint)
                 put("alerts", JSONArray(card.alerts))
                 putNullableInt("temp", card.data.temp)
                 put("condition", card.data.condition)
@@ -364,7 +365,8 @@ class PreRenderCache(context: Context) {
                 alerts = runCatching {
                     val array = obj.optJSONArray("alerts") ?: return@runCatching emptyList()
                     (0 until array.length()).mapNotNull { array.optString(it).takeIf(String::isNotBlank) }
-                }.getOrDefault(emptyList())
+                }.getOrDefault(emptyList()),
+                contextHint = obj.optString("contextHint")
             )
             "destination_weather" -> DestinationWeatherCard(
                 id = id,

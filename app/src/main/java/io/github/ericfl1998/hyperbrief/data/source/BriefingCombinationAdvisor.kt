@@ -146,6 +146,32 @@ internal object BriefingCombinationAdvisor {
         return result
     }
 
+    fun weatherSmartHint(
+        alerts: List<String>,
+        weather: WeatherData?,
+        situation: BriefingSituation
+    ): String {
+        val text = weatherText(weather, alerts)
+        val tips = buildList {
+            if (listOf("雨", "雷", "台风", "暴雨", "强对流", "阵雨").any { text.contains(it) }) {
+                add(if (situation.leavingSoon) "带好雨具，提前出发预留交通时间" else "外出记得带伞")
+            }
+            if (listOf("雪", "寒潮", "结冰", "霜冻", "冻雨", "低温冰冻").any { text.contains(it) } || coldWeather(weather)) {
+                add("注意保暖防滑，驾车预留除冰时间")
+            }
+            if (listOf("高温", "酷热", "炙烤", "热浪").any { text.contains(it) } || (weather?.tempMax != null && weather.tempMax >= 35)) {
+                add("注意防晒补水，驾车可提前降温")
+            }
+            if (listOf("霾", "雾", "沙尘", "污染").any { text.contains(it) } || (weather?.aqi != null && weather.aqi >= 151)) {
+                add("外出戴口罩，减少户外停留")
+            }
+            if (listOf("大风", "台风", "暴风", "狂风", "龙卷风").any { text.contains(it) }) {
+                add("关注航班/火车延误，减少户外停留")
+            }
+        }
+        return tips.distinct().take(2).joinToString("；").let { if (it.isBlank()) "" else "$it。" }
+    }
+
     fun mijiaSmartHint(
         alerts: List<MijiaDeviceAlert>,
         weather: WeatherData?,

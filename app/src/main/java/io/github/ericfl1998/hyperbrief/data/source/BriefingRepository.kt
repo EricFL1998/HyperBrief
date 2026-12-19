@@ -321,7 +321,9 @@ class BriefingRepository(
         } else {
             CarClimateAdvisor.applyFallback(finalCards, now)
         }
-        val finalCardsWithContext = applyContextHints(finalCardsWithClimate, situation, weatherData, weatherAlarms)
+        val finalCardsWithContext = applyContextHints(
+            finalCardsWithClimate, situation, weatherData, weatherAlarms, aiPlan?.cardAdvices.orEmpty()
+        )
         val modelSpeech = aiPlan?.speech?.takeIf { it.isNotBlank() }
             ?.let { speechGenerator.normalizeModelSpeech(it) }
             ?.takeIf { it.isNotBlank() }
@@ -410,16 +412,18 @@ class BriefingRepository(
         cards: List<BriefingCard>,
         situation: BriefingSituation,
         weather: WeatherData?,
-        weatherAlerts: List<String>
+        weatherAlerts: List<String>,
+        cardAdvices: Map<String, CardAdvice>
     ): List<BriefingCard> {
-        if (cards.none { it is CarCard || it is MijiaAbnormalCard }) return cards
+        if (cards.none { it is CarCard || it is MijiaAbnormalCard || it is WeatherAlertCard }) return cards
         return cards.map { card ->
+            val llmAdvice = cardAdvices[card.id]?.text?.takeIf { it.isNotBlank() }
             when (card) {
                 is CarCard -> {
                     val assessment = SmartCarAdvisor.assess(card.data)
                     val charging = card.data.chargeState?.let { it > 0 } == true
                     val battery = card.data.batteryPercent?.let { "电量 $it%" }
-                    val hint = when {
+                    val fallbackHint = when {
                         situation.atHome && assessment.isAlert && !charging ->
                             listOfNotNull(battery, "快到家了，建议到家后尽快充电").joinToString("，") + "。"
                         situation.leavingSoon && assessment.isAlert && !charging ->
@@ -427,10 +431,15 @@ class BriefingRepository(
                         situation.atHome && charging -> "正在充电，到家后继续补能即可。"
                         else -> ""
                     }
+                    val hint = llmAdvice ?: fallbackHint
                     if (hint.isBlank() || card.contextHint == hint) card else card.copy(contextHint = hint)
                 }
                 is MijiaAbnormalCard -> {
-                    val hint = BriefingCombinationAdvisor.mijiaSmartHint(card.alerts, weather, weatherAlerts, situation)
+                    val hint = llmAdvice ?: BriefingCombinationAdvisor.mijiaSmartHint(card.alerts, weather, weatherAlerts, situation)
+                    if (hint.isBlank() || card.contextHint == hint) card else card.copy(contextHint = hint)
+                }
+                is WeatherAlertCard -> {
+                    val hint = llmAdvice ?: BriefingCombinationAdvisor.weatherSmartHint(card.alerts, card.data, situation)
                     if (hint.isBlank() || card.contextHint == hint) card else card.copy(contextHint = hint)
                 }
                 else -> card

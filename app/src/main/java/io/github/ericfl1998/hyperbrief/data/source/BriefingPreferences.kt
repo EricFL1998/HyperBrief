@@ -20,8 +20,8 @@ class BriefingPreferences(context: Context) {
         set(value) = prefs.edit().putBoolean(KEY_LOCAL_MODEL_ENABLED, value).apply()
 
     internal var localModelBackend: LocalModelBackend
-        get() = LocalModelBackend.fromApi(prefs.getString(KEY_LOCAL_MODEL_BACKEND, LocalModelBackend.VLM.api))
-            .takeUnless { it == LocalModelBackend.XIAOAI } ?: LocalModelBackend.VLM
+        get() = LocalModelBackend.fromApi(prefs.getString(KEY_LOCAL_MODEL_BACKEND, LocalModelBackend.QWEN.api))
+            .takeUnless { it == LocalModelBackend.XIAOAI } ?: LocalModelBackend.QWEN
         set(value) = prefs.edit().putString(KEY_LOCAL_MODEL_BACKEND, value.api).apply()
 
     var healthProvider: HealthProvider

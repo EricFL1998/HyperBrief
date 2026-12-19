@@ -57,7 +57,8 @@ data class WeatherCard(
 data class WeatherAlertCard(
     override val id: String = "weather_alert",
     val data: WeatherData = WeatherData(),
-    val alerts: List<String> = emptyList()
+    val alerts: List<String> = emptyList(),
+    val contextHint: String = ""
 ) : BriefingCard
 
 data class CarData(

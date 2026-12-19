@@ -223,6 +223,7 @@ internal data class FocusNotificationPayload(
             val summary = (listOfNotNull(condition.takeIf { it.isNotBlank() }) + alerts.take(3))
                 .filter { it.isNotBlank() }
                 .joinToString("，")
+                .let { base -> listOf(base, card.contextHint.takeIf { it.isNotBlank() }.orEmpty()).filter { it.isNotBlank() }.joinToString("，") }
             return Digest(title, summary)
         }
 

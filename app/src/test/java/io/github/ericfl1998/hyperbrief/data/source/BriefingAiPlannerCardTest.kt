@@ -87,6 +87,52 @@ class BriefingAiPlannerCardTest {
     }
 
     @Test
+    fun `card prompt sends raw signals and parses structured advice`() {
+        val now = 1_800_000_000_000L
+        val cards = listOf<BriefingCard>(
+            WeatherAlertCard(
+                data = WeatherData(city = "宁波", condition = "暴雨", temp = 8, aqi = 170),
+                alerts = listOf("暴雨")
+            ),
+            MijiaAbnormalCard(alerts = listOf(MijiaDeviceAlert(deviceName = "智能门锁", issue = "电量不足 10%"))),
+            CommuteCard(
+                id = "commute_work",
+                data = CommuteData(durationMinutes = 25, routeName = "家 → 公司", condition = "缓行"),
+                purpose = "去公司",
+                targetId = "work",
+                targetTime = now + 30 * 60_000L,
+                leaveByTime = now + 10 * 60_000L
+            )
+        )
+        val situation = BriefingSituation.from(cards, now)
+        val prompt = BriefingAiPlanner.buildCardPrompt(cards, 1, TimeSlot.MORNING, now, situation)
+        assertTrue(prompt.contains("\"signals\""))
+        assertTrue(prompt.contains("mijiaAlerts"))
+        assertTrue(prompt.contains("智能门锁"))
+        assertTrue(prompt.contains("\"advice\""))
+        assertTrue(prompt.contains("\"urgency\""))
+        assertTrue(prompt.contains("weatherAlerts"))
+
+        val analysis = BriefingAiPlanner.applyCardResponse(
+            cards[1],
+            """{"cardId":"c1","include":true,"priority":95,"summary":"门锁电量偏低。","advice":"出门前换电池或带备用钥匙，可顺路买电池。","urgency":"high"}"""
+        )
+        assertNotNull(analysis)
+        assertEquals("出门前换电池或带备用钥匙，可顺路买电池。", analysis?.advice)
+        assertEquals(AdviceUrgency.HIGH, analysis?.urgency)
+
+        val plan = BriefingAiPlanner.assemblePlan(
+            cards,
+            mapOf(1 to (analysis ?: return)),
+            TimeSlot.MORNING,
+            now
+        )
+        assertNotNull(plan)
+        assertEquals("出门前换电池或带备用钥匙，可顺路买电池。", plan?.cardAdvices?.get("mijia_abnormal")?.text)
+        assertTrue(plan?.speech?.contains("买电池") == true)
+    }
+
+    @Test
     fun `extracts single card json only when card shape is complete`() {
         val answer = """{"cardId":"c0","include":true,"priority":80,"summary":"摘要"}"""
         assertEquals(answer, BriefingAiPlanner.extractCardJson("<think>分析</think>\n```json\n$answer\n```"))
