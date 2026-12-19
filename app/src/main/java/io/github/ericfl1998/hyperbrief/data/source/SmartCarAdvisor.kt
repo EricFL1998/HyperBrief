@@ -25,13 +25,18 @@ data class CarAssessment(
 object SmartCarAdvisor {
     private const val CRITICAL_BATTERY = 10
     private const val LOW_BATTERY = 20
+    private const val CRITICAL_FUEL = 10
+    private const val LOW_FUEL = 20
     private const val LOW_RANGE_KM = 40
     private const val HIGH_INSIDE_TEMP = 45.0
     private const val LOW_INSIDE_TEMP = -10.0
 
     fun assess(data: CarData, provider: CarProvider = CarProvider.XIAOMI): CarAssessment {
-        val charging = data.chargeState?.let { it > 0 } == true
         val battery = data.batteryPercent
+        val fuel = data.fuelPercent
+        val charging = battery != null && data.chargeState?.let { it > 0 } == true
+        val energy = battery ?: fuel
+        val energyLabel = if (battery != null) "电量" else "油量"
         val range = data.remainingRangeKm ?: data.realRangeKm
         val appName = provider.displayName
         val tireWarnings = TirePressureParser.lowWarnings(data.toTirePressureReading())
@@ -77,6 +82,20 @@ object SmartCarAdvisor {
                 headline = "电量 $battery%，建议尽快充电"
                 suggestion = listOfNotNull(rangeText, "建议今天安排充电").joinToString("，")
             }
+            fuel != null && fuel <= CRITICAL_FUEL -> {
+                condition = CarCondition.CRITICAL
+                focus = CarFocus.BATTERY
+                badge = "油量告急"
+                headline = "油量仅剩 $fuel%，请尽快加油"
+                suggestion = listOfNotNull(rangeText, "尽快寻找加油站，避免途中燃油耗尽").joinToString("，")
+            }
+            fuel != null && fuel <= LOW_FUEL -> {
+                condition = CarCondition.WARNING
+                focus = CarFocus.BATTERY
+                badge = "油量偏低"
+                headline = "油量 $fuel%，建议尽快加油"
+                suggestion = listOfNotNull(rangeText, "建议顺路安排加油").joinToString("，")
+            }
             range != null && range <= LOW_RANGE_KM -> {
                 condition = CarCondition.WARNING
                 focus = CarFocus.RANGE
@@ -92,7 +111,7 @@ object SmartCarAdvisor {
                 headline = tireWarnings.first().describe()
                 suggestion = listOfNotNull(
                     if (critical) "请立即停车检查轮胎并补气" else "尽快检查轮胎并补气",
-                    battery?.let { "当前电量 $it%" }
+                    energy?.let { "当前${energyLabel} $it%" }
                 ).joinToString("，")
             }
             else -> {
@@ -100,7 +119,7 @@ object SmartCarAdvisor {
                 focus = CarFocus.NORMAL
                 badge = "状态良好"
                 headline = listOfNotNull(
-                    battery?.let { "电量 $it%" },
+                    energy?.let { "${energyLabel} $it%" },
                     rangeText,
                 ).joinToString(" · ").ifBlank { "车辆已同步" }
                 suggestion = listOfNotNull(
@@ -117,7 +136,7 @@ object SmartCarAdvisor {
             badge = "温度提醒"
             headline = primaryTempAlert
             suggestion = listOfNotNull(
-                battery?.let { "当前电量 $it%" },
+                energy?.let { "当前${energyLabel} $it%" },
                 rangeText,
                 "点击打开${appName}查看详情",
             ).joinToString("，")
@@ -137,6 +156,9 @@ object SmartCarAdvisor {
         val assessment = assess(data, provider)
         val model = data.model.trim().takeIf { it.isNotBlank() }?.let { "$it " }.orEmpty()
         val battery = data.batteryPercent
+        val fuel = data.fuelPercent
+        val energy = battery ?: fuel
+        val energyLabel = if (battery != null) "电量" else "油量"
         val range = data.remainingRangeKm ?: data.realRangeKm
         val rangePart = range?.let { "，剩余续航 $it 公里" }.orEmpty()
         val tireWarnings = TirePressureParser.lowWarnings(data.toTirePressureReading())
@@ -145,18 +167,20 @@ object SmartCarAdvisor {
             CarCondition.CRITICAL -> when {
                 assessment.focus == CarFocus.TIRE ->
                     "${model}${assessment.headline}。"
-                else -> "${model}电量仅剩 $battery%$rangePart$tirePart，请尽快充电。"
+                battery != null -> "${model}电量仅剩 $battery%$rangePart$tirePart，请尽快充电。"
+                else -> "${model}油量仅剩 $fuel%$rangePart$tirePart，请尽快加油。"
             }
             CarCondition.WARNING -> when {
                 assessment.focus == CarFocus.TIRE -> "${model}${assessment.headline}。"
                 battery != null && battery <= LOW_BATTERY -> "${model}电量 $battery%$rangePart$tirePart，建议尽快充电。"
+                battery == null && fuel != null && fuel <= LOW_FUEL -> "${model}油量 $fuel%$rangePart$tirePart，建议尽快加油。"
                 range != null && range <= LOW_RANGE_KM -> "${model}剩余续航仅 $range 公里$tirePart，建议尽快补能。"
                 else -> "${model}${assessment.headline.removePrefix("· ")}$tirePart。"
             }
             CarCondition.CHARGING -> "${model}正在充电，当前电量 ${battery ?: "--"}%$rangePart$tirePart。"
             CarCondition.NORMAL -> {
                 val parts = listOfNotNull(
-                    battery?.let { "电量 $it%" },
+                    energy?.let { "${energyLabel} $it%" },
                     range?.let { "剩余续航 $it 公里" }
                 )
                 if (parts.isEmpty()) null else "${model}${parts.joinToString("，")}。"

@@ -289,6 +289,7 @@ internal object BriefingAiPlanner {
                 put("provider", car.provider.displayName)
                 car.data.model.takeIf { it.isNotBlank() }?.let { put("model", it) }
                 car.data.batteryPercent?.let { put("batteryPercent", it) }
+                car.data.fuelPercent?.let { put("fuelPercent", it) }
                 car.data.remainingRangeKm?.let { put("remainingRangeKm", it) }
                 car.data.cltcRangeKm?.let { put("cltcRangeKm", it) }
                 car.data.realRangeKm?.let { put("realRangeKm", it) }
@@ -426,6 +427,7 @@ internal object BriefingAiPlanner {
             is CarCard -> obj.put("type", card.provider.displayName).apply {
                 if (card.data.model.isNotBlank()) put("model", card.data.model.take(30))
                 card.data.batteryPercent?.let { put("batteryPercent", it) }
+                card.data.fuelPercent?.let { put("fuelPercent", it) }
                 card.data.remainingRangeKm?.let { put("remainingRangeKm", it) }
                 card.data.cltcRangeKm?.let { put("cltcRangeKm", it) }
                 card.data.realRangeKm?.let { put("realRangeKm", it) }

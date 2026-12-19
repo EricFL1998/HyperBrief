@@ -11,6 +11,7 @@ internal object AlarmRefreshTrigger {
     const val PASSIVE_JOB_ID = 5421
     const val REMINDER_JOB_ID = 5422
     const val PERIODIC_JOB_ID = 5423
+    const val CAR_REFRESH_JOB_ID = 5424
     private const val PERIOD_MS = 30 * 60_000L
     private const val PASSIVE_INTERVAL_MS = 120_000L
     private var lastPassiveRefresh = 0L
@@ -37,6 +38,17 @@ internal object AlarmRefreshTrigger {
         val scheduler = appContext.getSystemService(JobScheduler::class.java) ?: return
         if (scheduler.getPendingJob(id) != null) return
         scheduleRefresh(appContext, scheduler, id)
+    }
+
+    @Synchronized
+    fun scheduleCarRefresh(context: Context, delayMs: Long) {
+        val appContext = context.applicationContext ?: context
+        val scheduler = appContext.getSystemService(JobScheduler::class.java) ?: return
+        if (scheduler.getPendingJob(CAR_REFRESH_JOB_ID) != null) return
+        schedule(scheduler, builder(appContext, CAR_REFRESH_JOB_ID)
+            .setMinimumLatency(delayMs.coerceAtLeast(1_000L))
+            .setOverrideDeadline(delayMs + 20_000L)
+            .build())
     }
 
     private fun scheduleRefresh(context: Context, scheduler: JobScheduler, id: Int) {

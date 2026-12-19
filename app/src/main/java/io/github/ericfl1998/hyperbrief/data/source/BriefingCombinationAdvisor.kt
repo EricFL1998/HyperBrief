@@ -35,7 +35,8 @@ internal object BriefingCombinationAdvisor {
         val charging = car?.chargeState?.let { it > 0 } == true
         val carLow = carAssessment?.let { it.condition == CarCondition.CRITICAL || it.condition == CarCondition.WARNING } == true
         val tireWarnings = car?.let { TirePressureParser.lowWarnings(it.toTirePressureReading()) }.orEmpty()
-        val batteryText = car?.batteryPercent?.let { "电量 $it%" }.orEmpty()
+        val batteryText = car?.batteryPercent?.let { "电量 $it%" }
+            ?: car?.fuelPercent?.let { "油量 $it%" }.orEmpty()
         val rangeText = (car?.remainingRangeKm ?: car?.realRangeKm)?.let { "续航 $it 公里" }.orEmpty()
         val tireText = tireWarnings.joinToString("，") { "${it.positionLabel} ${formatBar(it.kpa)}" }
         val carStateText = listOfNotNull(

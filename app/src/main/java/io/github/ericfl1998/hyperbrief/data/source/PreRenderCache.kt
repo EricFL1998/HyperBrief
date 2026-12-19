@@ -225,6 +225,7 @@ class PreRenderCache(context: Context) {
                 put("provider", card.provider.key)
                 put("model", card.data.model)
                 putNullableInt("batteryPercent", card.data.batteryPercent)
+                putNullableInt("fuelPercent", card.data.fuelPercent)
                 putNullableInt("remainingRangeKm", card.data.remainingRangeKm)
                 putNullableInt("cltcRangeKm", card.data.cltcRangeKm)
                 putNullableInt("realRangeKm", card.data.realRangeKm)
@@ -512,6 +513,7 @@ class PreRenderCache(context: Context) {
                 data = CarData(
                     model = obj.optString("model"),
                     batteryPercent = obj.optNullableInt("batteryPercent"),
+                    fuelPercent = obj.optNullableInt("fuelPercent"),
                     remainingRangeKm = obj.optNullableInt("remainingRangeKm"),
                     cltcRangeKm = obj.optNullableInt("cltcRangeKm"),
                     realRangeKm = obj.optNullableInt("realRangeKm"),

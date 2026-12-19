@@ -52,6 +52,12 @@ class MainHook(
                 ExpressDataHook.hook(lpparam.classLoader)
             }
             "com.xiaomi.smarthome" -> runGuarded("MijiaDeviceHook") { MijiaDeviceHook.hook(lpparam.classLoader) }
+            PACKAGE_BMW_CN, PACKAGE_BMW_ROW -> runGuarded("BmwCarDataHook") {
+                if (lpparam.processName == lpparam.packageName) {
+                    Lx.log("[HyperBrief-Hook] Loading hook for My BMW: ${lpparam.processName}")
+                    BmwCarDataHook.hook(lpparam.classLoader)
+                }
+            }
             PACKAGE_AMAP -> runGuarded("AmapCommuteHook") {
                 Lx.log("[HyperBrief-Hook] Loading hook for Amap commute: ${lpparam.processName}")
                 amapHook.hook(lpparam.classLoader)
@@ -64,6 +70,12 @@ class MainHook(
             }
             "com.kugou.android" -> runGuarded("KugouMusicRecommendationHook") {
                 if (lpparam.processName == lpparam.packageName) VendorMusicRecommendationHook().hookKugou(lpparam.classLoader)
+            }
+            PACKAGE_SODA_MUSIC -> runGuarded("SodaMusicRecommendationHook") {
+                if (lpparam.processName == lpparam.packageName) {
+                    Lx.log("[HyperBrief-Hook] Loading hook for Soda Music: ${lpparam.processName}")
+                    SodaMusicRecommendationHook().hook(lpparam.classLoader)
+                }
             }
             PACKAGE_HEALTH -> runGuarded("HealthWidgetHook") {
                 Lx.log("[HyperBrief-Hook] Loading hook for Health widget: ${lpparam.processName}")
@@ -113,5 +125,8 @@ class MainHook(
         const val PACKAGE_OPPO_HEALTH_OPLUS = "com.oplus.health"
         const val PACKAGE_VIVO_HEALTH = "com.vivo.health"
         const val PACKAGE_QQ_MUSIC = "com.tencent.qqmusic"
+        const val PACKAGE_SODA_MUSIC = "com.luna.music"
+        const val PACKAGE_BMW_CN = "de.bmw.connected.mobile20.cn"
+        const val PACKAGE_BMW_ROW = "de.bmw.connected.mobile20.row"
     }
 }

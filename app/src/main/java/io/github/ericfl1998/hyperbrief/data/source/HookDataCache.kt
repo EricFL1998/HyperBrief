@@ -7,6 +7,7 @@ import io.github.ericfl1998.hyperbrief.data.model.MusicRecommendData
 import io.github.ericfl1998.hyperbrief.data.model.WorkoutRecord
 import org.json.JSONObject
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 
 data class CommuteRouteSnapshot(
@@ -208,6 +209,9 @@ class HookDataCache(context: Context) {
         readMusicRecommendations(provider, now).firstOrNull()
 
     fun readMusicRecommendations(provider: MusicProvider, now: Long = System.currentTimeMillis()): List<MusicRecommendData> {
+        if (provider == MusicProvider.SODA) {
+            readSodaMusicFile()?.takeIf { it.isNotEmpty() }?.let { return it }
+        }
         val daily = readMusicAt(musicKey(provider, MusicRecommendationCodec.DAILY), now, provider)
         val guess = if (provider == MusicProvider.QQ_MUSIC) readMusicAt(musicKey(provider, MusicRecommendationCodec.GUESS), now, provider) else emptyList()
         return (daily + guess).distinctBy { it.songId }.take(10)
@@ -219,6 +223,15 @@ class HookDataCache(context: Context) {
         val zone = ZoneId.systemDefault()
         if (Instant.ofEpochMilli(time).atZone(zone).toLocalDate() != Instant.ofEpochMilli(now).atZone(zone).toLocalDate()) return emptyList()
         return MusicRecommendationCodec.decodeList(prefs.getString(key, null), provider)
+    }
+
+    private fun readSodaMusicFile(): List<MusicRecommendData>? {
+        val path = "/data/user/0/${SodaMusicCache.PACKAGE}/cache/${SodaMusicCache.FILE_NAME}"
+        val raw = RootFileAccess.readText(path, 512 * 1024) ?: return null
+        val obj = runCatching { JSONObject(raw) }.getOrNull() ?: return null
+        if (obj.optString("day") != LocalDate.now().toString()) return null
+        val array = obj.optJSONArray("songs") ?: return null
+        return MusicRecommendationCodec.decodeList(array.toString(), MusicProvider.SODA)
     }
 
     private fun musicKey(provider: MusicProvider, tag: String): String {
