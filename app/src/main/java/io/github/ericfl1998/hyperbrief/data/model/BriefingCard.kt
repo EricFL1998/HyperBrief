@@ -80,6 +80,18 @@ data class MijiaCard(
     val data: MijiaActionData = MijiaActionData()
 ) : BriefingCard
 
+data class MijiaDeviceAlert(
+    val deviceId: String = "",
+    val deviceName: String = "",
+    val issue: String = "",
+    val detail: String = ""
+)
+
+data class MijiaAbnormalCard(
+    override val id: String = "mijia_abnormal",
+    val alerts: List<MijiaDeviceAlert> = emptyList()
+) : BriefingCard
+
 data class MusicCard(
     override val id: String = "music",
     val data: MusicRecommendData = MusicRecommendData(),

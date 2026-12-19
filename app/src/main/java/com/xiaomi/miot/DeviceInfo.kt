@@ -7,20 +7,21 @@ import android.os.Parcelable
 class DeviceInfo private constructor(parcel: Parcel) : Parcelable {
     val did = parcel.readString().orEmpty()
     val name = parcel.readString().orEmpty()
-    private val icon = parcel.readString()
-    private val subtitle = parcel.readString()
-    private val online = parcel.readInt()
-    private val properties = parcel.readBundle(javaClass.classLoader)
+    val icon = parcel.readString().orEmpty()
+    val subtitle = parcel.readString().orEmpty()
+    private val onlineFlag = parcel.readInt()
+    val online: Boolean get() = onlineFlag != 0
+    val properties = parcel.readBundle(javaClass.classLoader)
     private val flag1 = parcel.readInt()
     private val flag2 = parcel.readInt()
-    private val model = parcel.readString()
+    val model = parcel.readString().orEmpty()
 
     override fun writeToParcel(parcel: Parcel, flags: Int) {
         parcel.writeString(did)
         parcel.writeString(name)
         parcel.writeString(icon)
         parcel.writeString(subtitle)
-        parcel.writeInt(online)
+        parcel.writeInt(onlineFlag)
         parcel.writeBundle(properties)
         parcel.writeInt(flag1)
         parcel.writeInt(flag2)

@@ -178,6 +178,7 @@ internal data class FocusNotificationPayload(
             is RainbowCard -> activityDigest(card.data)
             is CommuteCard -> commuteDigest(card)
             is MijiaCard -> mijiaDigest(card.data)
+            is MijiaAbnormalCard -> mijiaAbnormalDigest(card)
             is MusicCard -> musicDigest(card)
             is NewsCard -> newsDigest(card)
             is ExpressCard -> expressDigest(card)
@@ -359,6 +360,19 @@ internal data class FocusNotificationPayload(
             return Digest("米家建议 · $device", action.take(72))
         }
 
+        private fun mijiaAbnormalDigest(card: MijiaAbnormalCard): Digest? {
+            val alerts = card.alerts.filter { it.issue.isNotBlank() || it.deviceName.isNotBlank() }
+            if (alerts.isEmpty()) return null
+            val first = alerts.first()
+            val device = first.deviceName.ifBlank { "米家设备" }.take(16)
+            val more = if (alerts.size > 1) "，共 ${alerts.size} 台设备" else ""
+            val summary = listOf(first.issue.trim().take(60), first.detail.trim().take(40))
+                .filter { it.isNotBlank() }
+                .joinToString("，")
+                .ifBlank { "设备状态异常，请打开米家处理" }
+            return Digest("米家设备异常 · $device", "$summary$more")
+        }
+
         private fun musicDigest(card: MusicCard): Digest? {
             val data = card.data
             val provider = data.provider.displayName
@@ -415,6 +429,7 @@ internal data class FocusNotificationPayload(
             is RainbowCard -> "活动"
             is CommuteCard -> "通勤"
             is MijiaCard -> "米家"
+            is MijiaAbnormalCard -> "米家异常"
             is MusicCard -> "音乐"
             is NewsCard -> "要闻"
             is ExpressCard -> "快递"

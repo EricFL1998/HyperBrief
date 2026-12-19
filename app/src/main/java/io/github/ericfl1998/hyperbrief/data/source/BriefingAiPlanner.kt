@@ -124,6 +124,7 @@ internal object BriefingAiPlanner {
 
     private fun required(card: BriefingCard): Boolean = when (card) {
         is MijiaCard -> false
+        is MijiaAbnormalCard -> true
         is CommuteCard -> card.targetId.isNotBlank()
         else -> true
     }
@@ -159,6 +160,12 @@ internal object BriefingAiPlanner {
                 if (card.targetTime > 0) put("targetTime", time(card.targetTime))
             }
             is MijiaCard -> obj.put("type", "米家").put("device", card.data.deviceName).put("action", card.data.actionName).put("suggestion", card.data.suggestionText.take(150)).put("executable", card.data.isExecutable)
+            is MijiaAbnormalCard -> obj.put("type", "米家设备异常").put("alerts", JSONArray(card.alerts.map { alert ->
+                JSONObject()
+                    .put("device", alert.deviceName.take(40))
+                    .put("issue", alert.issue.take(120))
+                    .put("detail", alert.detail.take(100))
+            }))
             is MusicCard -> obj.put("type", "音乐").put("provider", card.data.provider.displayName).put("mode", card.data.source.name)
             is NewsCard -> obj.put("type", "新闻")
             is ExpressCard -> obj.put("type", "快递").put("parcels", JSONArray(card.parcels.map { parcel ->

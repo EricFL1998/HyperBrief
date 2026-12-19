@@ -267,7 +267,7 @@ fun BriefingScreen(
                 AppNavigator.openAmap(context, destination)
             }
             is TrainCard, is FlightCard -> AppNavigator.openTravel(context)
-            is MijiaCard -> AppNavigator.openMijia(context)
+            is MijiaCard, is MijiaAbnormalCard -> AppNavigator.openMijia(context)
             is MusicCard -> AppNavigator.openMusic(context, card.data.provider)
             is NewsCard -> card.data.items.firstOrNull()?.url
                 ?.takeIf { it.startsWith("https://") }
@@ -413,6 +413,11 @@ fun BriefingScreen(
                                             mijiaClient.setDeviceOn(card.data.deviceId, card.data.targetState)
                                         }
                                     }
+                                )
+                                is MijiaAbnormalCard -> MijiaAbnormalCardWidget(
+                                    card = card,
+                                    backdrop = backdrop,
+                                    onClick = click,
                                 )
                                 is MusicCard -> MusicRecommendCard(data = card.data, backdrop = backdrop, recommendations = card.recommendations, onClick = click)
                                 is NewsCard -> NewsDigestCard(card = card, backdrop = backdrop, onClick = click)

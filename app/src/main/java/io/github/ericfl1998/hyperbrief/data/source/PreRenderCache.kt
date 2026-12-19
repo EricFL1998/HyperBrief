@@ -151,6 +151,18 @@ class PreRenderCache(context: Context) {
                 put("isExecutable", card.data.isExecutable)
                 put("targetState", card.data.targetState)
             }
+            is MijiaAbnormalCard -> obj.apply {
+                put("type", "mijia_abnormal")
+                put("id", card.id)
+                put("alerts", JSONArray(card.alerts.map { alert ->
+                    JSONObject().apply {
+                        put("deviceId", alert.deviceId)
+                        put("deviceName", alert.deviceName)
+                        put("issue", alert.issue)
+                        put("detail", alert.detail)
+                    }
+                }))
+            }
             is MusicCard -> obj.apply {
                 put("type", "music")
                 put("id", card.id)
@@ -359,6 +371,21 @@ class PreRenderCache(context: Context) {
                     isExecutable = obj.optBoolean("isExecutable"),
                     targetState = obj.optBoolean("targetState")
                 )
+            )
+            "mijia_abnormal" -> MijiaAbnormalCard(
+                id = id,
+                alerts = runCatching {
+                    val array = obj.optJSONArray("alerts") ?: return@runCatching emptyList()
+                    (0 until array.length()).mapNotNull { index ->
+                        val item = array.optJSONObject(index) ?: return@mapNotNull null
+                        MijiaDeviceAlert(
+                            deviceId = item.optString("deviceId"),
+                            deviceName = item.optString("deviceName"),
+                            issue = item.optString("issue"),
+                            detail = item.optString("detail")
+                        )
+                    }
+                }.getOrDefault(emptyList())
             )
             "music" -> MusicCard(
                 id = id,

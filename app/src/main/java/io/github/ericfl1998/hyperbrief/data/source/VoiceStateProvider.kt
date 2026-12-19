@@ -222,8 +222,9 @@ class VoiceStateProvider : ContentProvider() {
                 if (callingPackage != "com.xiaomi.smarthome" || arg.isNullOrBlank()) result(false)
                 else {
                     val cache = MijiaDeviceCache(context)
-                    if (!cache.canExecute() && cache.read() != arg) {
-                        cache.save(arg, executable = false)
+                    val before = cache.read()
+                    cache.save(arg, executable = cache.canExecute())
+                    if (cache.read() != before) {
                         AlarmRefreshTrigger.request(context, notify = false)
                     }
                     result(true)

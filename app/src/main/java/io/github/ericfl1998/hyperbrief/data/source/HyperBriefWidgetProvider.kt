@@ -16,6 +16,7 @@ import io.github.ericfl1998.hyperbrief.data.model.DestinationWeatherCard
 import io.github.ericfl1998.hyperbrief.data.model.ExpressCard
 import io.github.ericfl1998.hyperbrief.data.model.FlightCard
 import io.github.ericfl1998.hyperbrief.data.model.MeetingCard
+import io.github.ericfl1998.hyperbrief.data.model.MijiaAbnormalCard
 import io.github.ericfl1998.hyperbrief.data.model.MijiaCard
 import io.github.ericfl1998.hyperbrief.data.model.MusicCard
 import io.github.ericfl1998.hyperbrief.data.model.NewsCard
@@ -247,6 +248,16 @@ class HyperBriefWidgetProvider : AppWidgetProvider() {
                 card.data.actionName.ifBlank { card.data.deviceName }.take(34),
                 card.data.suggestionText.ifBlank { "智能家居提醒" }.take(32)
             )
+            is MijiaAbnormalCard -> card.alerts.firstOrNull()?.let { alert ->
+                WidgetHighlight(
+                    "米家设备异常",
+                    "${alert.deviceName.ifBlank { "米家设备" }} ${alert.issue}".trim().take(36),
+                    listOfNotNull(
+                        alert.detail.takeIf { it.isNotBlank() }?.take(28),
+                        "点击打开米家处理"
+                    ).joinToString(" · ")
+                )
+            }
         }
 
         internal fun chipOf(card: BriefingCard): String? = when (card) {
@@ -269,6 +280,7 @@ class HyperBriefWidgetProvider : AppWidgetProvider() {
             is MusicCard -> card.data.songTitle.takeIf { it.isNotBlank() }?.let { "音乐 ${it.take(12)}" }
             is NewsCard -> card.data.source.takeIf { it.isNotBlank() }?.let { "${it.take(8)} 要闻" } ?: "要闻"
             is MijiaCard -> "米家 ${card.data.deviceName.take(8)}"
+            is MijiaAbnormalCard -> "异常 ${card.alerts.size} 台"
         }
 
         internal fun cardTitle(card: BriefingCard): String? = when (card) {
@@ -284,6 +296,7 @@ class HyperBriefWidgetProvider : AppWidgetProvider() {
             is SleepCard -> card.data.durationMinutes.takeIf { it > 0 }
                 ?.let { "${it / 60}h ${it % 60}m 睡眠" }
             is MijiaCard -> card.data.actionName.ifBlank { card.data.suggestionText }
+            is MijiaAbnormalCard -> card.alerts.firstOrNull()?.let { "${it.deviceName} ${it.issue}".trim() }
             is MusicCard -> card.data.displayTitle
             is NewsCard -> card.data.title
             is CommuteCard -> card.data.routeName.ifBlank { null }

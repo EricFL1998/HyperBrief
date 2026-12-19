@@ -18,7 +18,15 @@ internal object MijiaDeviceHook {
                     val device = Lx.getObjectField(row as Any, "OooOoO0") ?: return@runCatching null
                     val id = Lx.callMethod(device, "getDid") as? String ?: return@runCatching null
                     val name = Lx.callMethod(device, "getName") as? String ?: return@runCatching null
-                    if (id.isBlank() || name.isBlank()) null else JSONObject().put("did", id).put("name", name)
+                    if (id.isBlank() || name.isBlank()) return@runCatching null
+                    JSONObject().put("did", id).put("name", name).apply {
+                        (runCatching { Lx.getObjectField(device, "model") as? String }.getOrNull()
+                            ?: runCatching { Lx.callMethod(device, "getModel") as? String }.getOrNull())
+                            ?.takeIf { it.isNotBlank() }?.let { put("model", it) }
+                        (runCatching { Lx.getObjectField(device, "isOnline") as? Boolean }.getOrNull()
+                            ?: runCatching { Lx.callMethod(device, "isOnlineAdvance") as? Boolean }.getOrNull())
+                            ?.let { put("online", it) }
+                    }
                 }.getOrNull()
             }.distinctBy { it.optString("did") }
             if (devices.isEmpty()) return@hookAfterAllMethods

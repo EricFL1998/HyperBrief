@@ -100,7 +100,13 @@ class BriefingRepository(
         val weatherData = weatherClient.getWeather()
 
         // 3. 通知收件箱里的建议（高德通勤 / 米家）
-        val recentSuggestions = inbox.readAll().filter { now - it.timestamp in 0..SuggestionInbox.DEFAULT_MAX_AGE }.sortedByDescending { it.timestamp }
+        val allSuggestions = inbox.readAll()
+        val recentSuggestions = allSuggestions.filter { now - it.timestamp in 0..SuggestionInbox.DEFAULT_MAX_AGE }.sortedByDescending { it.timestamp }
+        val mijiaDeviceList = mijiaDeviceCache.read()
+        val offlineSince = mijiaDeviceCache.reconcileOfflineStates(mijiaDeviceList, now)
+        val mijiaAbnormalCard = MijiaAbnormalDetector.detect(mijiaDeviceList, allSuggestions, now, offlineSince)
+            .takeIf { it.isNotEmpty() }
+            ?.let { MijiaAbnormalCard(alerts = it) }
         val commuteCandidates = recentSuggestions.filter { it.category == SuggestionCategory.COMMUTE }
             .mapNotNull { CommuteSuggestionParser.parse(it.title, it.body) }.distinct().take(4)
             .mapIndexed { index, data -> CommuteCard(id = "commute_$index", data = data) }
@@ -239,6 +245,7 @@ class BriefingRepository(
         val expressCard = hookDataCache.readExpress().filter { it.isPendingPickup }
             .takeIf { it.isNotEmpty() }?.let { ExpressCard(parcels = it) }
         val rawCards = buildList {
+            mijiaAbnormalCard?.let { add(it) }
             expressCard?.let { add(it) }
             ringsData?.let { add(RainbowCard(data = it, provider = healthProvider)) }
             sleepRecord?.let { add(SleepCard(data = it, provider = healthProvider)) }
@@ -367,6 +374,7 @@ class BriefingRepository(
         is TrainCard, is FlightCard -> preferences.isCardVisible(BriefingPreferences.CARD_TRAVEL)
         is DestinationWeatherCard -> preferences.isCardVisible(BriefingPreferences.CARD_DESTINATION_WEATHER)
         is MijiaCard -> preferences.isCardVisible(BriefingPreferences.CARD_MIJIA)
+        is MijiaAbnormalCard -> card.alerts.isNotEmpty()
         is MusicCard -> preferences.isCardVisible(BriefingPreferences.CARD_MUSIC)
         is NewsCard -> preferences.isCardVisible(BriefingPreferences.CARD_NEWS)
         is ExpressCard -> preferences.isCardVisible(BriefingPreferences.CARD_EXPRESS)

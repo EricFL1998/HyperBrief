@@ -348,6 +348,11 @@ class XiaoAiSpeechGenerator {
         ).takeIf { it.isNotEmpty() }?.joinToString("，", prefix = "通勤：", postfix = "。")
         is MijiaCard -> card.data.suggestionText.ifBlank { listOf(card.data.deviceName, card.data.actionName).filter(String::isNotBlank).joinToString(" ") }
             .takeIf { it.isNotBlank() }?.let { "米家提醒：$it。" }
+        is MijiaAbnormalCard -> card.alerts.firstOrNull()?.let { alert ->
+            val device = alert.deviceName.ifBlank { "米家设备" }
+            val issue = alert.issue.ifBlank { alert.detail }
+            "米家设备异常：${device}${if (issue.isNotBlank()) "，${issue.take(36)}" else ""}，请及时处理。"
+        }
         is MusicCard -> card.data.takeIf { it.source != MusicSource.ENTRY && it.songTitle.isNotBlank() }?.let {
             val artist = it.artist.takeIf(String::isNotBlank)?.let { name -> "$name 的" }.orEmpty()
             if (it.source == MusicSource.MEDIA_SESSION) "可以继续收听${artist}《${it.songTitle}》。"
