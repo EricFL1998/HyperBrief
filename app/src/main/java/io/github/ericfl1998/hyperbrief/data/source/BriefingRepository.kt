@@ -272,6 +272,16 @@ class BriefingRepository(
                         carStore.read(CarProvider.BYD, now)
                     }
                 }
+                CarProvider.BMW -> {
+                    BmwJobScheduler.triggerIfDue(context, now)
+                    val fresh = BmwCarDataReader.read(context, now)
+                    if (fresh != null) {
+                        carStore.save(CarDataCodec.encode(fresh), CarProvider.BMW, now)
+                        fresh
+                    } else {
+                        carStore.read(CarProvider.BMW, now)
+                    }
+                }
             }
             carData?.takeIf { it.hasData }?.let { data ->
                 CarCard(
@@ -446,6 +456,7 @@ class BriefingRepository(
                     val assessment = SmartCarAdvisor.assess(card.data, card.provider)
                     val charging = card.data.chargeState?.let { it > 0 } == true
                     val battery = card.data.batteryPercent?.let { "电量 $it%" }
+                        ?: card.data.fuelPercent?.let { "油量 $it%" }
                     val tireIssue = assessment.focus == CarFocus.TIRE || assessment.alerts.any { it.contains("胎压") }
                     val tireHint = assessment.alerts.firstOrNull { it.contains("胎压") }
                     val fallbackHint = when {

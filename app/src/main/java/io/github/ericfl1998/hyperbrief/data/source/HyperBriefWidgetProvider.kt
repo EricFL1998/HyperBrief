@@ -341,6 +341,7 @@ class HyperBriefWidgetProvider : BaseHyperBriefWidgetProvider(HyperBriefWidgetSi
                 val assessment = SmartCarAdvisor.assess(card.data, card.provider)
                 val basicInfo = buildList {
                     card.data.batteryPercent?.let { add("电量 $it%") }
+                    card.data.fuelPercent?.let { add("油量 $it%") }
                     (card.data.remainingRangeKm ?: card.data.realRangeKm)?.let { add("续航 $it km") }
                     card.data.totalMileageKm?.let { add("里程 ${it.roundToInt()} km") }
                     if (card.data.hasTirePressure) {
@@ -422,7 +423,7 @@ class HyperBriefWidgetProvider : BaseHyperBriefWidgetProvider(HyperBriefWidgetSi
             is CarCard -> card.climate?.let { climate ->
                 "空调 ${if (climate.mode == CarClimateMode.HEAT) "制热" else "制冷"} ${climate.targetTempC}℃"
             } ?: SmartCarAdvisor.assess(card.data, card.provider).let { assessment ->
-                card.data.batteryPercent?.let { "车辆 $it% · ${assessment.badge}" }
+                (card.data.batteryPercent ?: card.data.fuelPercent)?.let { "车辆 $it% · ${assessment.badge}" }
                     ?: card.data.model.takeIf { it.isNotBlank() }?.let { "车辆 ${it.take(8)}" }
                     ?: "车辆 ${assessment.badge}"
             }

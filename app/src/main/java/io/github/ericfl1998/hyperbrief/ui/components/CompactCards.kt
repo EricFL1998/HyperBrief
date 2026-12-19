@@ -400,7 +400,8 @@ private fun CompactCommuteCard(card: CommuteCard, backdrop: Backdrop?, onClick: 
 @Composable
 private fun CompactCarCard(card: CarCard, backdrop: Backdrop?, onClick: (() -> Unit)?) {
     val data = card.data
-    val battery = data.batteryPercent
+    val battery = data.batteryPercent ?: data.fuelPercent
+    val energyLabel = if (data.batteryPercent != null) "电量" else "油量"
     val range = data.remainingRangeKm ?: data.realRangeKm
     val batteryColor = if (battery != null && battery <= 30) HyperBriefColors.RingOrange else HyperBriefColors.EmeraldGreen
     HyperBriefGlassCard(
@@ -435,6 +436,14 @@ private fun CompactCarCard(card: CarCard, backdrop: Backdrop?, onClick: (() -> U
                 fontWeight = FontWeight.Bold,
                 color = batteryColor,
             )
+            if (battery != null) {
+                Text(
+                    text = energyLabel,
+                    fontSize = 11.sp,
+                    color = HyperBriefColors.TextSecondary,
+                    modifier = Modifier.padding(bottom = 8.dp),
+                )
+            }
             if (range != null) {
                 Text(
                     text = "$range km",

@@ -64,6 +64,7 @@ data class WeatherAlertCard(
 data class CarData(
     val model: String = "",
     val batteryPercent: Int? = null,
+    val fuelPercent: Int? = null,
     val remainingRangeKm: Int? = null,
     val cltcRangeKm: Int? = null,
     val realRangeKm: Int? = null,
@@ -78,7 +79,7 @@ data class CarData(
     val updatedAt: Long = 0L
 ) {
     val hasData: Boolean
-        get() = batteryPercent != null || remainingRangeKm != null || cltcRangeKm != null ||
+        get() = batteryPercent != null || fuelPercent != null || remainingRangeKm != null || cltcRangeKm != null ||
             realRangeKm != null || totalMileageKm != null || insideTempC != null || outsideTempC != null ||
             hasTirePressure
 

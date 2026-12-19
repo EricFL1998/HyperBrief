@@ -10,6 +10,7 @@ internal object CarDataCodec {
     fun encode(data: CarData): String = JSONObject().apply {
         put("model", data.model)
         data.batteryPercent?.let { put("batteryPercent", it) }
+        data.fuelPercent?.let { put("fuelPercent", it) }
         data.remainingRangeKm?.let { put("remainingRangeKm", it) }
         data.cltcRangeKm?.let { put("cltcRangeKm", it) }
         data.realRangeKm?.let { put("realRangeKm", it) }
@@ -29,6 +30,7 @@ internal object CarDataCodec {
         val data = CarData(
             model = obj.optString("model").trim(),
             batteryPercent = obj.optNullableInt("batteryPercent"),
+            fuelPercent = obj.optNullableInt("fuelPercent"),
             remainingRangeKm = obj.optNullableInt("remainingRangeKm"),
             cltcRangeKm = obj.optNullableInt("cltcRangeKm"),
             realRangeKm = obj.optNullableInt("realRangeKm"),

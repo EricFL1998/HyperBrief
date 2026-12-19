@@ -30,7 +30,8 @@ enum class MusicProvider(
 ) {
     QQ_MUSIC("qq_music", "QQ音乐", listOf("com.tencent.qqmusic")),
     NETEASE("netease", "网易云音乐", listOf("com.netease.cloudmusic")),
-    KUGOU("kugou", "酷狗音乐", listOf("com.kugou.android"));
+    KUGOU("kugou", "酷狗音乐", listOf("com.kugou.android")),
+    SODA("soda", "汽水音乐", listOf("com.luna.music"));
 
     companion object {
         fun fromKey(key: String?): MusicProvider =
@@ -39,7 +40,7 @@ enum class MusicProvider(
 }
 
 /**
- * 汽车数据来源 App，可多选。目前接入小米汽车和比亚迪王朝，后续可继续扩展。
+ * 汽车数据来源 App，可多选。目前接入小米汽车、比亚迪王朝和 My BMW，后续可继续扩展。
  */
 enum class CarProvider(
     val key: String,
@@ -47,11 +48,15 @@ enum class CarProvider(
     val packages: List<String>,
 ) {
     XIAOMI("xiaomi", "小米汽车", listOf("com.mi.car.mobile")),
-    BYD("byd_wangchao", "比亚迪王朝", listOf("com.byd.aeri.caranywhere"));
+    BYD("byd_wangchao", "比亚迪王朝", listOf("com.byd.aeri.caranywhere")),
+    BMW("bmw", "My BMW", listOf("de.bmw.connected.mobile20.cn", "de.bmw.connected.mobile20.row"));
 
     companion object {
         fun fromKey(key: String?): CarProvider =
             entries.firstOrNull { it.key == key } ?: XIAOMI
+
+        fun fromPackage(packageName: String?): CarProvider? =
+            entries.firstOrNull { provider -> packageName in provider.packages }
     }
 }
 

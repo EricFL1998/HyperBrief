@@ -13,14 +13,19 @@ internal object MusicRecommendationCodec {
 
     fun decode(raw: String?, provider: MusicProvider = MusicProvider.QQ_MUSIC): MusicRecommendData? = runCatching {
         val obj = JSONObject(raw ?: return null)
-        val songId = obj.optString("songId").toLongOrNull()?.takeIf { it > 0 } ?: return null
+        val rawId = obj.optString("songId").trim()
+        val songId = if (provider == MusicProvider.SODA) {
+            rawId.takeIf { it.isNotEmpty() } ?: return null
+        } else {
+            rawId.toLongOrNull()?.takeIf { it > 0 }?.toString() ?: return null
+        }
         val title = obj.optString("songTitle").trim().takeIf { it.isNotEmpty() } ?: return null
         val tag = obj.optString("tag").takeIf { it == DAILY || (provider == MusicProvider.QQ_MUSIC && it == GUESS) } ?: return null
         val hash = obj.optString("songHash")
         if (provider == MusicProvider.KUGOU && !hashPattern.matches(hash)) return null
         MusicRecommendData(songTitle = title.take(200), artist = obj.optString("artist").take(200),
             coverUrl = obj.optString("coverUrl").replaceFirst("http://", "https://").takeIf { it.startsWith("https://") }.orEmpty(),
-            tag = tag, provider = provider, songId = songId.toString(), source = MusicSource.RECOMMENDATION, songHash = hash)
+            tag = tag, provider = provider, songId = songId, source = MusicSource.RECOMMENDATION, songHash = hash)
     }.getOrNull()
 
     fun decodeList(raw: String?, provider: MusicProvider): List<MusicRecommendData> {
@@ -37,6 +42,11 @@ internal object MusicRecommendationCodec {
 
     fun playbackUri(data: MusicRecommendData): String? {
         if (data.source != MusicSource.RECOMMENDATION) return null
+        if (data.provider == MusicProvider.SODA) {
+            val trackId = data.songId.trim()
+            if (trackId.isEmpty()) return null
+            return "luna://luna.com/playing?track_id=" + URLEncoder.encode(trackId, "UTF-8")
+        }
         val songId = data.songId.toLongOrNull()?.takeIf { it > 0 } ?: return null
         return when (data.provider) {
             MusicProvider.QQ_MUSIC -> {
@@ -52,6 +62,7 @@ internal object MusicRecommendationCodec {
                     .put("mixId", songId).put("autoPlay", 1)
                 "kugou://m.kugou.com/custom?json=" + URLEncoder.encode(payload.toString(), "UTF-8")
             }
+            MusicProvider.SODA -> null
         }
     }
 }

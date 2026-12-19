@@ -363,7 +363,9 @@ private fun BatteryHero(
     assessment: CarAssessment,
     accent: Color,
 ) {
-    val battery = data.batteryPercent
+    val battery = data.batteryPercent ?: data.fuelPercent
+    val isFuel = data.batteryPercent == null && data.fuelPercent != null
+    val energyLabel = if (isFuel) "油量" else "电量"
     val range = data.remainingRangeKm ?: data.realRangeKm
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -391,6 +393,8 @@ private fun BatteryHero(
                 text = when {
                     assessment.condition == CarCondition.CHARGING ->
                         listOfNotNull(range?.let { "剩余续航 $it km" }, "正在充电").joinToString(" · ")
+                    isFuel && battery != null && battery <= 10 -> "油量告急，请尽快加油"
+                    isFuel -> "油量偏低，建议顺路加油"
                     battery != null && battery <= 10 -> "电量告急，立即补能"
                     else -> "电量偏低，尽快充电"
                 },
@@ -454,13 +458,14 @@ private fun RangeHero(
                 )
             }
         }
-        data.batteryPercent?.let { battery ->
+        (data.batteryPercent ?: data.fuelPercent)?.let { battery ->
+            val energyLabel = if (data.batteryPercent != null) "当前电量" else "当前油量"
             Column(
                 horizontalAlignment = Alignment.End,
                 verticalArrangement = Arrangement.spacedBy(1.dp),
             ) {
                 Text(
-                    text = "当前电量",
+                    text = energyLabel,
                     fontSize = 11.sp,
                     color = HyperBriefColors.TextTertiary,
                 )
@@ -526,9 +531,10 @@ private fun TemperatureHero(
                     color = HyperBriefColors.TextSecondary,
                 )
             }
-            data.batteryPercent?.let { battery ->
+            (data.batteryPercent ?: data.fuelPercent)?.let { battery ->
+                val energyLabel = if (data.batteryPercent != null) "电量" else "油量"
                 Text(
-                    text = "电量 $battery%",
+                    text = "$energyLabel $battery%",
                     fontSize = 12.sp,
                     color = HyperBriefColors.TextSecondary,
                 )
@@ -604,9 +610,10 @@ private fun TirePressureHero(
             )
         }
     }
-    data.batteryPercent?.let { battery ->
+    (data.batteryPercent ?: data.fuelPercent)?.let { battery ->
+        val energyLabel = if (data.batteryPercent != null) "当前电量" else "当前油量"
         Text(
-            text = "当前电量 $battery%",
+            text = "$energyLabel $battery%",
             fontSize = 12.sp,
             color = HyperBriefColors.TextSecondary,
         )
@@ -664,11 +671,12 @@ private fun GenericCarOverview(
     assessment: CarAssessment,
     accent: Color,
 ) {
-    data.batteryPercent?.let { battery ->
+    (data.batteryPercent ?: data.fuelPercent)?.let { battery ->
         val batteryColor = if (battery <= 30) HyperBriefColors.RingOrange else HyperBriefColors.EmeraldGreen
+        val energyLabel = if (data.batteryPercent != null) "电池电量" else "剩余油量"
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
-                text = "电池电量",
+                text = energyLabel,
                 fontSize = 11.sp,
                 color = HyperBriefColors.TextTertiary,
             )

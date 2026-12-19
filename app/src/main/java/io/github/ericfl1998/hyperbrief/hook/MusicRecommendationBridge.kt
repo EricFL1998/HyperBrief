@@ -30,8 +30,13 @@ internal object MusicRecommendationBridge {
     }
 
     fun song(id: Long, title: String, artist: String, cover: String, tag: String, hash: String = ""): JSONObject? {
-        if (id <= 0L || title.isBlank()) return null
-        return JSONObject().put("songId", id.toString()).put("songTitle", title).put("artist", artist)
+        if (id <= 0L) return null
+        return song(id.toString(), title, artist, cover, tag, hash)
+    }
+
+    fun song(id: String, title: String, artist: String, cover: String, tag: String, hash: String = ""): JSONObject? {
+        if (id.isBlank() || title.isBlank()) return null
+        return JSONObject().put("songId", id).put("songTitle", title).put("artist", artist)
             .put("coverUrl", cover).put("tag", tag).put("songHash", hash)
     }
 }

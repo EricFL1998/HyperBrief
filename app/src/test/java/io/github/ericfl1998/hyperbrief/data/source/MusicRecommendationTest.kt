@@ -66,4 +66,18 @@ class MusicRecommendationTest {
             songTitle = "歌曲", songId = "123", provider = MusicProvider.NETEASE, source = MusicSource.RECOMMENDATION
         )))
     }
+
+    @Test
+    fun `soda music accepts its track id and builds luna playback link`() {
+        val soda = MusicRecommendationCodec.decode(
+            """{"songId":"7291837465123456789","songTitle":"汽水歌曲","artist":"歌手","coverUrl":"https://p3.douyinpic.com/cover.jpg","tag":"每日推荐"}""",
+            MusicProvider.SODA
+        )!!
+        assertEquals(MusicProvider.SODA, soda.provider)
+        assertEquals("7291837465123456789", soda.songId)
+        assertEquals(
+            "luna://luna.com/playing?track_id=7291837465123456789",
+            MusicRecommendationCodec.playbackUri(soda)
+        )
+    }
 }
