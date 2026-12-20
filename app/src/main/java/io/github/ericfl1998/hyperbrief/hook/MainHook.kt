@@ -43,6 +43,10 @@ class MainHook(
                 Lx.log("[HyperBrief-Hook] Loading hook for HyperMind: ${lpparam.processName}")
                 hyperMindHook.hook(lpparam.classLoader)
             }
+            "com.miui.aod" -> runGuarded("KeyguardShortcutHook") {
+                Lx.log("[HyperBrief-Hook] Loading hook for AOD shortcuts: ${lpparam.processName}")
+                KeyguardShortcutHook.hook(lpparam.classLoader)
+            }
             PACKAGE_AI_SERVICE -> runGuarded("LocalModelHook") {
                 Lx.log("[HyperBrief-Hook] Loading hook for AIService local model: ${lpparam.processName}")
                 localModelHook.hook(lpparam.classLoader)

@@ -61,6 +61,10 @@
         android:supportsRtl="true"
         android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
 
+        <meta-data
+            android:name="miui_keyguard_shortcuts"
+            android:resource="@xml/miui_keyguard_shortcuts" />
+
         <activity
             android:name=".ui.BriefingActivity"
             android:exported="true"

@@ -6,6 +6,7 @@
     <string name="widget_description">Now Brief 风格玻璃小组件：显示当前最重要的事项与快捷提醒</string>
     <string name="shortcut_open_short">打开简报</string>
     <string name="shortcut_open_long">打开 HyperBrief 今日简报主页</string>
+    <string name="shortcut_keyguard_label">今日简报</string>
     <string name="tile_open_label">今日简报</string>
     <string name="widget_description_small">2×2 紧凑版：显示今日首要提醒</string>
     <string name="widget_description_large">4×4 详细版：显示首要提醒与更多今日卡片</string>

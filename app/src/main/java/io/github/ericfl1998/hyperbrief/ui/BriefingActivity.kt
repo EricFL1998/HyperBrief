@@ -91,6 +91,37 @@ import top.yukonga.miuix.kmp.symbol.toImageVector
  * - 所有卡片、胶囊与抽屉均使用 Miuix glass 材质
  */
 class BriefingActivity : ComponentActivity() {
+    companion object {
+        private val lockScreenOpEnsured = java.util.concurrent.atomic.AtomicBoolean(false)
+    }
+
+    private var lockScreenSession = false
+    private var userUnlockedDuringSession = false
+    private var sessionReceiverRegistered = false
+    private val sessionHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val finishOverlayTask = Runnable {
+        if (lockScreenSession && !userUnlockedDuringSession && !isFinishing && !isDestroyed) {
+            setKeyguardOverlayState(false)
+            finishAndRemoveTask()
+        }
+    }
+    private val sessionReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: android.content.Context?, intent: Intent?) {
+            when (intent?.action) {
+                Intent.ACTION_USER_PRESENT -> {
+                    if (lockScreenSession) userUnlockedDuringSession = true
+                    setKeyguardOverlayState(false)
+                    sessionHandler.removeCallbacks(finishOverlayTask)
+                }
+                Intent.ACTION_SCREEN_OFF -> {
+                    if (lockScreenSession && !userUnlockedDuringSession) {
+                        sessionHandler.removeCallbacks(finishOverlayTask)
+                        sessionHandler.postDelayed(finishOverlayTask, 600L)
+                    }
+                }
+            }
+        }
+    }
 
     override fun onStart() {
         super.onStart()
@@ -104,17 +135,36 @@ class BriefingActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        setIntent(intent)
+        updateLockScreenSession(intent)
         showOverLockScreen()
         FocusNotificationPublisher(this).cancel()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        updateLockScreenSession(intent)
+        registerSessionReceiver()
+        onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (lockScreenSession && !userUnlockedDuringSession) {
+                    setKeyguardOverlayState(false)
+                    finishAndRemoveTask()
+                } else {
+                    finish()
+                }
+            }
+        })
         showOverLockScreen()
         enableEdgeToEdge()
         window.isNavigationBarContrastEnforced = false
         BriefingScheduler(this).reschedule()
         val preferences = io.github.ericfl1998.hyperbrief.data.source.BriefingPreferences(this)
+        if (preferences.rootGranted && lockScreenOpEnsured.compareAndSet(false, true)) {
+            Thread({
+                io.github.ericfl1998.hyperbrief.data.source.RootAccess.ensureLockScreenDisplay(applicationContext)
+            }, "HyperBrief-LockScreenOp").apply { isDaemon = true }.start()
+        }
         setContent {
             val navigationOwner = rememberNavigationEventDispatcherOwner(parent = null)
             CompositionLocalProvider(LocalNavigationEventDispatcherOwner provides navigationOwner) {
@@ -131,6 +181,49 @@ class BriefingActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onDestroy() {
+        sessionHandler.removeCallbacks(finishOverlayTask)
+        setKeyguardOverlayState(false)
+        if (sessionReceiverRegistered) {
+            runCatching { unregisterReceiver(sessionReceiver) }
+            sessionReceiverRegistered = false
+        }
+        super.onDestroy()
+    }
+
+    private fun updateLockScreenSession(source: Intent?) {
+        if (source?.getBooleanExtra("from_keyguard_shortcut", false) == true) {
+            lockScreenSession = true
+            userUnlockedDuringSession = false
+            setKeyguardOverlayState(true)
+        }
+    }
+
+    private fun setKeyguardOverlayState(active: Boolean) {
+        runCatching {
+            sendBroadcast(
+                Intent(io.github.ericfl1998.hyperbrief.data.source.KeyguardOverlayContract.ACTION_STATE_CHANGED)
+                    .setPackage(io.github.ericfl1998.hyperbrief.data.source.KeyguardOverlayContract.SYSTEMUI_PACKAGE)
+                    .putExtra(io.github.ericfl1998.hyperbrief.data.source.KeyguardOverlayContract.EXTRA_ACTIVE, active)
+            )
+        }
+    }
+
+    private fun registerSessionReceiver() {
+        if (sessionReceiverRegistered) return
+        val filter = android.content.IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_OFF)
+            addAction(Intent.ACTION_USER_PRESENT)
+        }
+        androidx.core.content.ContextCompat.registerReceiver(
+            this,
+            sessionReceiver,
+            filter,
+            androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED
+        )
+        sessionReceiverRegistered = true
     }
 
     private fun showOverLockScreen() {

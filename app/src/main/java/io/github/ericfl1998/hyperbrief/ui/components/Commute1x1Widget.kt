@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,28 +56,24 @@ fun Commute1x1Widget(
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Icon(
-                    imageVector = MiuixIcons.Symbol.Car.toImageVector(),
-                    contentDescription = null,
-                    modifier = Modifier.size(20.dp),
-                    tint = HyperBriefColors.TextPrimary,
-                )
-                Text(
-                    text = title,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = HyperBriefColors.TextPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
+            Icon(
+                imageVector = MiuixIcons.Symbol.Car.toImageVector(),
+                contentDescription = null,
+                modifier = Modifier.size(20.dp),
+                tint = HyperBriefColors.TextPrimary,
+            )
+            Text(
+                text = title,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = HyperBriefColors.TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
             GlassPill(
                 backdrop = backdrop,
                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
@@ -86,6 +83,9 @@ fun Commute1x1Widget(
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Medium,
                     color = HyperBriefColors.TextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.widthIn(max = 120.dp),
                 )
             }
         }

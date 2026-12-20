@@ -8,10 +8,14 @@ import java.util.concurrent.TimeUnit
 
 object RootAccess {
     fun request(context: Context, timeoutMs: Long = 15_000L): Boolean {
-        val ok = executeSu("id", timeoutMs)
+        val ok = executeSu("id && appops set ${context.packageName} 10020 allow", timeoutMs)
         if (ok) RootFileAccess.resetAvailability()
         BriefingPreferences(context).rootGranted = ok
         return ok
+    }
+
+    fun ensureLockScreenDisplay(context: Context, timeoutMs: Long = 8_000L): Boolean {
+        return executeSu("id && appops set ${context.packageName} 10020 allow", timeoutMs)
     }
 
     private fun executeSu(command: String, timeoutMs: Long): Boolean {

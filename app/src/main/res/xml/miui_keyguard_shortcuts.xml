@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<config xmlns:android="http://schemas.android.com/apk/res/android">
+    <intent
+        android:action="io.github.ericfl1998.hyperbrief.action.OPEN_BRIEFING"
+        android:icon="@drawable/ic_keyguard_shortcut"
+        android:name="@string/shortcut_keyguard_label"
+        android:tag="HYPERBRIEF_BRIEFING"
+        android:targetClass="io.github.ericfl1998.hyperbrief.ui.BriefingActivity"
+        android:targetPackage="io.github.ericfl1998.hyperbrief" />
+</config>

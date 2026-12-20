@@ -41,6 +41,8 @@ open class SystemUiHook(
     open fun hook(classLoader: ClassLoader) {
         hookFocusNotificationController(classLoader)
         hookFallbackManagers(classLoader)
+        runCatching { KeyguardAodHook.hook(classLoader) }
+            .onFailure { Lx.log("[HyperBrief-Hook] KeyguardAodHook failed: ${it.message}") }
     }
 
     private fun hookWhitelist(className: String, classLoader: ClassLoader, label: String) {
