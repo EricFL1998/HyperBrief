@@ -56,6 +56,21 @@ class BriefingPreferences(context: Context) {
         get() = prefs.getBoolean(KEY_SCHEDULE_ENABLED, true)
         set(value) = prefs.edit().putBoolean(KEY_SCHEDULE_ENABLED, value).apply()
 
+    /** 主页简报后台自动刷新间隔（分钟），默认 60 分钟；不影响各数据源的单独抓取与提醒。 */
+    var homeRefreshIntervalMinutes: Int
+        get() = storedRefreshMinutes().coerceIn(MIN_HOME_REFRESH_MINUTES, MAX_HOME_REFRESH_MINUTES)
+        set(value) = prefs.edit()
+            .putInt(KEY_HOME_REFRESH_INTERVAL_MINUTES, value.coerceIn(MIN_HOME_REFRESH_MINUTES, MAX_HOME_REFRESH_MINUTES))
+            .remove(KEY_HOME_REFRESH_INTERVAL_HOURS)
+            .apply()
+
+    private fun storedRefreshMinutes(): Int {
+        val minutes = prefs.getInt(KEY_HOME_REFRESH_INTERVAL_MINUTES, 0)
+        if (minutes > 0) return minutes
+        val legacyHours = prefs.getInt(KEY_HOME_REFRESH_INTERVAL_HOURS, 0)
+        return if (legacyHours > 0) legacyHours * 60 else DEFAULT_HOME_REFRESH_MINUTES
+    }
+
     var morningTime: String
         get() = prefs.getString(KEY_MORNING_TIME, "07:00") ?: "07:00"
         set(value) = prefs.edit().putString(KEY_MORNING_TIME, value).apply()
@@ -127,6 +142,11 @@ class BriefingPreferences(context: Context) {
         const val KEY_MUSIC_PROVIDER = "music_provider"
         const val KEY_CAR_PROVIDERS = "car_providers"
         const val KEY_SCHEDULE_ENABLED = "schedule_enabled"
+        const val KEY_HOME_REFRESH_INTERVAL_HOURS = "home_refresh_interval_hours"
+        const val KEY_HOME_REFRESH_INTERVAL_MINUTES = "home_refresh_interval_minutes"
+        const val DEFAULT_HOME_REFRESH_MINUTES = 60
+        const val MIN_HOME_REFRESH_MINUTES = 30
+        const val MAX_HOME_REFRESH_MINUTES = 24 * 60
         const val KEY_BRIEFING_NOTIFICATIONS = "briefing_notifications_enabled"
         const val KEY_MORNING_TIME = "morning_time"
         const val KEY_EVENING_TIME = "evening_time"

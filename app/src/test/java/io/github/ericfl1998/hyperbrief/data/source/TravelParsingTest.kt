@@ -1,5 +1,6 @@
 package io.github.ericfl1998.hyperbrief.data.source
 
+import io.github.ericfl1998.hyperbrief.data.model.TravelTicketData
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -154,5 +155,35 @@ class TravelParsingTest {
             java.time.LocalDateTime.of(2026, 12, 19, 17, 26).atZone(zone).toInstant().toEpochMilli(),
             ticket?.depTime
         )
+    }
+
+    @Test
+    fun `多个换乘行程全部保留并按出发时间排序`() {
+        val nowMillis = java.time.LocalDateTime.of(2026, 12, 30, 8, 0)
+            .atZone(zone).toInstant().toEpochMilli()
+        val rows = listOf(
+            TravelRow("T7508", 2, "奉化", "宁波", "2026/12/30 10:08", "2026/12/30 10:26", null, null, null, null),
+            TravelRow("V848", 2, "宁波", "衢州", "2026/12/30 10:56", "2026/12/30 16:02", null, null, null, null),
+            TravelRow("T2334", 2, "玉山南", "奉化", "2027/01/01 15:40", "2027/01/01 19:33", null, null, null, null)
+        )
+        val selected = TravelRowMapper.selectActiveList(rows, nowMillis)
+        assertEquals(listOf("T7508", "V848", "T2334"), selected.map { it.code })
+        assertEquals("T7508", TravelRowMapper.selectActive(rows, nowMillis)?.code)
+    }
+
+    @Test
+    fun `快照编解码支持多行程并兼容旧单行程格式`() {
+        val now = java.time.LocalDateTime.of(2026, 12, 30, 8, 0)
+            .atZone(zone).toInstant().toEpochMilli()
+        val dep1 = now + 2 * 60 * 60_000L
+        val dep2 = now + 3 * 60 * 60_000L
+        val trips = listOf(
+            TravelTicketData("TRAIN", "T7508", dep1, fromStation = "奉化", toStation = "宁波"),
+            TravelTicketData("TRAIN", "V848", dep2, fromStation = "宁波", toStation = "衢州")
+        )
+        val decoded = TravelSnapshotCodec.decodeList(TravelSnapshotCodec.encode(trips), now)
+        assertEquals(listOf("T7508", "V848"), decoded.map { it.code })
+        val legacy = """{"type":"TRAIN","code":"OLD1","depTime":$dep1,"gate":"","from":"A","to":"B","waitingRoom":"","platform":"","seat":""}"""
+        assertEquals(listOf("OLD1"), TravelSnapshotCodec.decodeList(legacy, now).map { it.code })
     }
 }

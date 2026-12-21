@@ -144,6 +144,9 @@ fun SettingsScreen(onBack: () -> Unit) {
     }
 
     var alarmLinkageEnabled by remember { mutableStateOf(prefs.alarmLinkageEnabled) }
+    var homeRefreshMinutes by remember { mutableStateOf(prefs.homeRefreshIntervalMinutes) }
+    val homeRefreshOptions = listOf(30, 60, 120, 180, 240, 360, 480, 720, 1440)
+    fun refreshLabel(minutes: Int): String = if (minutes < 60) "${minutes} 分钟" else "${minutes / 60} 小时"
     var briefingNotificationsEnabled by remember { mutableStateOf(prefs.briefingNotificationsEnabled) }
     var reminderTimes by remember { mutableStateOf(prefs.reminderTimes) }
     var selectedVoice by remember { mutableStateOf(prefs.voice) }
@@ -554,6 +557,54 @@ fun SettingsScreen(onBack: () -> Unit) {
                                     prefs.alarmLinkageEnabled = it
                                 },
                             )
+                        }
+                    }
+                    item(key = "home_refresh") {
+                        SettingsSection(
+                            title = "主页刷新间隔",
+                            subtitle = "每 ${refreshLabel(homeRefreshMinutes)}",
+                            backdrop = backdrop,
+                            expanded = "home_refresh" in expandedSections,
+                            onToggle = { toggleSection("home_refresh") },
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text(
+                                    text = "后台按设定周期自动刷新主页简报，默认 1 小时；不影响健康、快递、行程、汽车、音乐等数据的单独抓取，也不影响提醒与通知。",
+                                    fontSize = 13.sp,
+                                    lineHeight = 19.sp,
+                                    color = HyperBriefColors.TextSecondary,
+                                )
+                                FlowRow(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    homeRefreshOptions.forEach { minutes ->
+                                        val isSelected = minutes == homeRefreshMinutes
+                                        Surface(
+                                            modifier = Modifier.clickable {
+                                                prefs.homeRefreshIntervalMinutes = minutes
+                                                homeRefreshMinutes = prefs.homeRefreshIntervalMinutes
+                                                AlarmRefreshTrigger.rescheduleHomeRefresh(context)
+                                            },
+                                            shape = RoundedCornerShape(10.dp),
+                                            color = if (isSelected) {
+                                                HyperBriefColors.EmeraldGreen.copy(alpha = 0.15f)
+                                            } else {
+                                                HyperBriefColors.NestedBoxBackground
+                                            },
+                                        ) {
+                                            Text(
+                                                text = if (isSelected) "✓ ${refreshLabel(minutes)}" else refreshLabel(minutes),
+                                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                                                fontSize = 13.sp,
+                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                                color = if (isSelected) HyperBriefColors.EmeraldGreen else HyperBriefColors.TextPrimary,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                     item(key = "schedule") {

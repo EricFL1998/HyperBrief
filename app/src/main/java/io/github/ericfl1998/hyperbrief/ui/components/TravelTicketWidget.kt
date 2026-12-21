@@ -127,10 +127,10 @@ fun TravelTicketWidget(
         when (depDate.toEpochDay() - today.toEpochDay()) {
             0L -> "今日"
             1L -> "明日"
-            else -> "行程"
+            else -> ""
         }
     } else {
-        "出行"
+        ""
     }
     val adviceTitle = if (leaveBy > 0L) "建议 ${clock(leaveBy)} 从家里出发" else ""
     val adviceSubtitle = if (leaveBy > 0L) {

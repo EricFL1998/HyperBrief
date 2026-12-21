@@ -174,7 +174,7 @@ class BriefingPipelineTest {
         every { mockHealthDb.readLatestSleep() } returns SleepRecord(score = 88, durationMinutes = 460)
         every { mockHealthDb.readTodayActivityRings() } returns RainbowRingsData(calories = 300, steps = 5000)
         every { mockWeather.getWeather() } returns WeatherData(temp = 20, condition = "晴朗 ☀️", city = "海淀区")
-        every { mockAssistantDb.readActiveTravel(any()) } returns null
+        every { mockAssistantDb.readActiveTravels(any()) } returns emptyList()
 
         val repository = BriefingRepository(
             context = mockContext,
@@ -255,13 +255,13 @@ class BriefingPipelineTest {
         val timeSlotMgr = mockk<TimeSlotManager>()
         every { timeSlotMgr.getTimeSlot(any<Long>()) } returns TimeSlot.AFTERNOON
         every { mockWeather.getWeather() } returns WeatherData(temp = 18, condition = "晴")
-        every { mockAssistantDb.readActiveTravel(any()) } returns TravelTicketData(
+        every { mockAssistantDb.readActiveTravels(any()) } returns listOf(TravelTicketData(
             ticketType = "TRAIN",
             code = "TEST",
             depTime = dep,
             fromStation = "奉化",
             toStation = "上海"
-        )
+        ))
         assertTrue(
             HookDataCache(mockContext).saveCommuteRoute(
                 """{"routeKey":"travel:TEST:$dep","originName":"家","destinationName":"奉化站","durationMinutes":28,"condition":"缓行","suggestion":""}""",
@@ -285,6 +285,55 @@ class BriefingPipelineTest {
             .format(java.util.Date(train.leaveByTime))
         assertTrue(briefing.speechText.contains(expectedClock))
         assertTrue(briefing.speechText.contains("从家里出发"))
+    }
+
+    @Test
+    fun `多个换乘行程生成多张出行卡片且换乘段不重复计算家到车站通勤`() = runBlocking {
+        val now = System.currentTimeMillis()
+        val dep1 = now + 5 * 60 * 60_000L
+        val dep2 = dep1 + 48 * 60_000L
+        val mockHealthDb = mockk<HealthDbHelper>(relaxed = true)
+        val mockAssistantDb = mockk<PersonalAssistantDb>(relaxed = true)
+        val mockWeather = mockk<WeatherProviderClient>(relaxed = true)
+        val timeSlotMgr = mockk<TimeSlotManager>()
+        every { timeSlotMgr.getTimeSlot(any<Long>()) } returns TimeSlot.AFTERNOON
+        every { mockWeather.getWeather() } returns WeatherData(temp = 18, condition = "晴")
+        every { mockAssistantDb.readActiveTravels(any()) } returns listOf(
+            TravelTicketData(
+                ticketType = "TRAIN",
+                code = "T7508",
+                depTime = dep1,
+                fromStation = "奉化",
+                toStation = "宁波"
+            ),
+            TravelTicketData(
+                ticketType = "TRAIN",
+                code = "V848",
+                depTime = dep2,
+                fromStation = "宁波",
+                toStation = "衢州"
+            )
+        )
+        assertTrue(
+            HookDataCache(mockContext).saveCommuteRoute(
+                """{"routeKey":"travel:T7508:$dep1","originName":"家","destinationName":"奉化站","durationMinutes":28,"condition":"缓行","suggestion":""}""",
+                now
+            )
+        )
+        val repository = BriefingRepository(
+            context = mockContext,
+            healthDbHelper = mockHealthDb,
+            assistantDb = mockAssistantDb,
+            weatherClient = mockWeather,
+            timeSlotManager = timeSlotMgr
+        )
+
+        val briefing = repository.refreshBriefing(notify = false)
+        val trains = briefing.cards.filterIsInstance<TrainCard>()
+        assertEquals(listOf("T7508", "V848"), trains.map { it.trainNo })
+        assertTrue(trains.first().leaveByTime > 0L)
+        assertEquals(0L, trains.last().leaveByTime)
+        assertEquals(0, trains.last().commuteMinutes)
     }
 
     @Test

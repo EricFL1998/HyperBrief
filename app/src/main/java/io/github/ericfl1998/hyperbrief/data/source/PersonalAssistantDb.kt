@@ -69,27 +69,35 @@ internal object TravelRowMapper {
     }
 
     /**
-     * 只保留「尚未出发」或「两小时内刚出发」的行程，按出发时间升序取第一条。
+     * 返回即将出发的多个行程（换乘/多张车票），按出发时间升序。
+     * 没有未来行程时，退回到两小时内刚出发的最近一班。
      */
-    fun selectActive(rows: List<TravelRow>, nowMillis: Long): TravelTicketData? {
+    fun selectActiveList(rows: List<TravelRow>, nowMillis: Long): List<TravelTicketData> {
         val candidates = rows.mapNotNull { row -> toTicket(row, nowMillis) }
             .filter { it.code.isNotBlank() }
             .filter { it.depTime >= nowMillis - 2 * 60 * 60 * 1000L }
-
-        // 优先取即将出发的最近一班；没有未来行程时，取两小时内刚出发的那一班
-        return candidates.filter { it.depTime >= nowMillis }.minByOrNull { it.depTime }
-            ?: candidates.maxByOrNull { it.depTime }
+        val future = candidates.filter { it.depTime >= nowMillis }.sortedBy { it.depTime }
+        if (future.isNotEmpty()) return future.take(MAX_UPCOMING_TRAVELS)
+        return candidates.sortedByDescending { it.depTime }.take(1)
     }
+
+    fun selectActive(rows: List<TravelRow>, nowMillis: Long): TravelTicketData? =
+        selectActiveList(rows, nowMillis).firstOrNull()
+
+    private const val MAX_UPCOMING_TRAVELS = 6
 }
 
 class PersonalAssistantDb(
     val dbPath: String = "/data/data/com.miui.personalassistant/databases/pa_travel.db"
 ) {
 
-    fun readActiveTravel(nowMillis: Long = System.currentTimeMillis()): TravelTicketData? {
-        val rows = queryTravelRows() ?: return null
-        return TravelRowMapper.selectActive(rows, nowMillis)
+    fun readActiveTravels(nowMillis: Long = System.currentTimeMillis()): List<TravelTicketData> {
+        val rows = queryTravelRows() ?: return emptyList()
+        return TravelRowMapper.selectActiveList(rows, nowMillis)
     }
+
+    fun readActiveTravel(nowMillis: Long = System.currentTimeMillis()): TravelTicketData? =
+        readActiveTravels(nowMillis).firstOrNull()
 
     internal fun queryTravelRows(): List<TravelRow>? {
         val file = File(dbPath)

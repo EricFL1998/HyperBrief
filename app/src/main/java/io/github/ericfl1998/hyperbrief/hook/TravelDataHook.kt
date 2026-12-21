@@ -42,7 +42,7 @@ internal object TravelDataHook {
             runCatching {
                 val db = PersonalAssistantDb(context.getDatabasePath("pa_travel.db").absolutePath)
                 val rows = db.queryTravelRows() ?: return@execute
-                val raw = TravelSnapshotCodec.encode(TravelRowMapper.selectActive(rows, System.currentTimeMillis()))
+                val raw = TravelSnapshotCodec.encode(TravelRowMapper.selectActiveList(rows, System.currentTimeMillis()))
                 if (raw == last) return@execute
                 if (context.contentResolver.call(VoiceStateProvider.CONTENT_URI, VoiceStateProvider.METHOD_TRAVEL, raw, null)
                         ?.getBoolean(VoiceStateProvider.EXTRA_ACCEPTED) == true) {

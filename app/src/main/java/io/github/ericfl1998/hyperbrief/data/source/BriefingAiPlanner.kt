@@ -5,6 +5,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.time.Instant
 import java.time.ZoneId
+import java.time.temporal.ChronoUnit
 
 internal enum class AdviceUrgency(val weight: Int) {
     LOW(0), NORMAL(1), HIGH(2), CRITICAL(3)
@@ -31,7 +32,7 @@ internal object BriefingAiPlanner {
         profile: PreferenceProfile = PreferenceProfile.EMPTY,
         situation: BriefingSituation = BriefingSituation.from(cards, now)
     ): String {
-        val catalog = JSONArray(cards.mapIndexed { index, card -> describe(card).put("id", "c$index") })
+        val catalog = JSONArray(cards.mapIndexed { index, card -> describe(card, now).put("id", "c$index") })
         val music = cards.filterIsInstance<MusicCard>().firstOrNull()?.let { listOf(it.data) + it.recommendations }.orEmpty()
         val news = cards.filterIsInstance<NewsCard>().firstOrNull()?.data?.items.orEmpty()
         val songs = JSONArray(music.mapIndexed { index, song -> JSONObject().put("id", "m$index")
@@ -193,24 +194,25 @@ internal object BriefingAiPlanner {
                 is CommuteCard -> {
                     val mode = JourneyClassifier.of(card) ?: JourneyMode.DRIVE_COMMUTE
                     val route = card.purpose.ifBlank { card.data.routeName }.ifBlank { "通勤" }
+                    val target = card.targetTime.takeIf { it > 0L }?.let { "，${relativeTimeLabel(it, now)}" }.orEmpty()
                     val leave = card.leaveByTime.takeIf { it > 0L }?.let { "，建议 ${formatClock(it)} 出发" }.orEmpty()
                     val minutes = card.data.durationMinutes.takeIf { it > 0 }?.let { "，约 $it 分钟" }.orEmpty()
                     val traffic = card.data.condition.takeIf { it.isNotBlank() }?.let { "，路况$it" }.orEmpty()
-                    "${mode.label}：$route$leave$minutes$traffic"
+                    "${mode.label}：$route$target$leave$minutes$traffic"
                 }
                 is MeetingCard -> {
                     val drive = JourneyClassifier.of(card) == JourneyMode.DRIVE_TO_EVENT
                     val leave = card.leaveByTime.takeIf { it > 0L }?.let { "，建议 ${formatClock(it)} 出发" }.orEmpty()
                     listOfNotNull(
                         if (drive) "驾车前往日程" else "日程",
-                        "${formatClock(card.startTime)} 开始",
+                        "${relativeTimeLabel(card.startTime, now)} 开始",
                         card.title.take(30),
                         card.location.takeIf { it.isNotBlank() }?.let { "地点 $it" }
                     ).joinToString(" ") + leave
                 }
                 is TrainCard -> listOfNotNull(
                     "火车 ${card.trainNo}",
-                    "${formatClock(card.depTime)} 发车",
+                    "${relativeTimeLabel(card.depTime, now)} 发车",
                     listOfNotNull(
                         card.fromStation.takeIf { it.isNotBlank() },
                         card.toStation.takeIf { it.isNotBlank() }
@@ -222,7 +224,7 @@ internal object BriefingAiPlanner {
                 ).filter { it.isNotBlank() }.joinToString("，")
                 is FlightCard -> listOfNotNull(
                     "航班 ${card.flightNo}",
-                    "${formatClock(card.depTime)} 起飞",
+                    "${relativeTimeLabel(card.depTime, now)} 起飞",
                     listOfNotNull(
                         card.depAirport.takeIf { it.isNotBlank() },
                         card.arrAirport.takeIf { it.isNotBlank() }
@@ -234,7 +236,7 @@ internal object BriefingAiPlanner {
                 ).filter { it.isNotBlank() }.joinToString("，")
                 else -> null
             }
-        }.take(6)
+        }.take(8)
         val upcomingArray = JSONArray(upcoming)
         if (upcoming.isNotEmpty()) scene.put("upcoming", upcomingArray)
         if (situation != null) {
@@ -356,16 +358,22 @@ internal object BriefingAiPlanner {
 
     private fun required(card: BriefingCard): Boolean = BriefingDecisionPolicy.required(card)
 
-    private fun describe(card: BriefingCard): JSONObject {
+    private fun describe(card: BriefingCard, now: Long): JSONObject {
         val obj = JSONObject().put("required", required(card))
         return when (card) {
             is MeetingCard -> obj.put("type", "日程")
                 .put("journeyMode", JourneyClassifier.of(card)?.label.orEmpty())
-                .put("title", card.title.take(100)).put("start", time(card.startTime)).put("end", time(card.endTime)).apply {
+                .put("title", card.title.take(100)).put("start", time(card.startTime)).put("end", time(card.endTime))
+                .put("when", relativeTimeLabel(card.startTime, now))
+                .put("daysUntil", daysUntil(card.startTime, now))
+                .put("hoursUntil", (card.startTime - now) / 3_600_000L).apply {
                 if (card.location.isNotBlank()) put("location", card.location.take(100))
                 if (card.leaveByTime > 0) put("leaveBy", time(card.leaveByTime)).put("commuteMinutes", card.commuteMinutes).put("traffic", card.trafficCondition)
             }
             is TrainCard -> obj.put("type", "火车").put("journeyMode", JourneyMode.TRAIN.label).put("code", card.trainNo).put("departure", time(card.depTime))
+                .put("when", relativeTimeLabel(card.depTime, now))
+                .put("daysUntil", daysUntil(card.depTime, now))
+                .put("hoursUntil", (card.depTime - now) / 3_600_000L)
                 .put("from", card.fromStation).put("to", card.toStation)
                 .put("prepMinutes", JourneyClassifier.prepMinutes(JourneyMode.TRAIN))
                 .put("prepLabel", JourneyClassifier.prepLabel(JourneyMode.TRAIN)).apply {
@@ -375,6 +383,9 @@ internal object BriefingAiPlanner {
                     if (card.seat.isNotBlank()) put("seat", card.seat)
                 }
             is FlightCard -> obj.put("type", "航班").put("journeyMode", JourneyMode.FLIGHT.label).put("code", card.flightNo).put("departure", time(card.depTime))
+                .put("when", relativeTimeLabel(card.depTime, now))
+                .put("daysUntil", daysUntil(card.depTime, now))
+                .put("hoursUntil", (card.depTime - now) / 3_600_000L)
                 .put("from", card.depAirport).put("to", card.arrAirport)
                 .put("prepMinutes", JourneyClassifier.prepMinutes(JourneyMode.FLIGHT))
                 .put("prepLabel", JourneyClassifier.prepLabel(JourneyMode.FLIGHT)).apply {
@@ -403,7 +414,11 @@ internal object BriefingAiPlanner {
                 .put("condition", card.data.condition).put("suggestion", card.data.suggestion.take(150)).apply {
                 if (card.purpose.isNotBlank()) put("purpose", card.purpose)
                 if (card.leaveByTime > 0) put("leaveBy", time(card.leaveByTime))
-                if (card.targetTime > 0) put("targetTime", time(card.targetTime))
+                if (card.targetTime > 0) {
+                    put("targetTime", time(card.targetTime))
+                    put("when", relativeTimeLabel(card.targetTime, now))
+                    put("daysUntil", daysUntil(card.targetTime, now))
+                }
             }
             is MijiaCard -> obj.put("type", "米家").put("device", card.data.deviceName).put("action", card.data.actionName).put("suggestion", card.data.suggestionText.take(150)).put("executable", card.data.isExecutable)
             is MijiaAbnormalCard -> obj.put("type", "米家设备异常").apply {
@@ -456,4 +471,29 @@ internal object BriefingAiPlanner {
     }
 
     private fun time(value: Long): String = Instant.ofEpochMilli(value).atZone(ZoneId.systemDefault()).toLocalDateTime().toString()
+
+    private fun relativeTimeLabel(value: Long, now: Long): String {
+        val zone = ZoneId.systemDefault()
+        val target = Instant.ofEpochMilli(value).atZone(zone)
+        val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
+        val days = ChronoUnit.DAYS.between(today, target.toLocalDate()).toInt()
+        val clock = "%02d:%02d".format(target.hour, target.minute)
+        return when {
+            days == 0 -> "今天 $clock"
+            days == 1 -> "明天 $clock"
+            days == 2 -> "后天 $clock"
+            days > 2 -> "${days}天后 $clock"
+            days == -1 -> "昨天 $clock"
+            days < -1 -> "${-days}天前 $clock"
+            else -> clock
+        }
+    }
+
+    private fun daysUntil(value: Long, now: Long): Int {
+        val zone = ZoneId.systemDefault()
+        return ChronoUnit.DAYS.between(
+            Instant.ofEpochMilli(now).atZone(zone).toLocalDate(),
+            Instant.ofEpochMilli(value).atZone(zone).toLocalDate()
+        ).toInt()
+    }
 }

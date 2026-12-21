@@ -2,7 +2,10 @@ package io.github.ericfl1998.hyperbrief.data.source
 
 import io.github.ericfl1998.hyperbrief.data.model.BriefingCard
 import io.github.ericfl1998.hyperbrief.data.model.CommuteCard
+import io.github.ericfl1998.hyperbrief.data.model.DestinationWeatherCard
+import io.github.ericfl1998.hyperbrief.data.model.FlightCard
 import io.github.ericfl1998.hyperbrief.data.model.SleepCard
+import io.github.ericfl1998.hyperbrief.data.model.TrainCard
 import io.github.ericfl1998.hyperbrief.data.model.WeatherAlertCard
 import io.github.ericfl1998.hyperbrief.data.model.WeatherCard
 import java.time.DayOfWeek
@@ -25,7 +28,22 @@ internal object BriefingPriority {
      * LLM 已决定最终顺序时直接采用；只有没有模型结果时才使用确定性兜底排序。
      */
     fun finalize(aiCards: List<BriefingCard>?, fallbackCards: List<BriefingCard>, now: Long): List<BriefingCard> =
-        aiCards ?: prioritize(fallbackCards, now)
+        deferFarTravel(aiCards ?: prioritize(fallbackCards, now), now)
+
+    private fun deferFarTravel(cards: List<BriefingCard>, now: Long): List<BriefingCard> {
+        val far = cards.filter { isFarTravel(it, now) }
+        if (far.isEmpty() || far.size == cards.size) return cards
+        return cards.filterNot { isFarTravel(it, now) } + far
+    }
+
+    private fun isFarTravel(card: BriefingCard, now: Long): Boolean = when (card) {
+        is TrainCard -> card.depTime - now > FAR_TRAVEL_THRESHOLD_MS
+        is FlightCard -> card.depTime - now > FAR_TRAVEL_THRESHOLD_MS
+        is DestinationWeatherCard -> card.travelTime - now > FAR_TRAVEL_THRESHOLD_MS
+        else -> false
+    }
+
+    private const val FAR_TRAVEL_THRESHOLD_MS = 3 * 24 * 60 * 60 * 1000L
 
     fun prioritize(cards: List<BriefingCard>, now: Long): List<BriefingCard> {
         val morningOrdered = morningOrder(cards, now)

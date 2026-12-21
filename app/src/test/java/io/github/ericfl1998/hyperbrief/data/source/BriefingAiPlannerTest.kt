@@ -5,6 +5,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.LocalDateTime
+import java.time.ZoneId
 
 class BriefingAiPlannerTest {
     private val songs = listOf(MusicRecommendData(songTitle = "歌曲甲", songId = "12", source = MusicSource.RECOMMENDATION),
@@ -99,5 +101,27 @@ class BriefingAiPlannerTest {
         assertTrue(prompt.contains("打开空调"))
         assertTrue(prompt.contains("c4"))
         assertTrue(prompt.contains("15"))
+    }
+
+    @Test
+    fun `prompt passes relative departure time for far travel`() {
+        val zone = ZoneId.systemDefault()
+        val now = LocalDateTime.of(2026, 12, 21, 21, 0).atZone(zone).toInstant().toEpochMilli()
+        val dep = LocalDateTime.of(2026, 12, 30, 10, 8).atZone(zone).toInstant().toEpochMilli()
+        val train = TrainCard(id = "train_T7508_$dep", trainNo = "T7508", depTime = dep, fromStation = "奉化", toStation = "宁波")
+        val prompt = BriefingAiPlanner.buildPrompt(listOf(train), TimeSlot.NIGHT, now)
+        assertTrue(prompt.contains("\"daysUntil\":9"))
+        assertTrue(prompt.contains("9天后 10:08"))
+        assertTrue(prompt.contains("3 天以上的远期行程"))
+    }
+
+    @Test
+    fun `far travel cards are deferred behind near cards after llm ordering`() {
+        val now = 1_000_000_000L
+        val nearWeather = WeatherCard(data = WeatherData(temp = 20))
+        val farTrain = TrainCard(id = "train_far", trainNo = "T7508", depTime = now + 9 * 24 * 60 * 60_000L)
+        val nearTrain = TrainCard(id = "train_near", trainNo = "G1", depTime = now + 3 * 60 * 60_000L)
+        val ordered = BriefingPriority.finalize(listOf(farTrain, nearWeather, nearTrain), listOf(nearTrain, nearWeather), now)
+        assertEquals(listOf("weather", "train_near", "train_far"), ordered.map { it.id })
     }
 }
