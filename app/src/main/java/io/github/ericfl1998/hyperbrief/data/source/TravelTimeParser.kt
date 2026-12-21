@@ -18,6 +18,8 @@ internal object TravelTimeParser {
         DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"),
         DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss"),
         DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm"),
+        DateTimeFormatter.ofPattern("yyyy/M/d HH:mm:ss"),
+        DateTimeFormatter.ofPattern("yyyy/M/d HH:mm"),
         DateTimeFormatter.ofPattern("yyyyMMddHHmm"),
         DateTimeFormatter.ofPattern("MM-dd HH:mm")
     )

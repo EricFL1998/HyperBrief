@@ -24,6 +24,34 @@ class TravelParsingTest {
         assertEquals(expected, TravelTimeParser.parse("2024-11-05 14:30:00", 0L, zone))
         assertEquals(expected, TravelTimeParser.parse("2024-11-05T14:30", 0L, zone))
         assertEquals(expected, TravelTimeParser.parse("202411051430", 0L, zone))
+        assertEquals(expected, TravelTimeParser.parse("2024/11/05 14:30", 0L, zone))
+        assertEquals(expected, TravelTimeParser.parse("2024/11/5 14:30:00", 0L, zone))
+    }
+
+    @Test
+    fun `crgt 加密车次号可从 jumpLink 提取`() {
+        val nowMillis = java.time.LocalDateTime.of(2026, 12, 21, 20, 0)
+            .atZone(zone).toInstant().toEpochMilli()
+        val ticket = TravelRowMapper.toTicket(
+            TravelRow(
+                trainNo = "U7kfEVAmNgkVLWSLFqFK2xIFH4MSES4eVXFsl/d4XrKb",
+                travelType = 2,
+                depStation = "奉化",
+                arrStation = "宁波",
+                depTimeRaw = "2026/12/30 10:08",
+                arrTimeRaw = "2026/12/30 10:26",
+                waitingRoom = null,
+                platform = null,
+                gate = null,
+                seat = "nrDSQfw3OrGmKLoVudJ5rSBzrNhNg55hZa+Wsm7XecNkBcM=",
+                jumpLink = """{"deepLink":{"url":"com.12306://12306/business?appId=60000013&url=/www/index-middle-page.html?need_call_method=true&showTitleBar=false&station_train_code=T7508&train_date=20261230&train_code=T7508"}}"""
+            ),
+            nowMillis = nowMillis
+        )
+        assertEquals("T7508", ticket?.code)
+        assertEquals("奉化", ticket?.fromStation)
+        assertEquals("宁波", ticket?.toStation)
+        assertEquals("2026-12-30", java.time.Instant.ofEpochMilli(ticket!!.depTime).atZone(zone).toLocalDate().toString())
     }
 
     @Test

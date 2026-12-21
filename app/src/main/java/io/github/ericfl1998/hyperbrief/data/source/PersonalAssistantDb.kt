@@ -20,7 +20,8 @@ internal data class TravelRow(
     val waitingRoom: String?,
     val platform: String?,
     val gate: String?,
-    val seat: String?
+    val seat: String?,
+    val jumpLink: String? = null
 )
 
 internal object TravelRowMapper {
@@ -45,7 +46,7 @@ internal object TravelRowMapper {
         val isFlight = row.travelType == TRAVEL_TYPE_FLIGHT
         return TravelTicketData(
             ticketType = if (isFlight) "FLIGHT" else "TRAIN",
-            code = row.trainNo.orEmpty(),
+            code = resolveDisplayCode(row.trainNo, row.jumpLink),
             depTime = depTime,
             gate = row.gate.orEmpty(),
             fromStation = row.depStation.orEmpty(),
@@ -54,6 +55,17 @@ internal object TravelRowMapper {
             platform = row.platform.orEmpty(),
             seat = row.seat.orEmpty()
         )
+    }
+
+    private fun resolveDisplayCode(rawCode: String?, jumpLink: String?): String {
+        val raw = rawCode?.trim().orEmpty()
+        if (jumpLink.isNullOrBlank()) return raw
+        return runCatching {
+            val json = org.json.JSONObject(jumpLink)
+            val url = json.optJSONObject("deepLink")?.optString("url").orEmpty()
+            Regex("""(?:station_train_code|dispTrainCode|train_code|flightNo)=([A-Za-z0-9]+)""")
+                .find(url)?.groupValues?.getOrNull(1)
+        }.getOrNull()?.takeIf { it.isNotBlank() } ?: raw
     }
 
     /**
@@ -112,7 +124,7 @@ class PersonalAssistantDb(
     private fun queryCrgtRows(db: SQLiteDatabase): List<TravelRow>? {
         return try {
             db.rawQuery(
-                "SELECT trainNo, travelType, depStation, arrStation, depTime, arrTime, waitingRoom, platform, gate, seatNumber " +
+                "SELECT trainNo, travelType, depStation, arrStation, depTime, arrTime, waitingRoom, platform, gate, seatNumber, jumpLink, encodeFlag " +
                     "FROM travel_table_crgt ORDER BY depTime ASC",
                 null
             ).use { readRows(it) }
@@ -161,6 +173,7 @@ class PersonalAssistantDb(
     private fun readRows(cursor: Cursor): List<TravelRow> {
         val rows = mutableListOf<TravelRow>()
         while (cursor.moveToNext()) {
+            val encoded = cursor.intOrDefault("encodeFlag", 0) == 1
             rows.add(
                 TravelRow(
                     trainNo = cursor.stringOrNull("trainNo"),
@@ -172,7 +185,8 @@ class PersonalAssistantDb(
                     waitingRoom = cursor.stringOrNull("waitingRoom"),
                     platform = cursor.stringOrNull("platform"),
                     gate = cursor.stringOrNull("gate"),
-                    seat = cursor.stringOrNull("seatNumber")
+                    seat = if (encoded) null else cursor.stringOrNull("seatNumber"),
+                    jumpLink = cursor.stringOrNull("jumpLink")
                 )
             )
         }
