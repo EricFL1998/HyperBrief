@@ -175,7 +175,8 @@ class BriefingRepository(
                     seat = ticket.seat,
                     leaveByTime = leaveBy,
                     commuteMinutes = commuteMinutes,
-                    trafficCondition = traffic
+                    trafficCondition = traffic,
+                    ticketStatus = ticket.ticketStatus
                 )
             } else {
                 TrainCard(
@@ -189,7 +190,8 @@ class BriefingRepository(
                     seat = ticket.seat,
                     leaveByTime = leaveBy,
                     commuteMinutes = commuteMinutes,
-                    trafficCondition = traffic
+                    trafficCondition = traffic,
+                    ticketStatus = ticket.ticketStatus
                 )
             }
             TravelBundle(

@@ -55,6 +55,7 @@ class PreRenderCache(context: Context) {
                 put("leaveByTime", card.leaveByTime)
                 put("commuteMinutes", card.commuteMinutes)
                 put("trafficCondition", card.trafficCondition)
+                put("ticketStatus", card.ticketStatus)
             }
             is FlightCard -> obj.apply {
                 put("type", "flight")
@@ -70,6 +71,7 @@ class PreRenderCache(context: Context) {
                 put("leaveByTime", card.leaveByTime)
                 put("commuteMinutes", card.commuteMinutes)
                 put("trafficCondition", card.trafficCondition)
+                put("ticketStatus", card.ticketStatus)
             }
             is WeatherCard -> obj.apply {
                 put("type", "weather")
@@ -320,7 +322,8 @@ class PreRenderCache(context: Context) {
                 seat = obj.optString("seat"),
                 leaveByTime = obj.optLong("leaveByTime", 0L),
                 commuteMinutes = obj.optInt("commuteMinutes", 0),
-                trafficCondition = obj.optString("trafficCondition")
+                trafficCondition = obj.optString("trafficCondition"),
+                ticketStatus = obj.optString("ticketStatus")
             )
             "flight" -> FlightCard(
                 id = id,
@@ -334,7 +337,8 @@ class PreRenderCache(context: Context) {
                 seat = obj.optString("seat"),
                 leaveByTime = obj.optLong("leaveByTime", 0L),
                 commuteMinutes = obj.optInt("commuteMinutes", 0),
-                trafficCondition = obj.optString("trafficCondition")
+                trafficCondition = obj.optString("trafficCondition"),
+                ticketStatus = obj.optString("ticketStatus")
             )
             "weather" -> WeatherCard(
                 id = id,

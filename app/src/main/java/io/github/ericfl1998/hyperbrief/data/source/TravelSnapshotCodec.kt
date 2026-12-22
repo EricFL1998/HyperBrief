@@ -33,6 +33,7 @@ internal object TravelSnapshotCodec {
         .put("type", data.ticketType).put("code", data.code).put("depTime", data.depTime)
         .put("gate", data.gate).put("from", data.fromStation).put("to", data.toStation)
         .put("waitingRoom", data.waitingRoom).put("platform", data.platform).put("seat", data.seat)
+        .put("status", data.ticketStatus)
 
     private fun parseTicket(obj: JSONObject?, now: Long): TravelTicketData? = runCatching {
         obj ?: return null
@@ -40,6 +41,7 @@ internal object TravelSnapshotCodec {
         val time = obj.optLong("depTime").takeIf { it >= now - 2 * 60 * 60_000L } ?: return null
         val type = obj.optString("type").takeIf { it == "TRAIN" || it == "FLIGHT" } ?: return null
         TravelTicketData(type, code, time, obj.optString("gate"), obj.optString("from"), obj.optString("to"),
-            obj.optString("waitingRoom"), obj.optString("platform"), obj.optString("seat"))
+            obj.optString("waitingRoom"), obj.optString("platform"), obj.optString("seat"),
+            obj.optString("status").ifBlank { "已购买" })
     }.getOrNull()
 }

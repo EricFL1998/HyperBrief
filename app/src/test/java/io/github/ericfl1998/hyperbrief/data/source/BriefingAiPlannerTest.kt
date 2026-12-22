@@ -116,6 +116,17 @@ class BriefingAiPlannerTest {
     }
 
     @Test
+    fun `prompt marks travel tickets as already booked and forbids buy ticket advice`() {
+        val now = 1_790_000_000_000L
+        val dep = now + 6 * 60 * 60_000L
+        val train = TrainCard(id = "train_T7508_$dep", trainNo = "T7508", depTime = dep, fromStation = "奉化", toStation = "宁波", ticketStatus = "已支付")
+        val prompt = BriefingAiPlanner.buildPrompt(listOf(train), TimeSlot.AFTERNOON, now)
+        assertTrue(prompt.contains("\"booked\":true"))
+        assertTrue(prompt.contains("\"ticketStatus\":\"已支付\""))
+        assertTrue(prompt.contains("严禁在 advice 或 speech 中建议买票"))
+    }
+
+    @Test
     fun `far travel cards are deferred behind near cards after llm ordering`() {
         val now = 1_000_000_000L
         val nearWeather = WeatherCard(data = WeatherData(temp = 20))

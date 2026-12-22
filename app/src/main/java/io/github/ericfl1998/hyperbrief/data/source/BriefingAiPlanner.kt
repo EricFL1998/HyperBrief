@@ -374,6 +374,7 @@ internal object BriefingAiPlanner {
                 .put("when", relativeTimeLabel(card.depTime, now))
                 .put("daysUntil", daysUntil(card.depTime, now))
                 .put("hoursUntil", (card.depTime - now) / 3_600_000L)
+                .put("booked", true).put("ticketStatus", card.ticketStatus.ifBlank { "已购买" })
                 .put("from", card.fromStation).put("to", card.toStation)
                 .put("prepMinutes", JourneyClassifier.prepMinutes(JourneyMode.TRAIN))
                 .put("prepLabel", JourneyClassifier.prepLabel(JourneyMode.TRAIN)).apply {
@@ -386,6 +387,7 @@ internal object BriefingAiPlanner {
                 .put("when", relativeTimeLabel(card.depTime, now))
                 .put("daysUntil", daysUntil(card.depTime, now))
                 .put("hoursUntil", (card.depTime - now) / 3_600_000L)
+                .put("booked", true).put("ticketStatus", card.ticketStatus.ifBlank { "已购买" })
                 .put("from", card.depAirport).put("to", card.arrAirport)
                 .put("prepMinutes", JourneyClassifier.prepMinutes(JourneyMode.FLIGHT))
                 .put("prepLabel", JourneyClassifier.prepLabel(JourneyMode.FLIGHT)).apply {

@@ -172,6 +172,20 @@ class TravelParsingTest {
     }
 
     @Test
+    fun `行程状态从智能助理透传到快照并默认已购买`() {
+        val now = java.time.LocalDateTime.of(2026, 12, 21, 20, 0)
+            .atZone(zone).toInstant().toEpochMilli()
+        val ticket = TravelRowMapper.toTicket(
+            TravelRow("T7508", 2, "奉化", "宁波", "2026/12/30 10:08", "2026/12/30 10:26",
+                null, null, null, null, ticketStatus = "已支付"),
+            nowMillis = now
+        )
+        assertEquals("已支付", ticket?.ticketStatus)
+        val decoded = TravelSnapshotCodec.decodeList(TravelSnapshotCodec.encode(listOf(ticket!!)), now)
+        assertEquals("已支付", decoded.first().ticketStatus)
+    }
+
+    @Test
     fun `快照编解码支持多行程并兼容旧单行程格式`() {
         val now = java.time.LocalDateTime.of(2026, 12, 30, 8, 0)
             .atZone(zone).toInstant().toEpochMilli()

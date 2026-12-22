@@ -31,7 +31,8 @@ data class TrainCard(
     val seat: String = "",
     val leaveByTime: Long = 0L,
     val commuteMinutes: Int = 0,
-    val trafficCondition: String = ""
+    val trafficCondition: String = "",
+    val ticketStatus: String = ""
 ) : BriefingCard
 
 data class FlightCard(
@@ -46,7 +47,8 @@ data class FlightCard(
     val seat: String = "",
     val leaveByTime: Long = 0L,
     val commuteMinutes: Int = 0,
-    val trafficCondition: String = ""
+    val trafficCondition: String = "",
+    val ticketStatus: String = ""
 ) : BriefingCard
 
 data class WeatherCard(
@@ -276,7 +278,8 @@ data class TravelTicketData(
     val toStation: String = "",
     val waitingRoom: String = "",
     val platform: String = "",
-    val seat: String = ""
+    val seat: String = "",
+    val ticketStatus: String = ""
 ) {
     val isFlight: Boolean get() = ticketType.equals("FLIGHT", ignoreCase = true)
     val number: String get() = code

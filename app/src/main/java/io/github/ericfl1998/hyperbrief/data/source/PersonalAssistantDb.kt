@@ -21,7 +21,8 @@ internal data class TravelRow(
     val platform: String?,
     val gate: String?,
     val seat: String?,
-    val jumpLink: String? = null
+    val jumpLink: String? = null,
+    val ticketStatus: String? = null
 )
 
 internal object TravelRowMapper {
@@ -53,7 +54,8 @@ internal object TravelRowMapper {
             toStation = row.arrStation.orEmpty(),
             waitingRoom = row.waitingRoom.orEmpty(),
             platform = row.platform.orEmpty(),
-            seat = row.seat.orEmpty()
+            seat = row.seat.orEmpty(),
+            ticketStatus = row.ticketStatus?.trim().orEmpty().ifBlank { "已购买" }
         )
     }
 
@@ -132,7 +134,7 @@ class PersonalAssistantDb(
     private fun queryCrgtRows(db: SQLiteDatabase): List<TravelRow>? {
         return try {
             db.rawQuery(
-                "SELECT trainNo, travelType, depStation, arrStation, depTime, arrTime, waitingRoom, platform, gate, seatNumber, jumpLink, encodeFlag " +
+                "SELECT trainNo, travelType, depStation, arrStation, depTime, arrTime, waitingRoom, platform, gate, seatNumber, jumpLink, encodeFlag, statusName " +
                     "FROM travel_table_crgt ORDER BY depTime ASC",
                 null
             ).use { readRows(it) }
@@ -194,7 +196,8 @@ class PersonalAssistantDb(
                     platform = cursor.stringOrNull("platform"),
                     gate = cursor.stringOrNull("gate"),
                     seat = if (encoded) null else cursor.stringOrNull("seatNumber"),
-                    jumpLink = cursor.stringOrNull("jumpLink")
+                    jumpLink = cursor.stringOrNull("jumpLink"),
+                    ticketStatus = cursor.stringOrNull("statusName")
                 )
             )
         }

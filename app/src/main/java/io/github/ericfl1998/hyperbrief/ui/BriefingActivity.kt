@@ -109,7 +109,12 @@ class BriefingActivity : ComponentActivity() {
         override fun onReceive(context: android.content.Context?, intent: Intent?) {
             when (intent?.action) {
                 Intent.ACTION_USER_PRESENT -> {
-                    if (lockScreenSession) userUnlockedDuringSession = true
+                    if (lockScreenSession) {
+                        userUnlockedDuringSession = true
+                        lockScreenSession = false
+                        setShowWhenLocked(false)
+                        setTurnScreenOn(false)
+                    }
                     setKeyguardOverlayState(false)
                     sessionHandler.removeCallbacks(finishOverlayTask)
                 }
@@ -136,14 +141,13 @@ class BriefingActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        updateLockScreenSession(intent)
-        showOverLockScreen()
+        applyLockScreenMode(intent)
         FocusNotificationPublisher(this).cancel()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        updateLockScreenSession(intent)
+        applyLockScreenMode(intent)
         registerSessionReceiver()
         onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -155,7 +159,6 @@ class BriefingActivity : ComponentActivity() {
                 }
             }
         })
-        showOverLockScreen()
         enableEdgeToEdge()
         window.isNavigationBarContrastEnforced = false
         BriefingScheduler(this).reschedule()
@@ -193,12 +196,17 @@ class BriefingActivity : ComponentActivity() {
         super.onDestroy()
     }
 
-    private fun updateLockScreenSession(source: Intent?) {
-        if (source?.getBooleanExtra("from_keyguard_shortcut", false) == true) {
-            lockScreenSession = true
-            userUnlockedDuringSession = false
-            setKeyguardOverlayState(true)
-        }
+    private fun applyLockScreenMode(source: Intent?) {
+        val fromKeyguardShortcut = source?.getBooleanExtra("from_keyguard_shortcut", false) == true
+        val keyguardLocked = runCatching {
+            getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked == true
+        }.getOrDefault(false)
+        val overLockScreen = fromKeyguardShortcut || keyguardLocked
+        lockScreenSession = overLockScreen
+        userUnlockedDuringSession = false
+        setShowWhenLocked(overLockScreen)
+        setTurnScreenOn(overLockScreen)
+        setKeyguardOverlayState(overLockScreen)
     }
 
     private fun setKeyguardOverlayState(active: Boolean) {
@@ -226,10 +234,6 @@ class BriefingActivity : ComponentActivity() {
         sessionReceiverRegistered = true
     }
 
-    private fun showOverLockScreen() {
-        setShowWhenLocked(true)
-        setTurnScreenOn(true)
-    }
 }
 
 @Composable
