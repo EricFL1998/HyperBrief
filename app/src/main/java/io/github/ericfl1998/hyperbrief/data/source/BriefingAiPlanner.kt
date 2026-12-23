@@ -57,6 +57,8 @@ internal object BriefingAiPlanner {
             新闻候选=$articles
             结合用户历史点赞点踩与长期偏好选择内容：用户反馈=$preferences
             用户长期偏好画像（跨模型共享，来自点赞、点踩、播放和阅读记录，不随模型切换重置）：${profile.promptSummary}
+
+            再次强调输出格式：你的整个回复必须且只能是一个 JSON 对象，第一个字符是 {，最后一个字符是 }，包含 cards、music、news、carClimate、advices、speech 字段；不要输出任何解释、寒暄、口语播报或代码块标记。
         """.trimIndent()
     }
 
@@ -79,9 +81,21 @@ internal object BriefingAiPlanner {
         }
     }
 
-    fun applyResponse(candidates: List<BriefingCard>, response: String): AiBriefingPlan? = runCatching {
+    fun applyResponse(candidates: List<BriefingCard>, response: String, now: Long = 0L): AiBriefingPlan? = runCatching {
         val json = JSONObject(extractPlanJson(response) ?: return null)
-        val selected = indices(json.getJSONArray("cards"), 'c', candidates.size) ?: return null
+        val selected = (indices(json.getJSONArray("cards"), 'c', candidates.size) ?: return null).toMutableList()
+        val missingRequired = candidates.indices.filter { required(candidates[it]) && it !in selected }
+        if (missingRequired.isNotEmpty() && now > 0L) {
+            val orderMap = BriefingPriority.prioritize(candidates, now)
+                .mapNotNull { card -> candidates.indexOf(card).takeIf { it >= 0 } }
+                .withIndex()
+                .associate { (rank, idx) -> idx to rank }
+            missingRequired.sortedBy { orderMap[it] ?: Int.MAX_VALUE }.forEach { missing ->
+                val missingRank = orderMap[missing] ?: Int.MAX_VALUE
+                val insertAt = selected.indexOfFirst { (orderMap[it] ?: Int.MAX_VALUE) > missingRank }
+                if (insertAt >= 0) selected.add(insertAt, missing) else selected.add(missing)
+            }
+        }
         if (candidates.indices.any { required(candidates[it]) && it !in selected }) return null
         val cards = selected.map { candidates[it] }
         if (cards.count { it is MijiaCard } > 1 || cards.count { it is CommuteCard && it.targetId.isBlank() } > 1) return null

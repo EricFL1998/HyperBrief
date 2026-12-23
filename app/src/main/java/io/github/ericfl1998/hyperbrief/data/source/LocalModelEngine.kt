@@ -146,7 +146,7 @@ class LocalModelEngine(
             val previousTime = prefs.getLong("${cacheKey}_time", 0L)
             if (now - previousTime in 0..15 * 60_000L) {
                 val cached = prefs.getString("${cacheKey}_response", null)
-                    ?.let { BriefingAiPlanner.applyResponse(cards, it) }
+                    ?.let { BriefingAiPlanner.applyResponse(cards, it, now) }
                 if (cached != null) {
                     Log.i("HyperBrief-AI", "Fused plan cache hit (${cached.cards.size}/${cards.size} cards)")
                     return@withLock cached
@@ -162,11 +162,11 @@ class LocalModelEngine(
                     candidates.remove(backend)
                     continue
                 }
-                var plan = BriefingAiPlanner.applyResponse(cards, response)
-                if (plan == null && backend == LocalModelBackend.QWEN && !selectionChanged()) {
+                var plan = BriefingAiPlanner.applyResponse(cards, response, now)
+                if (plan == null && !selectionChanged()) {
                     Log.w("HyperBrief-AI", "${backend.label} returned an invalid fused plan; retrying once")
                     val retry = request(
-                        "$prompt\n只返回合法 JSON 对象，必须包含 cards、music、news 数组，不要解释。",
+                        "$prompt\n\n只返回合法 JSON 对象，必须包含 cards、music、news 数组，第一个字符是 {，不要解释或口语播报。",
                         backend,
                         minOf(timeoutMs, 30_000L)
                     )
@@ -175,7 +175,7 @@ class LocalModelEngine(
                         continue
                     }
                     response = retry
-                    plan = BriefingAiPlanner.applyResponse(cards, retry)
+                    plan = BriefingAiPlanner.applyResponse(cards, retry, now)
                 }
                 if (selectionChanged()) return@withLock null
                 if (plan != null) {

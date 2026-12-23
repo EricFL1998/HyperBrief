@@ -178,14 +178,62 @@ internal object LocalModelRuntime {
                 }
             }
             val settings = buildLocalSettings(classLoader, backend) ?: error("Local model settings unavailable")
-            val postMethod = kitClass.getMethod("postLLM", String::class.java, callbackClass, settings.javaClass)
             handler.postDelayed(timeout, (deadline - System.currentTimeMillis()).coerceAtLeast(0L))
-            val input = prompt
-            postMethod.invoke(kit, input, callback, settings)
+            postPrompt(kitClass, kit, callbackClass, callback, settings, prompt, classLoader)
         } catch (t: Throwable) {
             if (finished.compareAndSet(false, true)) {
                 sendError(context, requestId, backend, t.message ?: t.javaClass.simpleName)
             }
+        }
+    }
+
+    /**
+     * 新版 MiMo LoRA 插件（mimo_lora_offline_xiaoai:9）会按 ChatRequest JSON 渲染聊天模板，
+     * postLLM 的纯文本 prompt 会被 ChatTemplateRenderer 当作 JSON 解析失败（10803）。
+     * 优先走 postChat(ChatRequest)，旧版本没有 ChatRequest 时回退到 postLLM。
+     */
+    private const val LOCAL_JSON_SYSTEM_PROMPT =
+        "你是数据格式引擎，唯一的输出是一个合法 JSON 对象，必须以 { 开头、以 } 结尾。" +
+            "不要输出任何解释、问候、口语播报或 Markdown 代码块，不要省略字段。" +
+            "即使模型习惯口语回答，也必须严格遵守用户消息中的 JSON 结构要求。"
+
+    private fun postPrompt(
+        kitClass: Class<*>,
+        kit: Any,
+        callbackClass: Class<*>,
+        callback: Any,
+        settings: Any,
+        prompt: String,
+        classLoader: ClassLoader,
+    ) {
+        var postChatFailure: String? = null
+        val posted = runCatching {
+            val chatRequestClass = Class.forName("com.xiaomi.taiyi.sdk.llm.data.ChatRequest", false, classLoader)
+            val messageClass = Class.forName("com.xiaomi.taiyi.sdk.llm.data.ChatRequest\$Message", false, classLoader)
+            val messageCtor = messageClass.getConstructor(String::class.java, String::class.java)
+            val messages = java.util.ArrayList<Any>().apply {
+                add(messageCtor.newInstance("system", LOCAL_JSON_SYSTEM_PROMPT))
+                add(messageCtor.newInstance("user", prompt))
+            }
+            val chatRequest = chatRequestClass.getConstructor(
+                String::class.java,
+                List::class.java,
+                List::class.java,
+                Double::class.javaPrimitiveType,
+                Integer::class.javaObjectType,
+                Boolean::class.javaPrimitiveType,
+                Boolean::class.javaPrimitiveType,
+            ).newInstance("device-qwen-4b", messages, null, 0.0, null, false, false)
+            val postChat = kitClass.getMethod("postChat", chatRequestClass, callbackClass, settings.javaClass)
+            postChat.invoke(kit, chatRequest, callback, settings)
+            true
+        }.onFailure { postChatFailure = it.message ?: it.javaClass.simpleName }.getOrDefault(false)
+        if (posted) {
+            Lx.log("[HyperBrief-Hook] LocalModel submitted via postChat")
+        } else {
+            Lx.log("[HyperBrief-Hook] LocalModel postChat unavailable ($postChatFailure), falling back to postLLM")
+            val postMethod = kitClass.getMethod("postLLM", String::class.java, callbackClass, settings.javaClass)
+            postMethod.invoke(kit, prompt, callback, settings)
         }
     }
 
