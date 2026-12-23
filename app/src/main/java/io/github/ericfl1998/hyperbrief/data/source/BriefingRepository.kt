@@ -255,9 +255,6 @@ class BriefingRepository(
             runCatching { context.grantUriPermission(musicPackage, VoiceStateProvider.MUSIC_URI, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
             val cachedSongs = hookDataCache.readMusicRecommendations(musicProvider, now)
             val sessionMusic = if (cachedSongs.isEmpty()) MusicSessionSource(context).read(musicProvider) else null
-            if (cachedSongs.isEmpty() && sessionMusic == null) {
-                runCatching { MusicAutoLauncher(context).launchIfNeeded(musicProvider, now) }
-            }
             val songs = cachedSongs.filterNot {
                 RecommendationFeedback.isDisliked(RecommendationSubject.music(it), feedback)
             }.sortedByDescending {
@@ -297,12 +294,12 @@ class BriefingRepository(
                     }
                 }
                 CarProvider.BYD -> {
-                    val fresh = BydCarDataReader.read(context, now)
+                    val fresh = BydCarDataReader.read(context, now, provider)
                     if (fresh != null) {
-                        carStore.save(CarDataCodec.encode(fresh), CarProvider.BYD, now)
+                        carStore.save(CarDataCodec.encode(fresh), provider, now)
                         fresh
                     } else {
-                        carStore.read(CarProvider.BYD, now)
+                        carStore.read(provider, now)
                     }
                 }
                 CarProvider.BMW -> {

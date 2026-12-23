@@ -70,7 +70,7 @@ internal object BriefingDecisionPolicy {
         5. 居家与快递：晚间、周末或最近到家且存在未取快递时，把快递卡提到前面，优先于音乐、新闻、活动；已到驿站/快递柜的比在途的更靠前。只有状态原文明确包含“待取/取件/驿站/快递柜/丰巢/已到/到达”时才能说已到，其余只能说在路上/运输中。
         6. 远途出行：有远途火车或航班时保留“目的地天气”卡，并紧邻对应的行程卡；播报自然带出目的地天气和穿衣建议。
         7. 内容选择：音乐至少两首（有两首以上时）最多 ${MAX_MUSIC_SELECTION} 首，新闻最多 ${MAX_NEWS_SELECTION} 条并尽量覆盖至少 ${MIN_NEWS_SOURCES} 家媒体；结合健康压力信号与长期偏好，避免重复新闻和编造候选外内容。
-        8. 车辆：支持小米汽车、比亚迪王朝和 My BMW，结合天气、车外温度（outsideTempC/ambientTempC）、车内温度（insideTempC）、胎压（tirePressureKpa/tireWarnings）和 upcoming 行程判断车辆状态及是否即将用车；胎压偏低/告急时优先提示检查轮胎并补气，不能只按低电量提醒充电。只有需要驾车时才判断是否适合提前开空调：冬天很冷且车内偏冷 -> carClimate="heat"，夏天很热且车内偏热 -> carClimate="cool"，否则 carClimate="none"；选择 heat/cool 时该卡会变成空调控制并在播报中提醒提前开启空调。
+        8. 车辆：支持小米汽车、比亚迪王朝/海洋和 My BMW，结合天气、车外温度（outsideTempC/ambientTempC）、车内温度（insideTempC）、胎压（tirePressureKpa/tireWarnings）和 upcoming 行程判断车辆状态及是否即将用车；胎压偏低/告急时优先提示检查轮胎并补气，不能只按低电量提醒充电。只有需要驾车时才判断是否适合提前开空调：冬天很冷且车内偏冷 -> carClimate="heat"，夏天很热且车内偏热 -> carClimate="cool"，否则 carClimate="none"；选择 heat/cool 时该卡会变成空调控制并在播报中提醒提前开启空调。
         9. 组合推理：必须依据场景中的 signals 与 combinationSignals 独立信号自行组合判断，不要孤立看单卡。可以跨天气、行程/出行方式、快递、车辆、米家设备、健康压力和最近运动等信号推断用户真正需要什么，并给出对应的优先级和 advice。例如设备低电量/耗材不足 + 即将出门时应提示出发前处理并顺路购买；异常天气应结合行程和米家异常给出雨具、提前出发、保暖、关窗等建议。安全类异常（漏水/漏气、烟雾/报警、门窗未关/未锁）任何时段都最高优先级。禁止编造 signals 中不存在的信息，禁止输出设备控制指令。
         10. 建议输出：在 advices 中只给需要行动的卡片写 advice（不超过 40 字、可执行的一句话）和 urgency（low/normal/high/critical），安全类异常用 critical，不需要行动的卡片可省略。
         11. 时间远近：必须依据卡片中的 when、daysUntil、hoursUntil 判断距离现在的远近。当天、明天或 48 小时内的行程、日程和出发提醒优先排前；3 天以上的远期行程仍要保留，但要排在天气、日程、快递、音乐等当天事项之后，不要因为它是必选出行卡就放在很前面。

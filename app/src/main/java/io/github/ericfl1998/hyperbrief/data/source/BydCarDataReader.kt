@@ -8,31 +8,32 @@ import io.github.ericfl1998.hyperbrief.data.model.CarData
 import java.io.File
 
 /**
- * 通过 root 读取比亚迪王朝 App 的本地缓存（SharedPreferences / MMKV / SQLite / 小文件），
- * 避免 LSPosed 注入 SecNeo 加固的比亚迪进程导致崩溃。
+ * 通过 root 读取比亚迪王朝 / 海洋 App 的本地缓存（SharedPreferences / MMKV / SQLite / 小文件），
+ * 避免 LSPosed 注入加固的比亚迪进程导致崩溃。
  */
 internal object BydCarDataReader {
-    private const val PACKAGE = "com.byd.aeri.caranywhere"
-    private const val BASE = "/data/data/$PACKAGE"
-    private const val PREFS_DIR = "$BASE/shared_prefs"
-    private const val DB_DIR = "$BASE/databases"
     private const val MAX_JSON_BYTES = 4 * 1024 * 1024
     private const val MAX_SMALL_FILES = 60
 
-    private val MMKV_DIRS = listOf(
-        "$BASE/files/mmkv",
-        "$BASE/mmkv",
-        "$BASE/files/mmkv_byd",
-        "$BASE/app_mmkv"
+    private fun mmkvDirs(base: String) = listOf(
+        "$base/files/mmkv",
+        "$base/mmkv",
+        "$base/files/mmkv_byd",
+        "$base/app_mmkv"
     )
 
-    fun read(context: Context, now: Long = System.currentTimeMillis()): CarData? {
-        if (!ServiceProviderDetector.isInstalled(context, CarProvider.BYD.packages)) return null
+    fun read(
+        context: Context,
+        now: Long = System.currentTimeMillis(),
+        provider: CarProvider = CarProvider.BYD,
+    ): CarData? {
+        val packageName = ServiceProviderDetector.installedPackage(context, provider.packages) ?: return null
+        val base = "/data/data/$packageName"
         val candidates = mutableListOf<CarData>()
-        scanSharedPreferences(candidates, now)
-        scanMmkv(candidates, now)
-        scanDatabases(context, candidates, now)
-        scanSmallFiles(candidates, now)
+        scanSharedPreferences(candidates, now, base)
+        scanMmkv(candidates, now, base)
+        scanDatabases(context, candidates, now, base, provider)
+        scanSmallFiles(candidates, now, base)
         var merged: CarData? = null
         candidates.forEach { merged = mergeCarData(merged, it) }
         merged?.let { data ->
@@ -40,19 +41,20 @@ internal object BydCarDataReader {
             BriefingPreferences(context).rootGranted = true
             Log.i(
                 "HyperBrief-Car",
-                "BYD read: battery=${data.batteryPercent}, range=${data.remainingRangeKm}, " +
+                "${provider.displayName} read: battery=${data.batteryPercent}, range=${data.remainingRangeKm}, " +
                     "mileage=${data.totalMileageKm}, tire=${data.frontLeftTireKpa}/${data.frontRightTireKpa}/${data.rearLeftTireKpa}/${data.rearRightTireKpa}"
             )
         }
         return merged
     }
 
-    private fun scanSharedPreferences(out: MutableList<CarData>, now: Long) {
-        RootFileAccess.list(PREFS_DIR)
+    private fun scanSharedPreferences(out: MutableList<CarData>, now: Long, base: String) {
+        val prefsDir = "$base/shared_prefs"
+        RootFileAccess.list(prefsDir)
             .filter { it.endsWith(".xml") }
             .take(80)
             .forEach { name ->
-                val raw = RootFileAccess.readText("$PREFS_DIR/$name", MAX_JSON_BYTES) ?: return@forEach
+                val raw = RootFileAccess.readText("$prefsDir/$name", MAX_JSON_BYTES) ?: return@forEach
                 val unescaped = raw
                     .replace("&lt;", "<")
                     .replace("&gt;", ">")
@@ -63,8 +65,8 @@ internal object BydCarDataReader {
             }
     }
 
-    private fun scanMmkv(out: MutableList<CarData>, now: Long) {
-        MMKV_DIRS.forEach { dir ->
+    private fun scanMmkv(out: MutableList<CarData>, now: Long, base: String) {
+        mmkvDirs(base).forEach { dir ->
             RootFileAccess.list(dir)
                 .filter { !it.endsWith(".crc") && !it.startsWith(".") }
                 .take(60)
@@ -76,13 +78,20 @@ internal object BydCarDataReader {
         }
     }
 
-    private fun scanDatabases(context: Context, out: MutableList<CarData>, now: Long) {
-        val dir = File(context.cacheDir, "byd_databases").apply { mkdirs() }
-        RootFileAccess.list(DB_DIR)
+    private fun scanDatabases(
+        context: Context,
+        out: MutableList<CarData>,
+        now: Long,
+        base: String,
+        provider: CarProvider,
+    ) {
+        val dbDir = "$base/databases"
+        val dir = File(context.cacheDir, "byd_${provider.key}_databases").apply { mkdirs() }
+        RootFileAccess.list(dbDir)
             .filterNot { it.endsWith("-wal") || it.endsWith("-shm") || it.endsWith("-journal") }
             .take(30)
             .forEach { name ->
-                val bytes = RootFileAccess.readBytes("$DB_DIR/$name", 8 * 1024 * 1024) ?: return@forEach
+                val bytes = RootFileAccess.readBytes("$dbDir/$name", 8 * 1024 * 1024) ?: return@forEach
                 val file = File(dir, name)
                 runCatching { file.writeBytes(bytes) }.getOrElse { return@forEach }
                 var db: SQLiteDatabase? = null
@@ -131,7 +140,7 @@ internal object BydCarDataReader {
         }
     }
 
-    private fun scanSmallFiles(out: MutableList<CarData>, now: Long) {
+    private fun scanSmallFiles(out: MutableList<CarData>, now: Long, base: String) {
         val extensions = setOf("json", "txt", "xml", "dat", "cache", "mmkv")
         var visited = 0
         fun walk(dir: String, depth: Int) {
@@ -151,8 +160,8 @@ internal object BydCarDataReader {
                 }
             }
         }
-        walk("$BASE/files", 0)
-        walk("$BASE/cache", 0)
+        walk("$base/files", 0)
+        walk("$base/cache", 0)
     }
 
     private fun parseAndAdd(text: String, out: MutableList<CarData>, now: Long) {
@@ -164,9 +173,11 @@ internal object BydCarDataReader {
 
     private fun looksLikeCarData(lower: String): Boolean =
         listOf(
-            "batterylevel", "batterypercent", "batteryp", "\"soc\"", "soc:", "remainingrange",
-            "endurance", "accumulatedmileage", "currentmileage", "chargestate",
-            "charging", "tirepressure", "tyrep", "tpms", "胎压", "电量", "续航", "里程"
+            "batterylevel", "batterypercent", "batteryp", "elecpercent", "\"soc\"", "soc:",
+            "remainingrange", "endurance", "endurancemileage", "evendurance",
+            "accumulatedmileage", "totalmileage", "currentmileage", "chargestate",
+            "charging", "tirepressure", "tyrep", "tpms", "insidetemperature", "outsidetemperature",
+            "胎压", "电量", "续航", "里程"
         ).any { lower.contains(it) }
 
     private fun mergeCarData(base: CarData?, incoming: CarData): CarData {

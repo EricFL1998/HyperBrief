@@ -366,7 +366,7 @@ fun SettingsScreen(onBack: () -> Unit) {
                         ) {
                             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Text(
-                                    text = "可多选，目前支持小米汽车、比亚迪王朝、My BMW、理想汽车和小鹏汽车；开启后会读取对应 App 的车辆数据并生成智能座驾卡片。",
+                                    text = "可多选，目前支持小米汽车、比亚迪王朝/海洋、My BMW、理想汽车和小鹏汽车；开启后会读取对应 App 的车辆数据并生成智能座驾卡片。",
                                     fontSize = 12.sp,
                                     lineHeight = 18.sp,
                                     color = HyperBriefColors.TextSecondary,

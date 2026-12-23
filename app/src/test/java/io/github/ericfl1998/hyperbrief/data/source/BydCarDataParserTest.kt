@@ -140,4 +140,53 @@ class BydCarDataParserTest {
         val reading = TirePressureParser.parseMap(mapOf("frontLeftTirePressure" to "not-a-number"))
         assertNull(reading.frontLeftKpa)
     }
+
+    @Test
+    fun `parses byd ocean vehicle fields and ignores zero range placeholders`() {
+        val raw = """
+            {"code":0,"data":{
+              "carModel":"海豹07 DM-i",
+              "elecPercent":76,
+              "range":0,
+              "enduranceMileage":418,
+              "evEndurance":"418km",
+              "totalMileage":10429.5,
+              "insideTemperature":24,
+              "outsideTemperature":8,
+              "chargingStatus":1
+            }}
+        """.trimIndent()
+        val parsed = BydCarDataParser.parse(raw, 6000L)
+        assertNotNull(parsed)
+        requireNotNull(parsed)
+        assertEquals("海豹07 DM-i", parsed.model)
+        assertEquals(76, parsed.batteryPercent)
+        assertEquals(418, parsed.remainingRangeKm)
+        assertEquals(10429.5, parsed.totalMileageKm!!, 0.1)
+        assertEquals(24.0, parsed.insideTempC!!, 0.01)
+        assertEquals(8.0, parsed.outsideTempC!!, 0.01)
+        assertEquals(1, parsed.chargeState)
+    }
+
+    @Test
+    fun `byd provider detects both wangchao and ocean packages`() {
+        assertEquals(CarProvider.BYD, CarProvider.fromPackage("com.byd.aeri.caranywhere"))
+        assertEquals(CarProvider.BYD, CarProvider.fromPackage("com.byd.sea"))
+        assertTrue("com.byd.sea" in CarProvider.BYD.packages)
+    }
+
+    @Test
+    fun `parses superApp total endurance and battery endurance fields`() {
+        val raw = """
+            {"data":{"carModel":"海豹","elecPercent":80,"evEndurance":350,
+              "batteryEnduranceMileage":352,"oilEnduranceMileage":0,
+              "totalEnduranceMileage":402,"totalMileage":23456,
+              "insideTemperature":22,"outsideTemperature":9}}
+        """.trimIndent()
+        val parsed = BydCarDataParser.parse(raw, 7000L)
+        requireNotNull(parsed)
+        assertEquals(80, parsed.batteryPercent)
+        assertEquals(402, parsed.remainingRangeKm)
+        assertEquals(23456.0, parsed.totalMileageKm!!, 0.1)
+    }
 }
